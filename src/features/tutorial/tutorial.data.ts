@@ -65,7 +65,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     step('layout', [{ say: 'nouveau tiret' }], 'Nouveau tiret paracétamol 1 g', '- paracétamol 1 g'),
     step(
         'shorthand',
-        [{ say: '15 mg par kilo par jour', heard: 'mg par kilo par jour' }],
+        [{ say: '15 mg par kilo par jour', heard: 'par kilo par jour' }],
         'Amoxicilline 15 mg par kilo par jour',
         'Amoxicilline 15 mg/kg/j'
     ),
