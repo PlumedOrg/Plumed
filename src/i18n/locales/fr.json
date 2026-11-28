@@ -798,5 +798,5 @@
     "Dictate each command shown: the next one appears once Plumed has heard it.": "Dictez chaque commande affichée : la suivante apparaît dès que Plumed l'a entendue.",
     "Skip": "Passer",
     "How much to slow down the audio": "De combien ralentir l'audio",
-    "75% slows the sound down by 25%, in other words plays it at 75% of its real speed (pitch unchanged), before transcribing it. It helps if you speak fast. 100% leaves the audio alone. Transcription takes a little longer. The live preview is not affected.": "75 % ralentit le son de 25 %, autrement dit le joue à 75 % de sa vitesse réelle (sans changer la hauteur de la voix), avant de le transcrire. Cela aide si vous parlez vite. 100 % laisse l'audio tel quel. La transcription prend un peu plus de temps. L'aperçu en direct n'est pas concerné."
+    "75% slows the sound down by 25%, in other words plays it at 75% of its real speed (pitch unchanged), before transcribing it. It helps if you speak fast. 100% leaves the audio alone. Transcription takes a little longer. The live preview is not affected.": "75 % ralentit le son de 25 %, autrement dit le joue à 75 % de sa vitesse réelle (en maintenant la hauteur de la voix), avant de le transcrire. Cela aide si vous parlez vite. 100 % laisse l'audio tel quel. La transcription prend un peu plus de temps. L'aperçu en direct n'est pas concerné."
 }
