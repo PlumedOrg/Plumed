@@ -1,9 +1,13 @@
-//! The French medical data in use: the set bundled with the app, or a newer
-//! signed set downloaded from the `medical-data` release (Plumed fork, see
-//! `medical-data/SOURCE.md`). The one place that knows which: the drug rules
-//! and the engine lists both read [`current`]. The bundled set stays the
-//! fallback whenever a downloaded one is missing, corrupt, for another model
-//! or does not parse. Written with Claude Code.
+//! The data sets Plumed can update without an app update (Plumed fork, see
+//! `medical-data/SOURCE.md`): for each [`Kind`], the set bundled with the
+//! app, or a newer signed set downloaded from its GitHub release. The one
+//! place that knows which: everything reads [`active`]. The bundled set stays
+//! the fallback whenever a downloaded one is missing, corrupt, for another
+//! model or does not parse. Written with Claude Code.
+//!
+//! Two kinds: the French medical data ([`ActiveData`], `medical-data`
+//! release) and the dictation rules ([`DictationData`], `dictation-rules`
+//! release). They share the signing key, the checks and the disk layout.
 
 pub mod diff;
 mod disk;
@@ -12,7 +16,7 @@ pub mod manifest;
 #[cfg(test)]
 mod tests;
 
-pub use disk::{StagedFile, MANIFEST_FILE, SIGNATURE_FILE};
+pub use disk::StagedFile;
 pub use error::SetError;
 
 use super::drug_rules::{Bundled, DrugRules};
@@ -33,6 +37,42 @@ pub const MODEL_ID: &str = "ultimed-v2";
 /// Version of the bundled data, the same shape as a manifest version.
 pub const BUNDLED_VERSION: &str = "2026.11.28.1";
 
+/// Where a kind of set is published and stored, and its files.
+#[derive(Debug)]
+pub struct Spec {
+    /// The GitHub release tag, also the folder in the app data folder.
+    pub name: &'static str,
+    /// Version of the bundled set, the same shape as a manifest version.
+    pub bundled_version: &'static str,
+    pub manifest_file: &'static str,
+    pub signature_file: &'static str,
+    /// Files a manifest may list, in the order the review shows them.
+    pub allowed: &'static [&'static str],
+    /// Files a manifest must list.
+    pub required: &'static [&'static str],
+}
+
+/// A kind of updatable data set: its bundled form, how verified files
+/// become usable data, and where the data in use is kept.
+pub trait Kind: Sized + Send + Sync + 'static {
+    const SPEC: &'static Spec;
+    fn bundled() -> Self;
+    /// A downloaded set from its verified files, refused when they do not
+    /// parse well enough to replace the bundled set.
+    fn from_files(version: &str, files: HashMap<String, String>) -> Result<Self, String>;
+    /// The bundled set under its file names, as a downloaded set has it.
+    fn bundled_files() -> HashMap<String, String>;
+    /// Downloaded version, `None` for the bundled set.
+    fn downloaded(&self) -> Option<&str>;
+    /// The data in use, `None` until first read.
+    fn slot() -> &'static Mutex<Option<Arc<Self>>>;
+
+    /// Version shown to the user and compared with online sets.
+    fn version(&self) -> &str {
+        self.downloaded().unwrap_or(Self::SPEC.bundled_version)
+    }
+}
+
 /// Rule file names, in the order they apply: UltiMed's, then Plumed's own
 /// (last, so it also respells what an UltiMed rule wrote). A downloaded set
 /// must have all of them. Keep the file table of
@@ -49,6 +89,25 @@ pub const RULE_FILES: [&str; 7] = [
 /// Optional in a downloaded set: missing means the bundled one is kept.
 pub const CONFUSION_FILE: &str = "confusion_groups.jsonl";
 pub const PHRASE_FILE: &str = "french_medical.txt";
+
+const MEDICAL_SPEC: Spec = Spec {
+    name: "medical-data",
+    bundled_version: BUNDLED_VERSION,
+    manifest_file: "manifest.json",
+    signature_file: "manifest.json.minisig",
+    allowed: &[
+        RULE_FILES[0],
+        RULE_FILES[1],
+        RULE_FILES[2],
+        RULE_FILES[3],
+        RULE_FILES[4],
+        RULE_FILES[5],
+        RULE_FILES[6],
+        PHRASE_FILE,
+        CONFUSION_FILE,
+    ],
+    required: &RULE_FILES,
+};
 
 /// Plumed-only rules, same JSONL shape as UltiMed's `manual_fix_rules.jsonl`.
 pub(super) const PLUMED_RULES: &str =
@@ -108,6 +167,15 @@ fn check_canary(rules: &Arc<Bundled>) -> Result<(), String> {
     }
 }
 
+/// Refuses a set where more than [`MAX_UNUSABLE_SHARE`] of the entries
+/// cannot be used (or with none at all).
+fn check_unusable(what: &str, unusable: usize, total: usize) -> Result<(), String> {
+    match total == 0 || unusable as f64 > total as f64 * MAX_UNUSABLE_SHARE {
+        true => Err(format!("{unusable} of {total} {what} unusable")),
+        false => Ok(()),
+    }
+}
+
 /// Refuses a list that lost more than half of the bundled one's entries.
 fn check_size(what: &str, count: usize, bundled: usize) -> Result<(), String> {
     match (count as f64) < bundled as f64 * MIN_SIZE_SHARE {
@@ -135,7 +203,11 @@ pub struct ActiveData {
     pub confusion_groups: Cow<'static, str>,
 }
 
-impl ActiveData {
+static ACTIVE_MEDICAL: Mutex<Option<Arc<ActiveData>>> = Mutex::new(None);
+
+impl Kind for ActiveData {
+    const SPEC: &'static Spec = &MEDICAL_SPEC;
+
     fn bundled() -> Self {
         Self {
             downloaded: None,
@@ -145,8 +217,6 @@ impl ActiveData {
         }
     }
 
-    /// A downloaded set from its verified files, refused when a list does
-    /// not parse well enough to replace the bundled one.
     fn from_files(version: &str, mut files: HashMap<String, String>) -> Result<Self, String> {
         let sources = RULE_FILES
             .iter()
@@ -154,14 +224,7 @@ impl ActiveData {
             .collect::<Option<Vec<&str>>>()
             .ok_or("Incomplete rule set")?;
         let rules = Bundled::from_jsonl(&sources);
-        let unusable = rules.unusable() as f64;
-        if rules.is_empty() || unusable > rules.len() as f64 * MAX_UNUSABLE_SHARE {
-            return Err(format!(
-                "{} of {} rules unusable",
-                rules.unusable(),
-                rules.len()
-            ));
-        }
+        check_unusable("rules", rules.unusable(), rules.len())?;
         let rules = Arc::new(rules);
         check_canary(&rules)?;
         let phrase_list = match files.remove(PHRASE_FILE) {
@@ -194,101 +257,137 @@ impl ActiveData {
         })
     }
 
-    /// Version shown to the user and compared with online sets.
-    pub fn version(&self) -> &str {
-        self.downloaded.as_deref().unwrap_or(BUNDLED_VERSION)
+    fn bundled_files() -> HashMap<String, String> {
+        RULE_FILES
+            .iter()
+            .zip(BUNDLED_RULES)
+            .chain([
+                (&PHRASE_FILE, BUNDLED_PHRASE_LIST),
+                (&CONFUSION_FILE, BUNDLED_CONFUSION_GROUPS),
+            ])
+            .map(|(name, text)| (name.to_string(), text.to_string()))
+            .collect()
+    }
+
+    fn downloaded(&self) -> Option<&str> {
+        self.downloaded.as_deref()
+    }
+
+    fn slot() -> &'static Mutex<Option<Arc<Self>>> {
+        &ACTIVE_MEDICAL
     }
 }
 
 /// Where downloaded sets live and what this app is, set once at startup.
 struct Context {
-    dir: PathBuf,
+    /// The app data folder, each kind in its [`Spec::name`] folder.
+    data_dir: PathBuf,
     app_version: semver::Version,
 }
 
-static CONTEXT: OnceLock<Context> = OnceLock::new();
-static ACTIVE: Mutex<Option<Arc<ActiveData>>> = Mutex::new(None);
+impl Context {
+    fn dir<K: Kind>(&self) -> PathBuf {
+        self.data_dir.join(K::SPEC.name)
+    }
+}
 
-/// Records the data folder (`medical-data/` in the app data folder). Call
-/// before anything reads [`current`], or only the bundled data is seen.
+static CONTEXT: OnceLock<Context> = OnceLock::new();
+
+/// Records the app data folder. Call before anything reads [`active`]:
+/// until then only the bundled sets are seen (and not kept). Calling it
+/// again does nothing.
 pub fn init(app: &AppHandle) {
     match app.path().app_data_dir() {
-        Ok(dir) => {
+        Ok(data_dir) => {
             let _ = CONTEXT.set(Context {
-                dir: dir.join("medical-data"),
+                data_dir,
                 app_version: app.package_info().version.clone(),
             });
         }
-        Err(e) => warn!("No app data folder, using the bundled medical data: {e}"),
+        Err(e) => warn!("No app data folder, using the bundled data: {e}"),
     }
 }
 
-fn set_active(data: Arc<ActiveData>) {
-    *ACTIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(data);
+fn set_active<K: Kind>(data: Arc<K>) {
+    *K::slot().lock().unwrap_or_else(PoisonError::into_inner) = Some(data);
 }
 
-/// The data in use, loaded on first call (the downloaded set if a valid one
-/// is installed, the bundled one otherwise).
+/// The data of kind `K` in use, loaded on first call (the downloaded set if
+/// a valid one is installed, the bundled one otherwise). Before [`init`],
+/// the bundled set, not kept, so the downloaded one is found later.
+pub fn active<K: Kind>() -> Arc<K> {
+    let mut active = K::slot().lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(data) = active.as_ref() {
+        return data.clone();
+    }
+    let Some(context) = CONTEXT.get() else {
+        return Arc::new(K::bundled());
+    };
+    let data = Arc::new(match public_key() {
+        Some(key) => load_or_bundled(&context.dir::<K>(), key, &context.app_version),
+        None => K::bundled(),
+    });
+    *active = Some(data.clone());
+    data
+}
+
+/// The medical data in use, see [`active`].
 pub fn current() -> Arc<ActiveData> {
-    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-    active.get_or_insert_with(|| Arc::new(load())).clone()
+    active::<ActiveData>()
 }
 
-fn load() -> ActiveData {
-    match (public_key(), CONTEXT.get()) {
-        (Some(key), Some(context)) => load_or_bundled(&context.dir, key, &context.app_version),
-        _ => ActiveData::bundled(),
-    }
-}
-
-fn load_or_bundled(dir: &Path, key: &str, app_version: &semver::Version) -> ActiveData {
+fn load_or_bundled<K: Kind>(dir: &Path, key: &str, app_version: &semver::Version) -> K {
+    let name = K::SPEC.name;
     match load_downloaded(dir, key, app_version) {
         Ok(Some(data)) => {
-            info!("Using downloaded medical data {}", data.version());
+            info!("Using downloaded {name} {}", K::version(&data));
             data
         }
-        Ok(None) => ActiveData::bundled(),
+        Ok(None) => K::bundled(),
         Err(e) => {
-            warn!("Downloaded medical data unusable, using the bundled data: {e}");
-            ActiveData::bundled()
+            warn!("Downloaded {name} unusable, using the bundled set: {e}");
+            K::bundled()
         }
     }
 }
 
-fn bundled_version() -> DataVersion {
-    DataVersion::parse(BUNDLED_VERSION).unwrap_or(DataVersion::MIN)
+fn bundled_version<K: Kind>() -> DataVersion {
+    DataVersion::parse(K::SPEC.bundled_version).unwrap_or(DataVersion::MIN)
 }
 
 /// The active downloaded set in `dir`, `None` when there is none or when
-/// the bundled data is as recent (after an app update).
-fn load_downloaded(
+/// the bundled set is as recent (after an app update).
+fn load_downloaded<K: Kind>(
     dir: &Path,
     key: &str,
     app_version: &semver::Version,
-) -> Result<Option<ActiveData>, String> {
+) -> Result<Option<K>, String> {
     let Some(version) = disk::read_active(dir)? else {
         return Ok(None);
     };
     let parsed = DataVersion::parse(&version).ok_or("Invalid active version")?;
-    if parsed <= bundled_version() {
-        info!("Bundled medical data is as recent as the downloaded {version}");
+    if parsed <= bundled_version::<K>() {
+        info!(
+            "Bundled {} is as recent as the downloaded {version}",
+            K::SPEC.name
+        );
         return Ok(None);
     }
     load_set(dir, &version, key, app_version).map(Some)
 }
 
-fn load_set(
+fn load_set<K: Kind>(
     dir: &Path,
     version: &str,
     key: &str,
     app_version: &semver::Version,
-) -> Result<ActiveData, String> {
-    let files = disk::read_verified(&dir.join(version), version, key, app_version)?;
-    ActiveData::from_files(version, files)
+) -> Result<K, String> {
+    let files = disk::read_verified(K::SPEC, &dir.join(version), version, key, app_version)?;
+    K::from_files(version, files)
 }
 
 fn context() -> Result<(&'static Context, &'static str), String> {
-    let key = public_key().ok_or("Medical data updates are not available in this build")?;
+    let key = public_key().ok_or("Data updates are not available in this build")?;
     let context = CONTEXT.get().ok_or("No app data folder")?;
     Ok((context, key))
 }
@@ -300,9 +399,9 @@ pub fn app_version() -> Option<&'static semver::Version> {
 
 /// A fresh empty folder to download a set into, next to the installed ones
 /// (same file system, so [`install`] can rename it).
-pub fn new_staging() -> Result<PathBuf, String> {
+pub fn new_staging<K: Kind>() -> Result<PathBuf, String> {
     let (context, _) = context()?;
-    disk::new_staging(&context.dir)
+    disk::new_staging(&context.dir::<K>())
 }
 
 /// The signed manifest of a set, found online or picked by the user,
@@ -310,13 +409,14 @@ pub fn new_staging() -> Result<PathBuf, String> {
 /// (allowlist, hashes, sizes, model, `min_app_version`), with whether it is
 /// newer than the `active` version.
 pub fn checked_manifest(
+    spec: &Spec,
     key: &str,
     manifest: &[u8],
     signature: &str,
     app_version: &semver::Version,
     active: &str,
 ) -> Result<(manifest::Manifest, bool), SetError> {
-    let (parsed, version) = manifest::parse_signed(key, manifest, signature, app_version)?;
+    let (parsed, version) = manifest::parse_signed(spec, key, manifest, signature, app_version)?;
     let newer = DataVersion::parse(active).is_none_or(|active| version > active);
     Ok((parsed, newer))
 }
@@ -324,37 +424,27 @@ pub fn checked_manifest(
 /// What installing the downloaded files in `staging` would change, file by
 /// file, compared with the data in use. Verifies them first, against the
 /// signed manifest saved into `staging` (so [`install`] still works on it).
-pub fn preview(
+pub fn preview<K: Kind>(
     staging: &Path,
     version: &str,
     manifest: &[u8],
     signature: &str,
 ) -> Result<Vec<diff::FileDiff>, String> {
     let (context, key) = context()?;
-    disk::write_manifest(staging, manifest, signature)?;
-    let new = disk::read_verified(staging, version, key, &context.app_version)?;
-    let old = match &current().downloaded {
-        Some(active) => {
-            disk::read_verified(&context.dir.join(active), active, key, &context.app_version)?
-        }
-        None => bundled_files(),
+    let spec = K::SPEC;
+    disk::write_manifest(spec, staging, manifest, signature)?;
+    let new = disk::read_verified(spec, staging, version, key, &context.app_version)?;
+    let old = match active::<K>().downloaded() {
+        Some(active) => disk::read_verified(
+            spec,
+            &context.dir::<K>().join(active),
+            active,
+            key,
+            &context.app_version,
+        )?,
+        None => K::bundled_files(),
     };
-    let mut names = RULE_FILES.to_vec();
-    names.extend([PHRASE_FILE, CONFUSION_FILE]);
-    Ok(diff::diff_files(&names, &old, &new))
-}
-
-/// The bundled data under its file names, as a downloaded set has it.
-fn bundled_files() -> HashMap<String, String> {
-    RULE_FILES
-        .iter()
-        .zip(BUNDLED_RULES)
-        .chain([
-            (&PHRASE_FILE, BUNDLED_PHRASE_LIST),
-            (&CONFUSION_FILE, BUNDLED_CONFUSION_GROUPS),
-        ])
-        .map(|(name, text)| (name.to_string(), text.to_string()))
-        .collect()
+    Ok(diff::diff_files(spec.allowed, &old, &new))
 }
 
 /// Installs the verified files in `staging`, with the signed manifest they
@@ -362,15 +452,15 @@ fn bundled_files() -> HashMap<String, String> {
 /// one way a set is installed, downloaded or picked by hand. The previous
 /// set stays active, and on disk, unless the new one loads fine; older sets
 /// are deleted after the switch. `staging` is deleted on failure.
-pub fn install(
+pub fn install<K: Kind>(
     staging: &Path,
     version: &str,
     manifest: &[u8],
     signature: &str,
-) -> Result<Arc<ActiveData>, String> {
+) -> Result<Arc<K>, String> {
     let (context, key) = context()?;
-    let data = Arc::new(install_in(
-        &context.dir,
+    let data = Arc::new(install_in::<K>(
+        &context.dir::<K>(),
         key,
         &context.app_version,
         staging,
@@ -382,7 +472,7 @@ pub fn install(
     Ok(data)
 }
 
-fn install_in(
+fn install_in<K: Kind>(
     dir: &Path,
     key: &str,
     app_version: &semver::Version,
@@ -390,8 +480,8 @@ fn install_in(
     version: &str,
     manifest: &[u8],
     signature: &str,
-) -> Result<ActiveData, String> {
-    let committed = disk::write_manifest(staging, manifest, signature)
+) -> Result<K, String> {
+    let committed = disk::write_manifest(K::SPEC, staging, manifest, signature)
         .and_then(|()| disk::commit_staging(dir, staging, version));
     if let Err(e) = committed {
         let _ = std::fs::remove_dir_all(staging);
@@ -412,11 +502,11 @@ fn install_in(
 /// Installs a set from files the user downloaded by hand (the manifest, its
 /// signature and the data files, any other file is ignored), with the same
 /// checks as an online update.
-pub fn install_picked(paths: &[PathBuf]) -> Result<Arc<ActiveData>, SetError> {
+pub fn install_picked<K: Kind>(paths: &[PathBuf]) -> Result<Arc<K>, SetError> {
     let (context, key) = context()?;
-    let active = current().version().to_string();
-    let data = Arc::new(install_picked_in(
-        &context.dir,
+    let active = active::<K>().version().to_string();
+    let data = Arc::new(install_picked_in::<K>(
+        &context.dir::<K>(),
         key,
         &context.app_version,
         &active,
@@ -426,13 +516,14 @@ pub fn install_picked(paths: &[PathBuf]) -> Result<Arc<ActiveData>, SetError> {
     Ok(data)
 }
 
-fn install_picked_in(
+fn install_picked_in<K: Kind>(
     dir: &Path,
     key: &str,
     app_version: &semver::Version,
     active: &str,
     paths: &[PathBuf],
-) -> Result<ActiveData, SetError> {
+) -> Result<K, SetError> {
+    let spec = K::SPEC;
     let picked: HashMap<String, PathBuf> = paths
         .iter()
         .filter_map(|path| Some((path.file_name()?.to_str()?.to_string(), path.clone())))
@@ -446,12 +537,15 @@ fn install_picked_in(
         }
         std::fs::read(path).map_err(SetError::other)
     };
-    let manifest = read_small(MANIFEST_FILE, manifest::MAX_MANIFEST_SIZE)?;
-    let signature = String::from_utf8(read_small(SIGNATURE_FILE, manifest::MAX_SIGNATURE_SIZE)?)
-        .map_err(|e| SetError::BadSignature {
-            detail: e.to_string(),
-        })?;
-    let (parsed, newer) = checked_manifest(key, &manifest, &signature, app_version, active)?;
+    let manifest = read_small(spec.manifest_file, manifest::MAX_MANIFEST_SIZE)?;
+    let signature = String::from_utf8(read_small(
+        spec.signature_file,
+        manifest::MAX_SIGNATURE_SIZE,
+    )?)
+    .map_err(|e| SetError::BadSignature {
+        detail: e.to_string(),
+    })?;
+    let (parsed, newer) = checked_manifest(spec, key, &manifest, &signature, app_version, active)?;
     if !newer {
         return Err(SetError::NotNewer {
             version: parsed.version,
@@ -463,7 +557,7 @@ fn install_picked_in(
         let _ = std::fs::remove_dir_all(&staging);
         return Err(e);
     }
-    Ok(install_in(
+    Ok(install_in::<K>(
         dir,
         key,
         app_version,
@@ -474,11 +568,11 @@ fn install_picked_in(
     )?)
 }
 
-/// Deletes every downloaded set and goes back to the bundled data.
-pub fn reset() -> Result<Arc<ActiveData>, String> {
+/// Deletes every downloaded set of kind `K` and goes back to the bundled one.
+pub fn reset<K: Kind>() -> Result<Arc<K>, String> {
     let (context, _) = context()?;
-    disk::remove_all(&context.dir)?;
-    let data = Arc::new(ActiveData::bundled());
+    disk::remove_all(&context.dir::<K>())?;
+    let data = Arc::new(K::bundled());
     set_active(data.clone());
     Ok(data)
 }

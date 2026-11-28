@@ -6,7 +6,9 @@
 //! The same set can also be installed from files downloaded by hand, with
 //! the same checks. Written with Claude Code.
 
-use super::data_set::{self, diff::FileDiff, manifest::Manifest, ActiveData, SetError, StagedFile};
+use super::data_set::{
+    self, diff::FileDiff, manifest::Manifest, ActiveData, Kind, SetError, StagedFile,
+};
 use crate::settings::AppSettings;
 use log::warn;
 use serde::Serialize;
@@ -204,13 +206,13 @@ async fn fetch_newer() -> Result<Option<Pending>, String> {
     let client = crate::utils::http::client(RELEASE_URL, CHECK_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
     let bytes = fetch_small(
         &client,
-        data_set::MANIFEST_FILE,
+        ActiveData::SPEC.manifest_file,
         data_set::manifest::MAX_MANIFEST_SIZE,
     )
     .await?;
     let signature = fetch_small(
         &client,
-        data_set::SIGNATURE_FILE,
+        ActiveData::SPEC.signature_file,
         data_set::manifest::MAX_SIGNATURE_SIZE,
     )
     .await?;
@@ -218,8 +220,14 @@ async fn fetch_newer() -> Result<Option<Pending>, String> {
     let active = tauri::async_runtime::spawn_blocking(|| data_set::current().version().to_string())
         .await
         .map_err(|e| e.to_string())?;
-    let (manifest, newer) =
-        data_set::checked_manifest(key, &bytes, &signature, app_version, &active)?;
+    let (manifest, newer) = data_set::checked_manifest(
+        ActiveData::SPEC,
+        key,
+        &bytes,
+        &signature,
+        app_version,
+        &active,
+    )?;
     Ok(newer.then_some(Pending {
         manifest,
         bytes,
@@ -428,7 +436,7 @@ async fn staged_offer(
     if let Some(staging) = staged.filter(|dir| dir.is_dir()) {
         return Ok((staging, bytes, signature));
     }
-    let staging = data_set::new_staging()?;
+    let staging = data_set::new_staging::<ActiveData>()?;
     if let Err(e) = download_files(app, &manifest, &staging).await {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(e);
@@ -443,7 +451,7 @@ async fn download_and_install(app: &AppHandle, version: &str) -> Result<DataChan
     let (staging, bytes, signature) = staged_offer(app, version).await?;
     let version = version.to_string();
     activate(app, move || {
-        data_set::install(&staging, &version, &bytes, &signature)
+        data_set::install::<ActiveData>(&staging, &version, &bytes, &signature)
     })
     .await
 }
@@ -455,7 +463,7 @@ pub async fn preview(app: &AppHandle, version: &str) -> Result<Vec<FileDiff>, St
         let (staging, bytes, signature) = staged_offer(app, version).await?;
         let version = version.to_string();
         tauri::async_runtime::spawn_blocking(move || {
-            data_set::preview(&staging, &version, &bytes, &signature)
+            data_set::preview::<ActiveData>(&staging, &version, &bytes, &signature)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -466,12 +474,15 @@ pub async fn preview(app: &AppHandle, version: &str) -> Result<Vec<FileDiff>, St
 /// "Install a downloaded update": verifies and activates a set from the
 /// files the user picked (the release assets downloaded with a browser).
 pub async fn install_picked(app: &AppHandle, paths: Vec<PathBuf>) -> Result<DataChange, SetError> {
-    one_install_at_a_time(activate(app, move || data_set::install_picked(&paths))).await
+    one_install_at_a_time(activate(app, move || {
+        data_set::install_picked::<ActiveData>(&paths)
+    }))
+    .await
 }
 
 /// "Return to the bundled data": deletes every downloaded set.
 pub async fn reset(app: &AppHandle) -> Result<DataChange, String> {
-    activate(app, data_set::reset).await
+    activate(app, data_set::reset::<ActiveData>).await
 }
 
 fn reactivate(app: &AppHandle) -> DataChange {

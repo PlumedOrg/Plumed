@@ -1,9 +1,9 @@
-//! Downloaded medical data sets on disk, in `medical-data/` of the app data
-//! folder: one `<version>/` folder per set (its signed manifest and its
+//! Downloaded data sets on disk, in the folder of their kind in the app data
+//! folder (`medical-data/`, `dictation-rules/`): one `<version>/` folder per set (its signed manifest and its
 //! files) and `active.json` naming the one in use. Written with Claude Code.
 
 use super::manifest::{self, parse_signed, Manifest, ManifestFile};
-use super::SetError;
+use super::{SetError, Spec};
 use crate::utils::verified_file::{VerifiedFile, VerifyError};
 use log::warn;
 use serde::{Deserialize, Serialize};
@@ -12,8 +12,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const ACTIVE_FILE: &str = "active.json";
-pub const MANIFEST_FILE: &str = "manifest.json";
-pub const SIGNATURE_FILE: &str = "manifest.json.minisig";
 const STAGING_PREFIX: &str = ".staging-";
 
 #[derive(Serialize, Deserialize)]
@@ -48,14 +46,21 @@ pub fn write_active(dir: &Path, version: &str) -> Result<(), String> {
 /// The files of the set in `set_dir`, after checking the manifest signature
 /// and every file's size and SHA-256 again (the disk may have changed).
 pub fn read_verified(
+    spec: &Spec,
     set_dir: &Path,
     version: &str,
     key: &str,
     app_version: &semver::Version,
 ) -> Result<HashMap<String, String>, String> {
     let read = |name: &str| fs::read(set_dir.join(name)).map_err(|e| format!("{name}: {e}"));
-    let signature = String::from_utf8(read(SIGNATURE_FILE)?).map_err(|e| e.to_string())?;
-    let (manifest, _) = parse_signed(key, &read(MANIFEST_FILE)?, &signature, app_version)?;
+    let signature = String::from_utf8(read(spec.signature_file)?).map_err(|e| e.to_string())?;
+    let (manifest, _) = parse_signed(
+        spec,
+        key,
+        &read(spec.manifest_file)?,
+        &signature,
+        app_version,
+    )?;
     if manifest.version != version {
         return Err(format!(
             "Folder {version} holds version {}",
@@ -75,9 +80,14 @@ pub fn read_verified(
 }
 
 /// Saves the signed manifest next to the files it lists.
-pub fn write_manifest(set_dir: &Path, manifest: &[u8], signature: &str) -> Result<(), String> {
-    fs::write(set_dir.join(MANIFEST_FILE), manifest).map_err(|e| e.to_string())?;
-    fs::write(set_dir.join(SIGNATURE_FILE), signature).map_err(|e| e.to_string())
+pub fn write_manifest(
+    spec: &Spec,
+    set_dir: &Path,
+    manifest: &[u8],
+    signature: &str,
+) -> Result<(), String> {
+    fs::write(set_dir.join(spec.manifest_file), manifest).map_err(|e| e.to_string())?;
+    fs::write(set_dir.join(spec.signature_file), signature).map_err(|e| e.to_string())
 }
 
 /// One file of a set being written into a staging folder, downloaded or

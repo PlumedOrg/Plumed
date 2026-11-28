@@ -2,7 +2,7 @@
 //! `medical-data/SOURCE.md`): what is checked before anything is downloaded
 //! or loaded. Written with Claude Code.
 
-use super::{SetError, CONFUSION_FILE, MODEL_ID, PHRASE_FILE, RULE_FILES};
+use super::{SetError, Spec, MODEL_ID};
 use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -70,14 +70,14 @@ fn is_sha256_hex(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn is_allowed_name(name: &str) -> bool {
-    RULE_FILES.contains(&name) || name == CONFUSION_FILE || name == PHRASE_FILE
-}
-
 impl Manifest {
     /// Checks everything that does not depend on what is installed: file
     /// allowlist, complete rule set, hashes and sizes, model, app version.
-    pub fn check(&self, app_version: &semver::Version) -> Result<DataVersion, SetError> {
+    pub fn check(
+        &self,
+        spec: &Spec,
+        app_version: &semver::Version,
+    ) -> Result<DataVersion, SetError> {
         let version = DataVersion::parse(&self.version).ok_or_else(|| {
             SetError::invalid(format!("invalid data version \"{}\"", self.version))
         })?;
@@ -99,7 +99,7 @@ impl Manifest {
         }
         let mut names = HashSet::new();
         for file in &self.files {
-            if !is_allowed_name(&file.name) {
+            if !spec.allowed.contains(&file.name.as_str()) {
                 return Err(SetError::invalid(format!(
                     "unexpected file \"{}\"",
                     file.name
@@ -118,9 +118,9 @@ impl Manifest {
                 return Err(SetError::invalid(format!("\"{}\" too large", file.name)));
             }
         }
-        match RULE_FILES.iter().find(|name| !names.contains(*name)) {
+        match spec.required.iter().find(|name| !names.contains(*name)) {
             Some(missing) => Err(SetError::invalid(format!(
-                "incomplete rule set, \"{missing}\" missing"
+                "incomplete set, \"{missing}\" missing"
             ))),
             None => Ok(version),
         }
@@ -151,6 +151,7 @@ pub fn verify_signature(public_key: &str, message: &[u8], signature: &str) -> Re
 
 /// A verified, parsed and checked manifest.
 pub fn parse_signed(
+    spec: &Spec,
     public_key: &str,
     manifest: &[u8],
     signature: &str,
@@ -158,7 +159,7 @@ pub fn parse_signed(
 ) -> Result<(Manifest, DataVersion), SetError> {
     verify_signature(public_key, manifest, signature)?;
     let parsed: Manifest = serde_json::from_slice(manifest).map_err(SetError::invalid)?;
-    let version = parsed.check(app_version)?;
+    let version = parsed.check(spec, app_version)?;
     Ok((parsed, version))
 }
 

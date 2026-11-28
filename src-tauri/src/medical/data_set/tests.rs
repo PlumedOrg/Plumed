@@ -9,6 +9,8 @@ use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use std::fs;
 
+const SPEC: &Spec = &MEDICAL_SPEC;
+
 /// A throwaway minisign key pair made with `ring` (test only). Signs in
 /// minisign's legacy mode (plain Ed25519 of the message); the prehashed
 /// mode is checked with the fixture of the `minisign-verify` crate below.
@@ -95,7 +97,7 @@ fn write_active_set(dir: &Path, key: &TestKey, manifest: &Manifest, files: &[(St
     let set_dir = dir.join(&manifest.version);
     fs::create_dir_all(&set_dir).unwrap();
     let bytes = serde_json::to_vec(manifest).unwrap();
-    disk::write_manifest(&set_dir, &bytes, &key.sign(&bytes)).unwrap();
+    disk::write_manifest(SPEC, &set_dir, &bytes, &key.sign(&bytes)).unwrap();
     for (name, content) in files {
         fs::write(set_dir.join(name), content).unwrap();
     }
@@ -130,7 +132,7 @@ fn versions_are_validated_and_compared_numerically() {
 fn a_complete_manifest_passes() {
     let manifest = manifest_for("2026.12.01", &rule_files());
     assert_eq!(
-        manifest.check(&app_version()).ok(),
+        manifest.check(SPEC, &app_version()).ok(),
         DataVersion::parse("2026.12.01")
     );
 }
@@ -140,31 +142,31 @@ fn unknown_files_and_incomplete_rule_sets_are_refused() {
     let mut files = rule_files();
     files.push(("evil.sh".to_string(), String::new()));
     assert!(manifest_for("2026.12.01", &files)
-        .check(&app_version())
+        .check(SPEC, &app_version())
         .is_err());
 
     let mut traversal = rule_files();
     traversal.push(("../french_medical.txt".to_string(), String::new()));
     assert!(manifest_for("2026.12.01", &traversal)
-        .check(&app_version())
+        .check(SPEC, &app_version())
         .is_err());
 
     let incomplete: Vec<_> = rule_files().into_iter().skip(1).collect();
     assert!(manifest_for("2026.12.01", &incomplete)
-        .check(&app_version())
+        .check(SPEC, &app_version())
         .is_err());
 
     let mut optional = rule_files();
     optional.push((PHRASE_FILE.to_string(), "aspirine\n".to_string()));
     optional.push((CONFUSION_FILE.to_string(), String::new()));
     assert!(manifest_for("2026.12.01", &optional)
-        .check(&app_version())
+        .check(SPEC, &app_version())
         .is_ok());
 
     let mut twice = rule_files();
     twice.push(rule_files().remove(0));
     assert!(manifest_for("2026.12.01", &twice)
-        .check(&app_version())
+        .check(SPEC, &app_version())
         .is_err());
 }
 
@@ -175,19 +177,21 @@ fn other_models_newer_apps_and_bad_hashes_are_refused() {
         model: "ultimed-v3".to_string(),
         ..base.clone()
     };
-    assert!(other_model.check(&app_version()).is_err());
+    assert!(other_model.check(SPEC, &app_version()).is_err());
     let newer_app = Manifest {
         min_app_version: "0.2.0".to_string(),
         ..base.clone()
     };
-    assert!(newer_app.check(&app_version()).is_err());
-    assert!(newer_app.check(&semver::Version::new(0, 2, 0)).is_ok());
+    assert!(newer_app.check(SPEC, &app_version()).is_err());
+    assert!(newer_app
+        .check(SPEC, &semver::Version::new(0, 2, 0))
+        .is_ok());
     let mut bad_hash = base.clone();
     bad_hash.files[0].sha256 = "ABC".to_string();
-    assert!(bad_hash.check(&app_version()).is_err());
+    assert!(bad_hash.check(SPEC, &app_version()).is_err());
     let mut huge = base;
     huge.files[0].size = manifest::MAX_FILE_SIZE + 1;
-    assert!(huge.check(&app_version()).is_err());
+    assert!(huge.check(SPEC, &app_version()).is_err());
 }
 
 #[test]
@@ -195,7 +199,7 @@ fn signatures_are_checked() {
     let key = TestKey::new(1);
     let manifest = serde_json::to_vec(&manifest_for("2026.12.01", &rule_files())).unwrap();
     let signature = key.sign(&manifest);
-    assert!(parse_signed(&key.public(), &manifest, &signature, &app_version()).is_ok());
+    assert!(parse_signed(SPEC, &key.public(), &manifest, &signature, &app_version()).is_ok());
     // A whole `.pub` file works too.
     let pub_file = format!("untrusted comment: minisign public key\n{}\n", key.public());
     assert!(verify_signature(&pub_file, &manifest, &signature).is_ok());
@@ -230,7 +234,7 @@ fn a_valid_downloaded_set_is_used() {
         BUNDLED_CONFUSION_GROUPS.to_string(),
     ));
     write_active_set(&dir, &key, &manifest_for("2099.01.01", &files), &files);
-    let data = load_or_bundled(&dir, &key.public(), &app_version());
+    let data = load_or_bundled::<ActiveData>(&dir, &key.public(), &app_version());
     assert_eq!(data.downloaded.as_deref(), Some("2099.01.01"));
     assert_eq!(data.rules.len(), 6);
     assert_eq!(data.phrase_list, BUNDLED_PHRASE_LIST);
@@ -268,7 +272,7 @@ fn a_bad_downloaded_set_falls_back_to_the_bundled_data() {
         let dir = temp_dir();
         write_active_set(&dir, &key, &manifest, &files);
         corrupt(&dir.join("2099.01.01"));
-        let data = load_or_bundled(&dir, &key.public(), &app_version());
+        let data = load_or_bundled::<ActiveData>(&dir, &key.public(), &app_version());
         assert_eq!(data.downloaded, None, "{what}");
         assert!(data.rules.len() > 20_000, "{what}");
         fs::remove_dir_all(dir).unwrap();
@@ -282,13 +286,15 @@ fn unparsable_rules_or_another_key_fall_back_too() {
     files[0].1 = "not json\nnot json either".to_string();
     let dir = temp_dir();
     write_active_set(&dir, &key, &manifest_for("2099.01.01", &files), &files);
-    assert!(load_downloaded(&dir, &key.public(), &app_version()).is_err());
+    assert!(load_downloaded::<ActiveData>(&dir, &key.public(), &app_version()).is_err());
     fs::remove_dir_all(dir).unwrap();
 
     let files = rule_files();
     let dir = temp_dir();
     write_active_set(&dir, &key, &manifest_for("2099.01.01", &files), &files);
-    assert!(load_downloaded(&dir, &TestKey::new(4).public(), &app_version()).is_err());
+    assert!(
+        load_downloaded::<ActiveData>(&dir, &TestKey::new(4).public(), &app_version()).is_err()
+    );
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -297,13 +303,13 @@ fn bundled_data_wins_when_as_recent_or_nothing_is_installed() {
     let key = TestKey::new(5);
     let dir = temp_dir();
     assert!(matches!(
-        load_downloaded(&dir, &key.public(), &app_version()),
+        load_downloaded::<ActiveData>(&dir, &key.public(), &app_version()),
         Ok(None)
     ));
     let files = rule_files();
     write_active_set(&dir, &key, &manifest_for(BUNDLED_VERSION, &files), &files);
     assert!(matches!(
-        load_downloaded(&dir, &key.public(), &app_version()),
+        load_downloaded::<ActiveData>(&dir, &key.public(), &app_version()),
         Ok(None)
     ));
     fs::remove_dir_all(dir).unwrap();
@@ -340,8 +346,11 @@ fn write_downloads(
 ) -> Vec<PathBuf> {
     let bytes = serde_json::to_vec(manifest).unwrap();
     let mut written = vec![
-        (MANIFEST_FILE.to_string(), bytes.clone()),
-        (SIGNATURE_FILE.to_string(), key.sign(&bytes).into_bytes()),
+        (SPEC.manifest_file.to_string(), bytes.clone()),
+        (
+            SPEC.signature_file.to_string(),
+            key.sign(&bytes).into_bytes(),
+        ),
         ("holiday.jpg".to_string(), b"not a data file".to_vec()),
     ];
     written.extend(
@@ -360,7 +369,7 @@ fn write_downloads(
 }
 
 fn install_picked_test(dir: &Path, key: &TestKey, paths: &[PathBuf]) -> Result<String, SetError> {
-    install_picked_in(dir, &key.public(), &app_version(), BUNDLED_VERSION, paths)
+    install_picked_in::<ActiveData>(dir, &key.public(), &app_version(), BUNDLED_VERSION, paths)
         .map(|data| data.version().to_string())
 }
 
@@ -384,7 +393,7 @@ fn a_manually_downloaded_set_is_installed() {
         disk::read_active(&dir).unwrap().as_deref(),
         Some("2099.01.01")
     );
-    let data = load_or_bundled(&dir, &key.public(), &app_version());
+    let data = load_or_bundled::<ActiveData>(&dir, &key.public(), &app_version());
     assert_eq!(data.downloaded.as_deref(), Some("2099.01.01"));
     fs::remove_dir_all(dir).unwrap();
     fs::remove_dir_all(downloads).unwrap();
@@ -410,16 +419,16 @@ fn tampered_or_incomplete_downloads_are_refused() {
         (
             "manifest changed",
             |d, _| {
-                let text = fs::read_to_string(d.join(MANIFEST_FILE)).unwrap();
-                fs::write(d.join(MANIFEST_FILE), text.replace("2099", "2098")).unwrap()
+                let text = fs::read_to_string(d.join(SPEC.manifest_file)).unwrap();
+                fs::write(d.join(SPEC.manifest_file), text.replace("2099", "2098")).unwrap()
             },
             |e| matches!(e, SetError::BadSignature { .. }),
         ),
         (
             "signed by another key",
             |d, _| {
-                let bytes = fs::read(d.join(MANIFEST_FILE)).unwrap();
-                fs::write(d.join(SIGNATURE_FILE), TestKey::new(7).sign(&bytes)).unwrap()
+                let bytes = fs::read(d.join(SPEC.manifest_file)).unwrap();
+                fs::write(d.join(SPEC.signature_file), TestKey::new(7).sign(&bytes)).unwrap()
             },
             |e| matches!(e, SetError::BadSignature { .. }),
         ),
@@ -430,19 +439,19 @@ fn tampered_or_incomplete_downloads_are_refused() {
         ),
         (
             "signature not picked",
-            |_, paths| paths.retain(|p| !p.ends_with(SIGNATURE_FILE)),
-            |e| matches!(e, SetError::MissingFile { name } if name == SIGNATURE_FILE),
+            |_, paths| paths.retain(|p| !p.ends_with(SPEC.signature_file)),
+            |e| matches!(e, SetError::MissingFile { name } if name == SPEC.signature_file),
         ),
         (
             "renamed by the browser",
             |_, paths| {
-                for path in paths.iter_mut().filter(|p| p.ends_with(MANIFEST_FILE)) {
+                for path in paths.iter_mut().filter(|p| p.ends_with(SPEC.manifest_file)) {
                     let renamed = path.with_file_name("manifest(1).json");
                     fs::rename(&path, &renamed).unwrap();
                     *path = renamed;
                 }
             },
-            |e| matches!(e, SetError::MissingFile { name } if name == MANIFEST_FILE),
+            |e| matches!(e, SetError::MissingFile { name } if name == SPEC.manifest_file),
         ),
     ];
     for (what, tamper, expected) in tamperings {
