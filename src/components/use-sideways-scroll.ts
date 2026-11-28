@@ -19,7 +19,6 @@ export interface SidewaysScroll {
     /** Spread on the scrolling row. */
     rowHandlers: {
         onScroll: () => void;
-        onWheel: (event: React.WheelEvent<HTMLDivElement>) => void;
         onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
         onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void;
         onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => void;
@@ -54,21 +53,28 @@ export const useSidewaysScroll = (): SidewaysScroll => {
         observer.observe(row);
         // The tabs inside change width when their labels or counts change.
         Array.from(row.children).forEach((child) => observer.observe(child));
-        return () => observer.disconnect();
+        // A plain mouse wheel only scrolls vertically: turn it into a sideways
+        // scroll while the row overflows, so mouse users can reach every tab.
+        // The page does not move while the pointer is on the row, even at either
+        // end, so the wheel never jumps from the tabs to the page. A native
+        // listener because React's wheel listeners are passive and cannot
+        // cancel the page scroll.
+        const onWheel = (event: WheelEvent) => {
+            const overflows = row.scrollWidth > row.clientWidth;
+            if (!overflows || event.deltaY === 0 || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+            event.preventDefault();
+            row.scrollLeft += event.deltaY;
+        };
+        row.addEventListener('wheel', onWheel, { passive: false });
+        return () => {
+            observer.disconnect();
+            row.removeEventListener('wheel', onWheel);
+        };
     }, [update]);
 
     const scrollByStep = (direction: -1 | 1) => {
         const row = rowRef.current;
         row?.scrollBy({ left: direction * row.clientWidth * ARROW_STEP, behavior: 'smooth' });
-    };
-
-    // A plain mouse wheel only scrolls vertically: turn it into a sideways
-    // scroll while the row overflows, so mouse users can reach every tab.
-    const onWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-        const row = event.currentTarget;
-        const overflows = row.scrollWidth > row.clientWidth;
-        if (!overflows || event.deltaY === 0 || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-        row.scrollLeft += event.deltaY;
     };
 
     const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -114,7 +120,6 @@ export const useSidewaysScroll = (): SidewaysScroll => {
         scrollByStep,
         rowHandlers: {
             onScroll: update,
-            onWheel,
             onPointerDown,
             onPointerMove,
             onPointerUp: endDrag,
