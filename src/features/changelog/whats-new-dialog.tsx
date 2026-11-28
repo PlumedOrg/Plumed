@@ -5,7 +5,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Page } from '@/components/page';
 import { useTranslation } from '@/i18n';
 import type { AppSettings } from '@/features/settings/settings.types';
-import { ChangelogEntry, changesBetween, compareVersions } from './changelog.data';
+import { ChangelogEntry, changesBetween } from './changelog.data';
+import { compareVersions } from './compare-versions';
 import { ChangelogText } from './changelog-text';
 
 // Plumed fork (written with Claude Code): after an update, the release notes
