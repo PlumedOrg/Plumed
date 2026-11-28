@@ -12,6 +12,7 @@ import {
 } from '../../../components/sidebar';
 import { useGetVersion } from '../hooks/use-get-version';
 import { useCheckAppUpdateNow } from '@/features/update-checker/hooks/use-check-app-update-now';
+import { MedicalDataUpdateDialog } from '@/features/medical-data/medical-data-update-dialog/medical-data-update-dialog';
 import { useAppUpdateOffer } from '@/features/update-checker/hooks/use-app-update-offer';
 import { UpdateChecker } from '../../update-checker/update-checker';
 import { Separator } from '@/components/separator';
@@ -80,7 +81,7 @@ const PageItems = ({ items }: { items: PageItem[] }) => {
 
 export const AppSidebar = () => {
     const version = useGetVersion();
-    const { isChecking, checkNow } = useCheckAppUpdateNow();
+    const { isChecking, checkNow, medicalOffer, closeMedicalOffer } = useCheckAppUpdateNow({ alsoMedicalData: true });
     const offer = useAppUpdateOffer();
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
@@ -139,6 +140,7 @@ export const AppSidebar = () => {
                     </button>
                 </div>
             </SidebarFooter>
+            <MedicalDataUpdateDialog offer={medicalOffer} onClose={closeMedicalOffer} />
         </Sidebar>
     );
 };
