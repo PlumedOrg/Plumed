@@ -10,10 +10,15 @@ import { MicLabel } from './mic-label/mic-label';
 import { MicDisconnectedBanner } from './mic-disconnected-banner/mic-disconnected-banner';
 import { MedicalDataPrompt } from '../onboarding/medical-data-prompt/medical-data-prompt';
 import { MeetingBackupPrompt } from '../meeting/meeting-backup-prompt/meeting-backup-prompt';
+import { HomeInput } from './home-input/home-input';
+import { usePhoneMicChoice } from '../extensions/remote-mic/hooks/use-phone-mic-choice';
+import { PhoneMicDialogs } from '../extensions/remote-mic/phone-mic-dialogs/phone-mic-dialogs';
+import { NoMicrophonePrompt } from '../extensions/remote-mic/no-microphone-prompt/no-microphone-prompt';
 import { MedicalDataCheckFailureNotice } from '../medical-data/medical-data-check-failure-notice/medical-data-check-failure-notice';
 
 export const Home = () => {
     const isWayland = useIsWayland();
+    const phone = usePhoneMicChoice();
 
     return (
         <main className="space-y-4 relative">
@@ -35,12 +40,16 @@ export const Home = () => {
                     </div>
                 </div>
 
+                <HomeInput phone={phone} />
+
                 {isWayland && <WaylandClipboardFallbackCard />}
 
                 <div className="flex justify-center pt-4">
                     <History />
                 </div>
             </div>
+            <PhoneMicDialogs choice={phone} />
+            <NoMicrophonePrompt onUsePhone={phone.selectPhone} />
         </main>
     );
 };

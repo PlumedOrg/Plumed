@@ -1,0 +1,135 @@
+import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { FileAudio, Loader2, Mic, RadioTower, Smartphone, Square } from 'lucide-react';
+import { toast } from 'react-toastify';
+import { Page } from '@/components/page';
+import { SourceOption, SourceSelector } from '@/components/source-selector';
+import { Typography } from '@/components/typography';
+import { useTranslation } from '@/i18n';
+import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
+import { useProcessingState } from '../audio-visualizer/hooks/use-processing-state';
+import { pickAudioFile } from '@/utils/pick-audio-file';
+import { useDictationRecording } from './use-dictation-recording';
+
+type HomeSource = 'mic' | 'phone' | 'file';
+
+const BIG_BUTTON = 'h-14 px-10 text-lg [&_svg]:size-6';
+
+const RecordButton = () => {
+    const { t } = useTranslation();
+    const recording = useDictationRecording();
+    const { isProcessing } = useProcessingState(0);
+
+    useEffect(() => {
+        const unlisten = listen('dictation-copied', () => toast.success(t('Text copied to the clipboard')));
+        return () => {
+            unlisten.then((stop) => stop());
+        };
+    }, [t]);
+
+    if (isProcessing) {
+        return (
+            <Page.PrimaryButton className={BIG_BUTTON} disabled data-testid="home-record-processing">
+                <Loader2 className="animate-spin" />
+                {t('Transcribing...')}
+            </Page.PrimaryButton>
+        );
+    }
+    return (
+        <Page.PrimaryButton
+            className={BIG_BUTTON}
+            onClick={() => void invoke('toggle_dictation_from_app')}
+            data-testid="home-record"
+        >
+            {recording ? <Square /> : <Mic />}
+            {recording ? t('Stop recording') : t('Start recording')}
+        </Page.PrimaryButton>
+    );
+};
+
+const FileButton = () => {
+    const { t } = useTranslation();
+    const [busy, setBusy] = useState(false);
+
+    const transcribe = async () => {
+        const path = await pickAudioFile(t('Audio'));
+        if (path == null) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const text = await invoke<string>('transcribe_audio_file', { path });
+            if (text === '') {
+                toast.info(t('No sound was heard'));
+            } else {
+                toast.success(t('Text copied to the clipboard'));
+            }
+        } catch (e) {
+            toast.error(`${t('Could not transcribe the file')}: ${String(e)}`);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Page.PrimaryButton
+            className={BIG_BUTTON}
+            onClick={() => void transcribe()}
+            disabled={busy}
+            data-testid="home-file"
+        >
+            {busy ? <Loader2 className="animate-spin" /> : <FileAudio />}
+            {busy ? t('Transcribing...') : t('Choose an audio file')}
+        </Page.PrimaryButton>
+    );
+};
+
+// Plumed fork (written with Claude Code): where the Accueil dictation comes
+// from, with a button for those who prefer it to the keyboard shortcut.
+export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
+    const { t } = useTranslation();
+    // the file is picked here; the microphone and PhoneMic follow the PhoneMic setting
+    const [fileSource, setFileSource] = useState(false);
+    const source: HomeSource = fileSource ? 'file' : phone.enabled ? 'phone' : 'mic';
+
+    const options: SourceOption<HomeSource>[] = [
+        { id: 'mic', icon: Mic, label: t('Microphone') },
+        { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
+        { id: 'file', icon: FileAudio, label: t('Audio file') },
+    ];
+
+    const choose = (id: HomeSource) => {
+        setFileSource(id === 'file');
+        if (id === 'phone') {
+            phone.selectPhone();
+        } else if (id === 'mic') {
+            phone.disablePhone();
+        }
+    };
+
+    return (
+        <div className="rounded-md border border-border bg-background p-4 space-y-4" data-testid="home-input">
+            <SourceSelector options={options} value={source} onChange={choose} testIdPrefix="home-source" />
+            <div className="flex flex-col items-center gap-2">
+                {source === 'mic' && <RecordButton />}
+                {source === 'phone' && (
+                    <Page.PrimaryButton
+                        className={BIG_BUTTON}
+                        onClick={() => phone.setSessionOpen(true)}
+                        data-testid="home-phone"
+                    >
+                        <Smartphone />
+                        {t('Connect a phone')}
+                    </Page.PrimaryButton>
+                )}
+                {source === 'file' && <FileButton />}
+                <Typography.Paragraph className="text-xs text-muted-foreground text-center">
+                    {source === 'mic' && t('The text is copied to the clipboard.')}
+                    {source === 'phone' && t('Each recording made on the phone is pasted where the cursor is.')}
+                    {source === 'file' && t('The text is corrected like a dictation and copied to the clipboard.')}
+                </Typography.Paragraph>
+            </div>
+        </div>
+    );
+};
