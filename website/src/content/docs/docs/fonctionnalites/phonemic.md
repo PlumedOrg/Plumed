@@ -11,7 +11,7 @@ Cette fonctionnalité est une préversion : attendez-vous à des bugs, et évite
 
 PhoneMic permet d'utiliser Plumed même si votre ordinateur n'a pas de micro : le téléphone sert de micro, même s'il n'est pas sur le même réseau que l'ordinateur (4G, Wi-Fi invité d'un établissement). Si Plumed ne trouve aucun micro, il le propose de lui-même.
 
-PhoneMic est désactivé par défaut. Pour l'utiliser, choisissez la source **PhoneMic** sur la page d'accueil (ou sur la page Réunion) : la première fois, Plumed demande quel relais utiliser, puis une fenêtre PhoneMic s'ouvre. Revenir à la source **Microphone** sur la page d'accueil désactive PhoneMic. Ensuite :
+PhoneMic est désactivé par défaut. Pour l'utiliser, choisissez la source **PhoneMic** sur la page d'accueil (ou sur la page Réunion) : la première fois, Plumed demande quel relais utiliser, puis une fenêtre PhoneMic s'ouvre. Revenir à la source **Microphone** (page d'accueil ou Réunion) désactive PhoneMic. Ensuite :
 
 1. Cliquer sur **Connecter un téléphone** : un QR code s'affiche.
 2. Le scanner avec l'appareil photo du téléphone. La page PhoneMic de Plumed s'ouvre (en français, ou en anglais), sans rien installer.

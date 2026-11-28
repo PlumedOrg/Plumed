@@ -36,6 +36,8 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
         setPicked(id);
         if (id === 'phone') {
             phone.selectPhone();
+        } else if (id === 'mic') {
+            phone.disablePhone();
         }
     };
 
