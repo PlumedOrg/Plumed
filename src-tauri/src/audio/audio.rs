@@ -13,6 +13,12 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub fn record_audio(app: &AppHandle) {
+    record_audio_with(app, false);
+}
+
+/// `copy_only`: the text is copied to the clipboard instead of pasted (a
+/// dictation started from Plumed's own window, see `toggle_dictation_from_app`).
+pub fn record_audio_with(app: &AppHandle, copy_only: bool) {
     // Plumed fork: the model is downloaded on first launch, say so instead
     // of failing at the end of the dictation.
     if !app.state::<Arc<Model>>().is_available() {
@@ -34,6 +40,9 @@ pub fn record_audio(app: &AppHandle) {
     let state = app.state::<AudioState>();
     let my_gen = state.begin_session();
     state.set_session_active(true);
+    state
+        .copy_only
+        .store(copy_only, std::sync::atomic::Ordering::SeqCst);
 
     let settings = crate::settings::load_settings(app);
     let preview =
@@ -164,6 +173,7 @@ pub fn stop_recording(app: &AppHandle) -> Option<std::path::PathBuf> {
     let state = app.state::<AudioState>();
     state.invalidate_session();
     let my_gen = state.current_session();
+    let copy_only = state.copy_only.load(std::sync::atomic::Ordering::SeqCst);
 
     crate::audio::sound::prewarm(app);
 
@@ -203,7 +213,7 @@ pub fn stop_recording(app: &AppHandle) -> Option<std::path::PathBuf> {
                 "Audio recording stopped; file written to temporary path: {}",
                 p.display()
             );
-            finalize_chunked_session(app, &state, pipeline, p, my_gen);
+            finalize_chunked_session(app, &state, pipeline, p, my_gen, copy_only);
         }
         _ => {
             debug!("Recording stopped (no active file or pipeline)");
@@ -223,6 +233,7 @@ fn finalize_chunked_session(
     pipeline: ChunkPipeline,
     path: &std::path::Path,
     my_gen: u64,
+    copy_only: bool,
 ) {
     let _ = app.emit("transcription-processing-start", ());
     let processing_started = std::time::Instant::now();
@@ -240,7 +251,7 @@ fn finalize_chunked_session(
         DictationAudio::from_wav(path),
         processing_started.elapsed(),
     );
-    if let Err(e) = write_transcription(app, &text) {
+    if let Err(e) = write_transcription(app, &text, copy_only) {
         error!("Failed to use clipboard: {}", e);
     }
     let is_current = state.current_session() == my_gen;
@@ -335,9 +346,22 @@ fn reset_recording_ui(app: &AppHandle) {
     }
 }
 
-pub fn write_transcription(app: &AppHandle, transcription: &str) -> Result<()> {
+pub fn write_transcription(app: &AppHandle, transcription: &str, copy_only: bool) -> Result<()> {
     if transcription.trim().is_empty() {
         debug!("Empty transcription, skipping paste");
+        if let Err(e) = cleanup_recordings(app) {
+            error!("Failed to cleanup recordings: {}", e);
+        }
+        return Ok(());
+    }
+
+    if copy_only {
+        match clipboard::copy_to_clipboard(transcription, app) {
+            Ok(()) => {
+                let _ = app.emit("dictation-copied", ());
+            }
+            Err(e) => error!("Failed to copy text: {}", e),
+        }
         if let Err(e) = cleanup_recordings(app) {
             error!("Failed to cleanup recordings: {}", e);
         }

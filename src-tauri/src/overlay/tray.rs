@@ -135,6 +135,8 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub fn set_tray_recording(app: &AppHandle) {
+    // Plumed fork: the Accueil record button follows the dictation
+    let _ = tauri::Emitter::emit(app, "dictation-recording", true);
     let Some(state) = app.try_state::<TrayIconState>() else {
         warn!("tray state not initialized");
         return;
@@ -145,6 +147,8 @@ pub fn set_tray_recording(app: &AppHandle) {
 }
 
 pub fn set_tray_idle(app: &AppHandle) {
+    // Plumed fork: the Accueil record button follows the dictation
+    let _ = tauri::Emitter::emit(app, "dictation-recording", false);
     let Some(state) = app.try_state::<TrayIconState>() else {
         warn!("tray state not initialized");
         return;

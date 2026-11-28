@@ -1,5 +1,6 @@
 pub mod app_update;
 pub mod clipboard;
+pub mod dictation;
 pub mod dictionary;
 pub mod formatting_rules;
 pub mod grammar;
@@ -22,6 +23,7 @@ pub mod tutorial;
 
 pub use app_update::*;
 pub use clipboard::*;
+pub use dictation::*;
 pub use dictionary::*;
 pub use formatting_rules::*;
 pub use grammar::*;

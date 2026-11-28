@@ -37,6 +37,9 @@ pub struct AudioState {
     session_active: AtomicBool,
     /// Plumed fork: RAM-only tail of recent dictations, see short_context.
     pub short_context: Arc<Mutex<ContextAudio>>,
+    /// Plumed fork: the dictation was started from the Accueil button, its
+    /// text is copied instead of pasted (Plumed itself has the focus).
+    pub copy_only: AtomicBool,
 }
 
 impl AudioState {
@@ -53,6 +56,7 @@ impl AudioState {
             session_gen: AtomicU64::new(0),
             session_active: AtomicBool::new(false),
             short_context: Arc::new(Mutex::new(ContextAudio::default())),
+            copy_only: AtomicBool::new(false),
         }
     }
 

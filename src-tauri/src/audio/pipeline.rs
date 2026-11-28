@@ -174,6 +174,37 @@ pub fn transcribe_samples_chunked(
     samples: &[f32],
     sample_rate: u32,
 ) -> Result<String> {
+    transcribe_samples_traced(app, samples, sample_rate, &mut StepTrace::off())
+}
+
+/// Plumed fork (written with Claude Code): an audio file of any format
+/// (Accueil "audio file" source) transcribed and corrected like a dictation,
+/// then kept in the history.
+pub fn transcribe_file_as_dictation(app: &AppHandle, file_path: &Path) -> Result<String> {
+    let decoder = crate::audio::helpers::open_audio_file(file_path)?;
+    let sample_rate = rodio::Source::sample_rate(&decoder).get();
+    let samples: Vec<f32> = crate::audio::helpers::mono_blocks(decoder, 1)
+        .flatten()
+        .collect();
+    let started = std::time::Instant::now();
+    let mut trace = StepTrace::on();
+    let text = transcribe_samples_traced(app, &samples, sample_rate, &mut trace)?;
+    record_dictation(
+        app,
+        &text,
+        trace.into_steps(),
+        DictationAudio::from_pcm16(samples.len(), sample_rate),
+        started.elapsed(),
+    );
+    Ok(text)
+}
+
+fn transcribe_samples_traced(
+    app: &AppHandle,
+    samples: &[f32],
+    sample_rate: u32,
+    trace: &mut StepTrace,
+) -> Result<String> {
     if samples.is_empty() {
         return Err(anyhow::anyhow!("Audio file contains no samples"));
     }
@@ -182,9 +213,7 @@ pub fn transcribe_samples_chunked(
     chunk_all(pipeline.sender(), samples, sample_rate);
     let chunks = pipeline.finalize();
 
-    Ok(post_process_chunks(app, chunks, &mut StepTrace::off())
-        .trim()
-        .to_string())
+    Ok(post_process_chunks(app, chunks, trace).trim().to_string())
 }
 
 fn clean_accumulated(app: &AppHandle, accumulated: &str) -> String {

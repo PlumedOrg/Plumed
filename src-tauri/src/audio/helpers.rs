@@ -227,6 +227,36 @@ pub(crate) fn decode_wav_mono<R: std::io::Read>(source: R) -> Result<(Vec<f32>, 
     Ok((samples_f32, spec.sample_rate))
 }
 
+/// Plumed fork (written with Claude Code): an audio file in any format rodio
+/// decodes (WAV, MP3, M4A, FLAC, OGG), for the Réunion page and the Accueil
+/// "audio file" source.
+pub fn open_audio_file(path: &Path) -> Result<rodio::Decoder<std::io::BufReader<File>>> {
+    let file = File::open(path).with_context(|| format!("cannot open {path:?}"))?;
+    rodio::Decoder::try_from(file).context("unsupported audio file")
+}
+
+/// Mono blocks of `secs` seconds of `decoder`, decoded on demand (the
+/// channels of each frame averaged). The sample rate is the file's.
+pub fn mono_blocks(
+    decoder: rodio::Decoder<std::io::BufReader<File>>,
+    secs: usize,
+) -> impl Iterator<Item = Vec<f32>> + Send {
+    use rodio::Source;
+    let channels = decoder.channels().get() as usize;
+    let block = decoder.sample_rate().get() as usize * secs * channels;
+    let mut samples = decoder.peekable();
+    std::iter::from_fn(move || {
+        samples.peek()?;
+        let interleaved: Vec<f32> = samples.by_ref().take(block).collect();
+        Some(
+            interleaved
+                .chunks(channels)
+                .map(|frame| frame.iter().sum::<f32>() / frame.len() as f32)
+                .collect(),
+        )
+    })
+}
+
 pub fn rms(samples: &[f32]) -> f32 {
     if samples.is_empty() {
         return 0.0;
@@ -307,6 +337,32 @@ pub(crate) fn normalize_text(text: &str) -> String {
 mod tests {
     use super::*;
     use std::f32::consts::PI;
+
+    #[test]
+    fn a_stereo_file_is_decoded_into_mono_blocks() {
+        let path = std::env::temp_dir().join("plumed_stereo_blocks.wav");
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 8000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        // 1.5 s: left at 0.5, right at 0.0, so the mono mix is 0.25
+        for _ in 0..12000 {
+            writer.write_sample((0.5 * i16::MAX as f32) as i16).unwrap();
+            writer.write_sample(0i16).unwrap();
+        }
+        writer.finalize().unwrap();
+
+        let blocks: Vec<Vec<f32>> = mono_blocks(open_audio_file(&path).unwrap(), 1).collect();
+        std::fs::remove_file(&path).unwrap();
+
+        let lengths: Vec<usize> = blocks.iter().map(Vec::len).collect();
+        assert_eq!(lengths, vec![8000, 4000]);
+        assert!(blocks.iter().flatten().all(|s| (s - 0.25).abs() < 1e-3));
+        assert!(open_audio_file(&path).is_err());
+    }
 
     fn sine(freq_hz: f32, sample_rate: usize, duration_s: f32) -> Vec<f32> {
         let n = (sample_rate as f32 * duration_s) as usize;

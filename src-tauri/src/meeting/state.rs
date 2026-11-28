@@ -7,7 +7,7 @@ use super::transcript::Line;
 use super::worker::{self, Meeting};
 use crate::audio::chunking::{ChunkJob, Chunker};
 use crate::audio::recorder::AudioRecorder;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, Result};
 use log::warn;
 use parking_lot::Mutex;
 use rodio::Source;
@@ -78,11 +78,13 @@ impl MeetingState {
     /// Transcribes an audio file (WAV, MP3, M4A, FLAC, OGG) into the meeting.
     /// Returns its duration in seconds when the format tells it.
     pub fn start_file(&self, app: &AppHandle, path: &Path) -> Result<Option<f64>> {
-        let file = std::fs::File::open(path).with_context(|| format!("cannot open {path:?}"))?;
-        let decoder = rodio::Decoder::try_from(file).context("unsupported audio file")?;
+        let decoder = crate::audio::helpers::open_audio_file(path)?;
         let sample_rate = decoder.sample_rate().get();
         let duration = decoder.total_duration().map(|d| d.as_secs_f64());
-        let blocks = mono_blocks(decoder);
+        let blocks = crate::audio::helpers::mono_blocks(decoder, BLOCK_SECS).map(|samples| Block {
+            samples,
+            ends_recording: false,
+        });
         self.start(app, move |tx, meeting, cancel| {
             spawn_feeder(tx, meeting, cancel, blocks, sample_rate);
             Ok(None)
@@ -257,26 +259,6 @@ fn keep_awake_while(worker: JoinHandle<()>) -> JoinHandle<()> {
     })
 }
 
-/// Mono blocks of `BLOCK_SECS` decoded on demand.
-fn mono_blocks(
-    decoder: rodio::Decoder<std::io::BufReader<std::fs::File>>,
-) -> impl Iterator<Item = Block> + Send {
-    let channels = decoder.channels().get() as usize;
-    let block = decoder.sample_rate().get() as usize * BLOCK_SECS * channels;
-    let mut samples = decoder.peekable();
-    std::iter::from_fn(move || {
-        samples.peek()?;
-        let interleaved: Vec<f32> = samples.by_ref().take(block).collect();
-        Some(Block {
-            samples: interleaved
-                .chunks(channels)
-                .map(|frame| frame.iter().sum::<f32>() / frame.len() as f32)
-                .collect(),
-            ends_recording: false,
-        })
-    })
-}
-
 /// Cuts already recorded audio into meeting chunks, reading it no further
 /// than `MAX_AHEAD_SECS` ahead of the transcription. Dropping `tx` at the end
 /// lets the worker settle the transcript.
@@ -318,39 +300,4 @@ fn spawn_feeder(
         }
         chunker.flush_remaining();
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stereo_file_is_decoded_into_mono_blocks_of_one_second() {
-        let path = std::env::temp_dir().join("plumed_meeting_stereo.wav");
-        let spec = hound::WavSpec {
-            channels: 2,
-            sample_rate: 8000,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        };
-        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
-        // 1.5 s: left at 0.5, right at 0.0, so the mono mix is 0.25
-        for _ in 0..12000 {
-            writer.write_sample((0.5 * i16::MAX as f32) as i16).unwrap();
-            writer.write_sample(0i16).unwrap();
-        }
-        writer.finalize().unwrap();
-
-        let decoder = rodio::Decoder::try_from(std::fs::File::open(&path).unwrap()).unwrap();
-        let blocks: Vec<Block> = mono_blocks(decoder).collect();
-        std::fs::remove_file(&path).unwrap();
-
-        let lengths: Vec<usize> = blocks.iter().map(|b| b.samples.len()).collect();
-        assert_eq!(lengths, vec![8000, 4000]);
-        assert!(blocks
-            .iter()
-            .flat_map(|b| &b.samples)
-            .all(|s| (s - 0.25).abs() < 1e-3));
-        assert!(blocks.iter().all(|b| !b.ends_recording));
-    }
 }
