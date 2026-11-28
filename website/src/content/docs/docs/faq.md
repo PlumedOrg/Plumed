@@ -55,6 +55,12 @@ Si l'erreur revient malgré tout, signalez-la : ouvrez un ticket sur [GitHub](ht
 
 Oui : **Paramètres > Importer / Exporter** enregistre vos réglages dans un fichier à importer sur l'autre poste. Voir [Exporter et importer ses réglages](/docs/fonctionnalites/corrections/#exporter-et-importer-ses-réglages).
 
+## Puis-je utiliser Plumed comme serveur de transcription compatible OpenAI ?
+
+Oui. Activez **Paramètres > Avancé > API de transcription locale** : Plumed sert alors sur `http://127.0.0.1:4800/v1` une API compatible avec celle d'OpenAI (`POST /v1/audio/transcriptions`), protégée par la clé affichée dans ce réglage. Un programme ou un script fait pour OpenAI fonctionne en changeant seulement son adresse de base, et le texte est transcrit comme une dictée, avec vos règles et votre dictionnaire.
+
+Pas besoin de garder la fenêtre ouverte : `plumed serve` sert la même API sans interface, par exemple sur une machine sans écran ou au démarrage de la session (le réglage doit avoir été activé une fois). L'API n'écoute que sur l'ordinateur lui-même, jamais sur le réseau. Voir [API de transcription locale](/docs/fonctionnalites/api-locale/).
+
 ## Comment participer ou améliorer Plumed ?
 
 De plusieurs façons, toutes utiles :
