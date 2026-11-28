@@ -1,26 +1,30 @@
-//! Checks for, and on the user's explicit request downloads, a newer signed
-//! medical data set published on the `medical-data` release (Plumed fork,
-//! see `medical-data/SOURCE.md`). The automatic check (at startup, then
-//! daily) only runs once the user agreed to it, and fetches only the small signed manifest, with no
-//! identifier and no cookie; nothing else is downloaded without a click.
-//! The same set can also be installed from files downloaded by hand, with
-//! the same checks. Written with Claude Code.
+//! Checks for, and on the user's explicit request downloads, newer signed
+//! data sets: the medical data (`medical-data` release) and the dictation
+//! rules (`dictation-rules` release), see `medical-data/SOURCE.md` (Plumed
+//! fork). One check, one offer and one setting cover both. The automatic
+//! check (at startup, then daily) only runs once the user agreed to it, and
+//! fetches only the small signed manifests, with no identifier and no
+//! cookie; nothing else is downloaded without a click. A set can also be
+//! installed from files downloaded by hand, with the same checks. Written
+//! with Claude Code.
 
 use super::data_set::{
-    self, diff::FileDiff, manifest::Manifest, ActiveData, Kind, SetError, StagedFile,
+    self, diff::FileDiff, manifest::Manifest, ActiveData, DictationData, Kind, SetError, Spec,
+    StagedFile,
 };
 use crate::settings::AppSettings;
 use log::warn;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
-/// Assets of the `medical-data` release, which must never be the "latest"
-/// release (the app updater reads `releases/latest/download/latest.json`).
-const RELEASE_URL: &str = "https://github.com/PlumedOrg/Plumed/releases/download/medical-data/";
+/// Followed by the release name (`medical-data/`): releases that must never
+/// be the "latest" one (the app updater reads
+/// `releases/latest/download/latest.json`).
+const RELEASES_URL: &str = "https://github.com/PlumedOrg/Plumed/releases/download/";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 /// Per file: the dictionary rules are about 10 MB, institutional networks slow.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
@@ -33,19 +37,86 @@ const OFFER_EVENT: &str = "medical-data-update-available";
 const PROGRESS_EVENT: &str = "medical-data-download-progress";
 const CHECK_FAILED_EVENT: &str = "medical-data-check-failed";
 
-/// What the update dialog shows.
+/// The kinds of downloadable sets, see [`data_set::Kind`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetKind {
+    Medical,
+    Dictation,
+}
+
+/// Runs `$body` with `$K` the [`data_set::Kind`] type of `$kind`.
+macro_rules! with_kind {
+    ($kind:expr, $K:ident => $body:expr) => {
+        match $kind {
+            SetKind::Medical => {
+                type $K = ActiveData;
+                $body
+            }
+            SetKind::Dictation => {
+                type $K = DictationData;
+                $body
+            }
+        }
+    };
+}
+
+impl SetKind {
+    /// In the order they are checked and shown.
+    const ALL: [SetKind; 2] = [SetKind::Medical, SetKind::Dictation];
+
+    fn spec(self) -> &'static Spec {
+        with_kind!(self, K => K::SPEC)
+    }
+
+    fn release_url(self) -> String {
+        format!("{RELEASES_URL}{}/", self.spec().name)
+    }
+
+    fn active_version(self) -> String {
+        with_kind!(self, K => data_set::active::<K>().version().to_string())
+    }
+
+    fn downloaded_version(self) -> Option<String> {
+        with_kind!(self, K => data_set::active::<K>().downloaded().map(str::to_string))
+    }
+
+    fn skipped(self, settings: &mut AppSettings) -> &mut String {
+        match self {
+            SetKind::Medical => &mut settings.medical_data_skipped_version,
+            SetKind::Dictation => &mut settings.dictation_rules_skipped_version,
+        }
+    }
+}
+
+/// A set the frontend refers to: the parts of an offer it answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetVersion {
+    pub kind: SetKind,
+    pub version: String,
+}
+
+/// One newer set in the update dialog.
 #[derive(Debug, Clone, Serialize)]
-pub struct UpdateOffer {
+pub struct OfferPart {
+    pub kind: SetKind,
     pub version: String,
     pub notes: String,
     pub file_count: usize,
     pub total_size: u64,
 }
 
+/// What the update dialog shows: every newer set, in [`SetKind::ALL`] order.
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateOffer {
+    pub parts: Vec<OfferPart>,
+}
+
 /// The data now in use after a download, a manual install or a reset.
 #[derive(Debug, Clone, Serialize)]
 pub struct DataChange {
     pub version: String,
+    pub dictation_version: String,
     /// Saved edits whose rule the new data no longer has (still saved).
     pub orphaned_edits: usize,
 }
@@ -56,8 +127,9 @@ struct Progress {
     total: u64,
 }
 
-/// A verified manifest newer than the active data.
+/// A verified manifest newer than the set of its kind in use.
 struct Pending {
+    kind: SetKind,
     manifest: Manifest,
     bytes: Vec<u8>,
     signature: String,
@@ -68,12 +140,35 @@ struct Pending {
     staged: Option<PathBuf>,
 }
 
+impl Pending {
+    fn is(&self, set: &SetVersion) -> bool {
+        self.kind == set.kind && self.manifest.version == set.version
+    }
+
+    fn part(&self) -> OfferPart {
+        OfferPart {
+            kind: self.kind,
+            version: self.manifest.version.clone(),
+            notes: self.manifest.notes.clone(),
+            file_count: self.manifest.files.len(),
+            total_size: self.manifest.total_size(),
+        }
+    }
+
+    fn set_version(&self) -> SetVersion {
+        SetVersion {
+            kind: self.kind,
+            version: self.manifest.version.clone(),
+        }
+    }
+}
+
 /// What the last check found.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum CheckOutcome {
     UpToDate,
-    UpdateFound { version: String },
+    UpdateFound { found: Vec<SetVersion> },
     Failed { error: String },
 }
 
@@ -114,7 +209,7 @@ impl CheckHistory {
     }
 }
 
-static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+static PENDING: Mutex<Vec<Pending>> = Mutex::new(Vec::new());
 static HISTORY: Mutex<CheckHistory> = Mutex::new(CheckHistory {
     last: None,
     failure_notice: None,
@@ -123,7 +218,7 @@ static HISTORY: Mutex<CheckHistory> = Mutex::new(CheckHistory {
 static CHECKING: AtomicBool = AtomicBool::new(false);
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
-fn pending() -> std::sync::MutexGuard<'static, Option<Pending>> {
+fn pending() -> std::sync::MutexGuard<'static, Vec<Pending>> {
     PENDING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -131,13 +226,17 @@ fn history() -> std::sync::MutexGuard<'static, CheckHistory> {
     HISTORY.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn offer_of(manifest: &Manifest) -> UpdateOffer {
-    UpdateOffer {
-        version: manifest.version.clone(),
-        notes: manifest.notes.clone(),
-        file_count: manifest.files.len(),
-        total_size: manifest.total_size(),
-    }
+/// The offer of the `pending` sets `shown` keeps, `None` when it keeps none.
+fn offer_of<'a>(
+    pending: impl IntoIterator<Item = &'a Pending>,
+    shown: impl Fn(&Pending) -> bool,
+) -> Option<UpdateOffer> {
+    let parts: Vec<OfferPart> = pending
+        .into_iter()
+        .filter(|p| shown(p))
+        .map(Pending::part)
+        .collect();
+    (!parts.is_empty()).then_some(UpdateOffer { parts })
 }
 
 fn now_ms() -> u64 {
@@ -147,19 +246,30 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
-fn report_of(result: &Result<Option<Pending>, String>) -> CheckReport {
-    let outcome = match result {
-        Ok(Some(found)) => CheckOutcome::UpdateFound {
-            version: found.manifest.version.clone(),
-        },
-        Ok(None) => CheckOutcome::UpToDate,
-        Err(error) => CheckOutcome::Failed {
-            error: error.clone(),
-        },
-    };
-    CheckReport {
-        checked_at: now_ms(),
-        outcome,
+/// What a check of every kind found: the newer sets, and why the check of
+/// the other kinds failed.
+struct CheckResult {
+    found: Vec<Pending>,
+    errors: Vec<String>,
+}
+
+impl CheckResult {
+    /// A failure only when nothing was found: a newer set is still offered
+    /// when the check of the other kind failed (logged).
+    fn report(&self) -> CheckReport {
+        let outcome = match (self.found.is_empty(), self.errors.is_empty()) {
+            (false, _) => CheckOutcome::UpdateFound {
+                found: self.found.iter().map(Pending::set_version).collect(),
+            },
+            (true, true) => CheckOutcome::UpToDate,
+            (true, false) => CheckOutcome::Failed {
+                error: self.errors.join("; "),
+            },
+        };
+        CheckReport {
+            checked_at: now_ms(),
+            outcome,
+        }
     }
 }
 
@@ -189,9 +299,9 @@ async fn fetch(
     Ok(received)
 }
 
-async fn fetch_small(client: &reqwest::Client, name: &str, max: u64) -> Result<Vec<u8>, String> {
+async fn fetch_small(client: &reqwest::Client, url: &str, max: u64) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
-    fetch(client, &format!("{RELEASE_URL}{name}"), max, |chunk| {
+    fetch(client, url, max, |chunk| {
         bytes.extend_from_slice(chunk);
         Ok(())
     })
@@ -199,42 +309,56 @@ async fn fetch_small(client: &reqwest::Client, name: &str, max: u64) -> Result<V
     Ok(bytes)
 }
 
-/// The online manifest if it is valid and newer than the active data.
-async fn fetch_newer() -> Result<Option<Pending>, String> {
-    let key = data_set::public_key().ok_or("Medical data updates are not available")?;
+/// The online manifest of `kind` if it is valid and newer than the set in use.
+async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, String> {
+    let key = data_set::public_key().ok_or("Data updates are not available")?;
     let app_version = data_set::app_version().ok_or("No app data folder")?;
-    let client = crate::utils::http::client(RELEASE_URL, CHECK_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
+    let (spec, url) = (kind.spec(), kind.release_url());
+    let client = crate::utils::http::client(&url, CHECK_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
     let bytes = fetch_small(
         &client,
-        ActiveData::SPEC.manifest_file,
+        &format!("{url}{}", spec.manifest_file),
         data_set::manifest::MAX_MANIFEST_SIZE,
     )
     .await?;
     let signature = fetch_small(
         &client,
-        ActiveData::SPEC.signature_file,
+        &format!("{url}{}", spec.signature_file),
         data_set::manifest::MAX_SIGNATURE_SIZE,
     )
     .await?;
     let signature = String::from_utf8(signature).map_err(|e| e.to_string())?;
-    let active = tauri::async_runtime::spawn_blocking(|| data_set::current().version().to_string())
+    let active = tauri::async_runtime::spawn_blocking(move || kind.active_version())
         .await
         .map_err(|e| e.to_string())?;
-    let (manifest, newer) = data_set::checked_manifest(
-        ActiveData::SPEC,
-        key,
-        &bytes,
-        &signature,
-        app_version,
-        &active,
-    )?;
+    let (manifest, newer) =
+        data_set::checked_manifest(spec, key, &bytes, &signature, app_version, &active)?;
     Ok(newer.then_some(Pending {
+        kind,
         manifest,
         bytes,
         signature,
         prompt: false,
         staged: None,
     }))
+}
+
+/// Checks every kind, one after the other.
+async fn check_all() -> CheckResult {
+    let mut result = CheckResult {
+        found: Vec::new(),
+        errors: Vec::new(),
+    };
+    for kind in SetKind::ALL {
+        match fetch_newer(kind).await {
+            Ok(found) => result.found.extend(found),
+            Err(e) => {
+                warn!("Update check of the {} failed: {e}", kind.spec().name);
+                result.errors.push(format!("{}: {e}", kind.spec().name));
+            }
+        }
+    }
+    result
 }
 
 /// Whether the automatic check may run: only once the user agreed to it, on
@@ -257,12 +381,13 @@ fn apply_check_choice(settings: &mut AppSettings, enabled: bool) {
 }
 
 /// The automatic check (`daily_checks`: after the model loaded, then once a
-/// day): looks for a newer data set and tells the frontend, which asks the
-/// user, or tells it the check failed (the notice shows once per launch).
-/// Does nothing until the user agreed to the check, in builds without a
-/// public key, for the skipped version, or while a check or an install runs.
+/// day): looks for newer sets and tells the frontend, which asks the user,
+/// or tells it the check failed (the notice shows once per launch). Does
+/// nothing until the user agreed to the check, in builds without a public
+/// key, or while a check or an install runs. Skipped versions are not
+/// offered.
 pub fn check_automatically(app: &AppHandle) {
-    let settings = crate::settings::load_settings(app);
+    let mut settings = crate::settings::load_settings(app);
     if !data_set::is_available()
         || !startup_check_allowed(&settings)
         || INSTALLING.load(Ordering::Acquire)
@@ -272,49 +397,56 @@ pub fn check_automatically(app: &AppHandle) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let result = fetch_newer().await;
-        history().record(report_of(&result), true);
-        match result {
-            Ok(Some(found)) if found.manifest.version != settings.medical_data_skipped_version => {
-                let offer = offer_of(&found.manifest);
-                offer_again(found);
-                if let Err(e) = app.emit(OFFER_EVENT, offer) {
-                    warn!("Could not announce the medical data update: {e}");
-                }
+        let result = check_all().await;
+        let report = result.report();
+        history().record(report.clone(), true);
+        let found: Vec<Pending> = result
+            .found
+            .into_iter()
+            .filter(|p| p.manifest.version != *p.kind.skipped(&mut settings))
+            .collect();
+        if let Some(offer) = offer_of(&found, |_| true) {
+            offer_again(found);
+            if let Err(e) = app.emit(OFFER_EVENT, offer) {
+                warn!("Could not announce the data update: {e}");
             }
-            Ok(_) => {}
-            Err(e) => {
-                warn!("Medical data update check failed: {e}");
-                if let Err(e) = app.emit(CHECK_FAILED_EVENT, ()) {
-                    warn!("Could not announce the failed medical data check: {e}");
-                }
+        } else if matches!(report.outcome, CheckOutcome::Failed { .. }) {
+            if let Err(e) = app.emit(CHECK_FAILED_EVENT, ()) {
+                warn!("Could not announce the failed data check: {e}");
             }
         }
         CHECKING.store(false, Ordering::Release);
     });
 }
 
-/// Asks about `found` again, keeping the files already downloaded for the
-/// review when it is the version already pending.
-fn offer_again(found: Pending) {
+/// The newer sets `found` replace the pending ones, all to be asked about,
+/// keeping the files already downloaded for the review of the same version.
+fn offer_again(found: Vec<Pending>) {
+    replace_pending(found, true);
+}
+
+fn replace_pending(found: Vec<Pending>, prompt: bool) {
     let mut pending = pending();
-    match pending.as_mut() {
-        Some(p) if p.manifest.version == found.manifest.version => p.prompt = true,
-        _ => {
-            *pending = Some(Pending {
-                prompt: true,
-                ..found
-            })
-        }
-    }
+    let old = std::mem::take(&mut *pending);
+    *pending = found
+        .into_iter()
+        .map(|new| {
+            let staged = old
+                .iter()
+                .find(|p| p.is(&new.set_version()))
+                .and_then(|p| p.staged.clone());
+            Pending {
+                prompt,
+                staged,
+                ..new
+            }
+        })
+        .collect();
 }
 
 /// The update found at startup, while the user has not answered it.
 pub fn startup_offer() -> Option<UpdateOffer> {
-    pending()
-        .as_ref()
-        .filter(|p| p.prompt)
-        .map(|p| offer_of(&p.manifest))
+    offer_of(pending().iter(), |p| p.prompt)
 }
 
 /// Why an automatic check failed, returned once per launch so the notice is
@@ -326,54 +458,81 @@ pub fn take_check_failure() -> Option<String> {
 /// "Not now": asked again at the next automatic check (next launch, or a
 /// day later if the app stays open).
 pub fn dismiss_offer() {
-    if let Some(p) = pending().as_mut() {
+    for p in pending().iter_mut() {
         p.prompt = false;
     }
 }
 
-/// "Skip this version": not offered at startup again, a newer one will be.
-pub fn skip_version(app: &AppHandle, version: &str) -> Result<(), String> {
+/// "Skip this version": the offered `sets` are not offered at startup
+/// again, newer ones will be.
+pub fn skip_versions(app: &AppHandle, sets: &[SetVersion]) -> Result<(), String> {
     dismiss_offer();
     let mut settings = crate::settings::load_settings(app);
-    settings.medical_data_skipped_version = version.to_string();
+    for set in sets {
+        *set.kind.skipped(&mut settings) = set.version.clone();
+    }
     crate::settings::save_settings(app, &settings)
 }
 
-/// "Check now" in the settings: also offers a skipped version.
+/// "Check now" in the settings: also offers skipped versions.
 pub async fn check_now() -> Result<Option<UpdateOffer>, String> {
-    let result = fetch_newer().await;
-    history().record(report_of(&result), false);
-    let found = result?;
-    let offer = found.as_ref().map(|p| offer_of(&p.manifest));
-    *pending() = found;
+    let result = check_all().await;
+    history().record(result.report(), false);
+    if result.found.is_empty() && !result.errors.is_empty() {
+        return Err(result.errors.join("; "));
+    }
+    let offer = offer_of(&result.found, |_| true);
+    replace_pending(result.found, false);
     Ok(offer)
 }
 
-/// Downloads the files of the offered `version` into `staging`, checking
-/// each one's size and SHA-256 as it arrives.
+/// The download progress of every set of one click.
+struct DownloadProgress<'a> {
+    app: &'a AppHandle,
+    downloaded: u64,
+    total: u64,
+    last_percent: Option<u64>,
+}
+
+impl DownloadProgress<'_> {
+    fn add(&mut self, bytes: usize) {
+        self.downloaded += bytes as u64;
+        let percent = (self.downloaded * 100).checked_div(self.total);
+        if percent != self.last_percent {
+            self.last_percent = percent;
+            let _ = self.app.emit(
+                PROGRESS_EVENT,
+                Progress {
+                    downloaded: self.downloaded,
+                    total: self.total,
+                },
+            );
+        }
+    }
+}
+
+/// Downloads the files of `manifest` into `staging`, checking each one's
+/// size and SHA-256 as it arrives.
 async fn download_files(
-    app: &AppHandle,
+    kind: SetKind,
     manifest: &Manifest,
     staging: &Path,
+    progress: &mut DownloadProgress<'_>,
 ) -> Result<(), String> {
-    let client =
-        crate::utils::http::client(RELEASE_URL, DOWNLOAD_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
-    let total = manifest.total_size();
-    let mut downloaded = 0u64;
-    let mut last_percent = None;
+    let url = kind.release_url();
+    let client = crate::utils::http::client(&url, DOWNLOAD_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
     for file in &manifest.files {
         let mut staged = StagedFile::create(staging, file)?;
-        let url = format!("{RELEASE_URL}{}", file.name);
-        fetch(&client, &url, file.size, |chunk| {
-            staged.write(chunk)?;
-            downloaded += chunk.len() as u64;
-            let percent = (downloaded * 100).checked_div(total);
-            if percent != last_percent {
-                last_percent = percent;
-                let _ = app.emit(PROGRESS_EVENT, Progress { downloaded, total });
-            }
-            Ok(())
-        })
+        fetch(
+            &client,
+            &format!("{url}{}", file.name),
+            file.size,
+            |chunk| {
+                staged.write(chunk)?;
+                progress.add(chunk.len());
+                Ok(())
+            },
+        )
         .await?;
         staged.finish()?;
     }
@@ -392,78 +551,123 @@ async fn one_install_at_a_time<T, E: From<String>>(
     result
 }
 
-/// Runs `install` off the async runtime, then switches the drug rules and
-/// the engine lists to the new data, live.
+/// Runs `install` off the async runtime, which pushes the kinds it changed,
+/// then switches what reads those sets to the new data, live (also when a
+/// later set failed).
 async fn activate<E>(
     app: &AppHandle,
-    install: impl FnOnce() -> Result<Arc<ActiveData>, E> + Send + 'static,
+    install: impl FnOnce(&mut Vec<SetKind>) -> Result<(), E> + Send + 'static,
 ) -> Result<DataChange, E>
 where
     E: From<String> + Send + 'static,
 {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        install()?;
-        *pending() = None;
-        Ok(reactivate(&app))
+        let mut changed = Vec::new();
+        let result = install(&mut changed);
+        pending().retain(|p| !changed.contains(&p.kind));
+        let change = reactivate(&app, &changed);
+        result.map(|()| change)
     })
     .await
     .map_err(|e| E::from(e.to_string()))?
 }
 
-/// Downloads, verifies, installs and activates the offered `version`.
-pub async fn download(app: &AppHandle, version: &str) -> Result<DataChange, String> {
-    one_install_at_a_time(download_and_install(app, version)).await
+/// An offered set, downloaded into staging.
+struct Staged {
+    set: SetVersion,
+    dir: PathBuf,
+    bytes: Vec<u8>,
+    signature: String,
 }
 
-/// The offered set, downloaded into staging (or already there).
-async fn staged_offer(
-    app: &AppHandle,
-    version: &str,
-) -> Result<(PathBuf, Vec<u8>, String), String> {
-    let (manifest, bytes, signature, staged) = pending()
-        .as_ref()
-        .filter(|p| p.manifest.version == version)
-        .map(|p| {
-            (
-                p.manifest.clone(),
-                p.bytes.clone(),
-                p.signature.clone(),
-                p.staged.clone(),
-            )
+/// The offered `sets`, downloaded into staging (or already there), with one
+/// progress for all.
+async fn staged_offers(app: &AppHandle, sets: &[SetVersion]) -> Result<Vec<Staged>, String> {
+    let offered: Vec<(Manifest, Staged, bool)> = {
+        let pending = pending();
+        sets.iter()
+            .map(|set| {
+                let p = pending
+                    .iter()
+                    .find(|p| p.is(set))
+                    .ok_or("This update is no longer offered, check again")?;
+                let staged = p.staged.clone().filter(|dir| dir.is_dir());
+                Ok((
+                    p.manifest.clone(),
+                    Staged {
+                        set: set.clone(),
+                        dir: staged.clone().unwrap_or_default(),
+                        bytes: p.bytes.clone(),
+                        signature: p.signature.clone(),
+                    },
+                    staged.is_some(),
+                ))
+            })
+            .collect::<Result<_, &str>>()?
+    };
+    let mut progress = DownloadProgress {
+        app,
+        downloaded: 0,
+        total: offered
+            .iter()
+            .filter(|(_, _, done)| !done)
+            .map(|(manifest, _, _)| manifest.total_size())
+            .sum(),
+        last_percent: None,
+    };
+    let mut staged = Vec::new();
+    for (manifest, mut set, done) in offered {
+        if !done {
+            let kind = set.set.kind;
+            set.dir = with_kind!(kind, K => data_set::new_staging::<K>())?;
+            if let Err(e) = download_files(kind, &manifest, &set.dir, &mut progress).await {
+                let _ = std::fs::remove_dir_all(&set.dir);
+                return Err(e);
+            }
+            if let Some(p) = pending().iter_mut().find(|p| p.is(&set.set)) {
+                p.staged = Some(set.dir.clone());
+            }
+        }
+        staged.push(set);
+    }
+    Ok(staged)
+}
+
+/// Downloads, verifies, installs and activates the offered `sets`.
+pub async fn download(app: &AppHandle, sets: &[SetVersion]) -> Result<DataChange, String> {
+    one_install_at_a_time(async {
+        let staged = staged_offers(app, sets).await?;
+        activate(app, move |changed| {
+            for s in staged {
+                let (kind, version) = (s.set.kind, &s.set.version);
+                with_kind!(kind, K => data_set::install::<K>(&s.dir, version, &s.bytes, &s.signature).map(drop))?;
+                changed.push(kind);
+            }
+            Ok(())
         })
-        .ok_or("This update is no longer offered, check again")?;
-    if let Some(staging) = staged.filter(|dir| dir.is_dir()) {
-        return Ok((staging, bytes, signature));
-    }
-    let staging = data_set::new_staging::<ActiveData>()?;
-    if let Err(e) = download_files(app, &manifest, &staging).await {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(e);
-    }
-    if let Some(p) = pending().as_mut().filter(|p| p.manifest.version == version) {
-        p.staged = Some(staging.clone());
-    }
-    Ok((staging, bytes, signature))
-}
-
-async fn download_and_install(app: &AppHandle, version: &str) -> Result<DataChange, String> {
-    let (staging, bytes, signature) = staged_offer(app, version).await?;
-    let version = version.to_string();
-    activate(app, move || {
-        data_set::install::<ActiveData>(&staging, &version, &bytes, &signature)
+        .await
     })
     .await
 }
 
-/// "Review the changes": downloads the offered `version` without
-/// installing it and lists what it changes compared with the data in use.
-pub async fn preview(app: &AppHandle, version: &str) -> Result<Vec<FileDiff>, String> {
+/// "Review the changes": downloads the offered `sets` without installing
+/// them and lists what they change compared with the data in use.
+pub async fn preview(app: &AppHandle, sets: &[SetVersion]) -> Result<Vec<FileDiff>, String> {
     one_install_at_a_time(async {
-        let (staging, bytes, signature) = staged_offer(app, version).await?;
-        let version = version.to_string();
+        let staged = staged_offers(app, sets).await?;
         tauri::async_runtime::spawn_blocking(move || {
-            data_set::preview::<ActiveData>(&staging, &version, &bytes, &signature)
+            let mut diffs = Vec::new();
+            for s in staged {
+                let (kind, version) = (s.set.kind, &s.set.version);
+                diffs.extend(with_kind!(kind, K => data_set::preview::<K>(
+                    &s.dir,
+                    version,
+                    &s.bytes,
+                    &s.signature
+                ))?);
+            }
+            Ok(diffs)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -471,35 +675,75 @@ pub async fn preview(app: &AppHandle, version: &str) -> Result<Vec<FileDiff>, St
     .await
 }
 
-/// "Install a downloaded update": verifies and activates a set from the
+/// Whether the files the user picked hold a set of `kind` (its manifest).
+fn is_picked(kind: SetKind, paths: &[PathBuf]) -> bool {
+    let manifest = kind.spec().manifest_file;
+    paths
+        .iter()
+        .any(|path| path.file_name().is_some_and(|name| name == manifest))
+}
+
+/// "Install a downloaded update": verifies and activates the sets among the
 /// files the user picked (the release assets downloaded with a browser).
+/// Without any manifest, the medical data install tells which is missing.
 pub async fn install_picked(app: &AppHandle, paths: Vec<PathBuf>) -> Result<DataChange, SetError> {
-    one_install_at_a_time(activate(app, move || {
-        data_set::install_picked::<ActiveData>(&paths)
+    one_install_at_a_time(activate(app, move |changed| {
+        let mut kinds: Vec<SetKind> = SetKind::ALL
+            .into_iter()
+            .filter(|kind| is_picked(*kind, &paths))
+            .collect();
+        if kinds.is_empty() {
+            kinds.push(SetKind::Medical);
+        }
+        for kind in kinds {
+            with_kind!(kind, K => data_set::install_picked::<K>(&paths).map(drop))?;
+            changed.push(kind);
+        }
+        Ok(())
     }))
     .await
 }
 
-/// "Return to the bundled data": deletes every downloaded set.
+/// "Return to the bundled data": deletes every downloaded set, of each kind.
 pub async fn reset(app: &AppHandle) -> Result<DataChange, String> {
-    activate(app, data_set::reset::<ActiveData>).await
+    activate(app, |changed| {
+        for kind in SetKind::ALL {
+            with_kind!(kind, K => data_set::reset::<K>().map(drop))?;
+            changed.push(kind);
+        }
+        Ok(())
+    })
+    .await
 }
 
-fn reactivate(app: &AppHandle) -> DataChange {
-    let orphaned_edits = super::reactivate(app);
+/// Switches what reads the `changed` sets to them: the drug rules and the
+/// engine lists, the seeded dictation rules.
+fn reactivate(app: &AppHandle, changed: &[SetKind]) -> DataChange {
+    let orphaned_edits = match changed.contains(&SetKind::Medical) {
+        true => super::reactivate(app),
+        false => 0,
+    };
+    if changed.contains(&SetKind::Dictation) {
+        if let Err(e) = crate::formatting_rules::update_default_rules(app) {
+            warn!("Dictation rules not updated: {e}");
+        }
+    }
     DataChange {
-        version: data_set::current().version().to_string(),
+        version: SetKind::Medical.active_version(),
+        dictation_version: SetKind::Dictation.active_version(),
         orphaned_edits,
     }
 }
 
-/// What the settings show about the medical data.
+/// What the settings show about the downloadable sets.
 #[derive(Debug, Clone, Serialize)]
 pub struct DataStatus {
     /// Updates are possible in this build (public key set at build time).
     pub available: bool,
     pub bundled_version: &'static str,
     pub downloaded_version: Option<String>,
+    pub dictation_bundled_version: &'static str,
+    pub dictation_downloaded_version: Option<String>,
     /// The startup check runs (the user agreed to it).
     pub check_enabled: bool,
     /// The last check of this launch, `None` before the first one.
@@ -507,14 +751,21 @@ pub struct DataStatus {
 }
 
 pub async fn status(app: &AppHandle) -> Result<DataStatus, String> {
-    let downloaded_version =
-        tauri::async_runtime::spawn_blocking(|| data_set::current().downloaded.clone())
-            .await
-            .map_err(|e| e.to_string())?;
+    let (downloaded_version, dictation_downloaded_version) =
+        tauri::async_runtime::spawn_blocking(|| {
+            (
+                SetKind::Medical.downloaded_version(),
+                SetKind::Dictation.downloaded_version(),
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(DataStatus {
         available: data_set::is_available(),
-        bundled_version: data_set::BUNDLED_VERSION,
+        bundled_version: SetKind::Medical.spec().bundled_version,
         downloaded_version,
+        dictation_bundled_version: SetKind::Dictation.spec().bundled_version,
+        dictation_downloaded_version,
         check_enabled: startup_check_allowed(&crate::settings::load_settings(app)),
         last_check: history().last.clone(),
     })
@@ -593,6 +844,70 @@ mod tests {
 
         history.record(report(CheckOutcome::UpToDate), false);
         assert_eq!(history.last, Some(report(CheckOutcome::UpToDate)));
+    }
+
+    fn pending(kind: SetKind, version: &str) -> Pending {
+        Pending {
+            kind,
+            manifest: Manifest {
+                version: version.to_string(),
+                model: String::new(),
+                min_app_version: String::new(),
+                notes: String::new(),
+                files: Vec::new(),
+            },
+            bytes: Vec::new(),
+            signature: String::new(),
+            prompt: false,
+            staged: None,
+        }
+    }
+
+    fn set(kind: SetKind, version: &str) -> SetVersion {
+        SetVersion {
+            kind,
+            version: version.to_string(),
+        }
+    }
+
+    /// A set found is offered even when the check of the other kind failed
+    /// (say the dictation rules release is missing): only "nothing found"
+    /// with an error is a failure.
+    #[test]
+    fn a_check_fails_only_when_nothing_was_found() {
+        let outcome = |found: Vec<Pending>, errors: &[&str]| {
+            CheckResult {
+                found,
+                errors: errors.iter().map(|e| e.to_string()).collect(),
+            }
+            .report()
+            .outcome
+        };
+        assert_eq!(
+            outcome(vec![pending(SetKind::Medical, "2099.01.01")], &["404"]),
+            CheckOutcome::UpdateFound {
+                found: vec![set(SetKind::Medical, "2099.01.01")]
+            }
+        );
+        assert_eq!(outcome(vec![], &[]), CheckOutcome::UpToDate);
+        assert_eq!(outcome(vec![], &["a", "b"]), failed("a; b"));
+    }
+
+    #[test]
+    fn skipped_versions_are_per_kind() {
+        let mut settings = AppSettings::default();
+        *SetKind::Dictation.skipped(&mut settings) = "2099.01.01".to_string();
+        assert_eq!(settings.dictation_rules_skipped_version, "2099.01.01");
+        assert_eq!(SetKind::Medical.skipped(&mut settings), "");
+    }
+
+    /// The frontend sends back the parts of the offer: extra fields ignored.
+    #[test]
+    fn offer_parts_are_read_back_as_sets() {
+        let part = serde_json::to_value(pending(SetKind::Dictation, "2099.01.01").part()).unwrap();
+        assert_eq!(part["kind"], "dictation");
+        let back: SetVersion = serde_json::from_value(part).unwrap();
+        assert_eq!(back, set(SetKind::Dictation, "2099.01.01"));
     }
 
     #[test]

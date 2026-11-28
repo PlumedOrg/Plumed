@@ -1,8 +1,8 @@
-//! Medical data updates (Plumed fork, see `medical::data_update`). Written
-//! with Claude Code.
+//! Updates of the medical data and the dictation rules (Plumed fork, see
+//! `medical::data_update`). Written with Claude Code.
 
 use crate::medical::data_set::{diff::FileDiff, SetError};
-use crate::medical::data_update::{self, DataChange, DataStatus, UpdateOffer};
+use crate::medical::data_update::{self, DataChange, DataStatus, SetVersion, UpdateOffer};
 use std::path::PathBuf;
 use tauri::{command, AppHandle};
 
@@ -23,9 +23,10 @@ pub fn dismiss_medical_data_offer() {
     data_update::dismiss_offer()
 }
 
+/// "Skip this version" for the offered `sets` (the parts of the offer).
 #[command]
-pub fn skip_medical_data_version(app: AppHandle, version: String) -> Result<(), String> {
-    data_update::skip_version(&app, &version)
+pub fn skip_medical_data_version(app: AppHandle, sets: Vec<SetVersion>) -> Result<(), String> {
+    data_update::skip_versions(&app, &sets)
 }
 
 /// "Check now": `None` when the active data is the newest.
@@ -34,26 +35,26 @@ pub async fn check_medical_data_update() -> Result<Option<UpdateOffer>, String> 
     data_update::check_now().await
 }
 
-/// Downloads and activates the offered `version`, only ever on a click.
+/// Downloads and activates the offered `sets`, only ever on a click.
 #[command]
 pub async fn download_medical_data_update(
     app: AppHandle,
-    version: String,
+    sets: Vec<SetVersion>,
 ) -> Result<DataChange, String> {
-    data_update::download(&app, &version).await
+    data_update::download(&app, &sets).await
 }
 
-/// Downloads the offered `version` without installing it and lists what it
-/// changes, for the optional review in the update dialog.
+/// Downloads the offered `sets` without installing them and lists what they
+/// change, for the optional review in the update dialog.
 #[command]
 pub async fn preview_medical_data_update(
     app: AppHandle,
-    version: String,
+    sets: Vec<SetVersion>,
 ) -> Result<Vec<FileDiff>, String> {
-    data_update::preview(&app, &version).await
+    data_update::preview(&app, &sets).await
 }
 
-/// Deletes the downloaded data and goes back to the bundled data.
+/// Deletes the downloaded sets and goes back to the bundled ones.
 #[command]
 pub async fn reset_medical_data(app: AppHandle) -> Result<DataChange, String> {
     data_update::reset(&app).await
