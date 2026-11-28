@@ -31,7 +31,8 @@ export interface MeetingBackup {
     updated_at: number | null;
 }
 
-export type MeetingSource = 'mic' | 'phone' | 'file';
+/** `system`: the microphone with what the computer plays mixed in. */
+export type MeetingSource = 'mic' | 'system' | 'phone' | 'file';
 
 /**
  * When a recording started: the meeting audio from `audioSecs` on was said

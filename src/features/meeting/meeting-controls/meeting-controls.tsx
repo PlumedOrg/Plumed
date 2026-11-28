@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileAudio, Mic, RadioTower, Smartphone, Square, Trash2 } from 'lucide-react';
+import { FileAudio, Mic, MonitorSpeaker, RadioTower, Smartphone, Square, Trash2 } from 'lucide-react';
 import { Page } from '@/components/page';
 import { SourceOption, SourceSelector } from '@/components/source-selector';
 import { Typography } from '@/components/typography';
@@ -17,6 +17,7 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
     const { t } = useTranslation();
     const sources: SourceOption<MeetingSource>[] = [
         { id: 'mic', icon: Mic, label: t('Microphone') },
+        { id: 'system', icon: MonitorSpeaker, label: t('Computer sound + microphone') },
         { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
         { id: 'file', icon: FileAudio, label: t('Audio file') },
     ];
@@ -56,6 +57,13 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
                 disabled={busy}
                 testIdPrefix="meeting-source"
             />
+            {source === 'system' && (
+                <Typography.Paragraph className="text-xs text-muted-foreground">
+                    {t(
+                        'Records what the computer plays (a video call) together with your microphone. Wear headphones so the other participants are not heard twice.'
+                    )}
+                </Typography.Paragraph>
+            )}
             <div className="flex flex-wrap items-center gap-3">
                 {running && !stopping ? (
                     <Page.PrimaryButton

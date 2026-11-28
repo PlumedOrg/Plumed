@@ -791,5 +791,7 @@
     "Could not transcribe the file": "Impossible de transcrire le fichier",
     "The text is copied to the clipboard.": "Le texte est copié dans le presse-papiers.",
     "Each recording made on the phone is pasted where the cursor is.": "Chaque enregistrement fait sur le téléphone est collé là où se trouve le curseur.",
-    "The text is corrected like a dictation and copied to the clipboard.": "Le texte est corrigé comme une dictée puis copié dans le presse-papiers."
+    "The text is corrected like a dictation and copied to the clipboard.": "Le texte est corrigé comme une dictée puis copié dans le presse-papiers.",
+    "Computer sound + microphone": "Son de l'ordinateur + micro",
+    "Records what the computer plays (a video call) together with your microphone. Wear headphones so the other participants are not heard twice.": "Enregistre ce que joue l'ordinateur (une visioconférence) avec votre micro. Mettez un casque pour que les autres participants ne soient pas entendus deux fois."
 }

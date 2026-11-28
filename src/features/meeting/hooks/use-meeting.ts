@@ -84,8 +84,12 @@ export const useMeeting = () => {
     const start = async (source: MeetingSource) => {
         if (source !== 'file') {
             setFile(null);
-            const anchor = { audioSecs: processedSecs, wallMs: source === 'mic' ? Date.now() : null };
-            if ((await run(source === 'mic' ? 'meeting_start_mic' : 'meeting_start_phone')) !== FAILED) {
+            const live = source !== 'phone';
+            const anchor = { audioSecs: processedSecs, wallMs: live ? Date.now() : null };
+            const started = live
+                ? await run('meeting_start_mic', { systemAudio: source === 'system' })
+                : await run('meeting_start_phone');
+            if (started !== FAILED) {
                 addAnchor(anchor);
             }
             return;
