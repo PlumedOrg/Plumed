@@ -9,6 +9,7 @@ import { Page } from '@/components/page';
 import { Typography } from '@/components/typography';
 import { formatData } from '@/features/home/statistics/statistics.helpers';
 import { useMedicalDataChangeToast } from '../hooks/use-medical-data-change-toast';
+import { medicalDataSetVersions } from '../medical-data.helpers';
 import { UpdateChangesReview } from './update-changes-review';
 import { MedicalDataChange, MedicalDataOffer, MedicalDataProgress } from '../types';
 
@@ -49,9 +50,7 @@ export const MedicalDataUpdateDialog = ({ offer, onClose, onInstalled }: Medical
         setDownloading(true);
         setProgress(null);
         try {
-            const change = await invoke<MedicalDataChange>('download_medical_data_update', {
-                version: offer.version,
-            });
+            const change = await invoke<MedicalDataChange>('download_medical_data_update', { sets: offer.parts });
             showChange(change);
             onInstalled?.(change);
             onClose();
@@ -64,11 +63,15 @@ export const MedicalDataUpdateDialog = ({ offer, onClose, onInstalled }: Medical
 
     const skip = () => {
         onClose();
-        invoke('skip_medical_data_version', { version: offer?.version ?? '' }).catch((e) => {
+        invoke('skip_medical_data_version', { sets: offer?.parts ?? [] }).catch((e) => {
             toast.error(t('Failed to save the medical rules update setting'));
             console.error(e);
         });
     };
+
+    const parts = offer?.parts ?? [];
+    const fileCount = parts.reduce((sum, part) => sum + part.file_count, 0);
+    const totalSize = parts.reduce((sum, part) => sum + part.total_size, 0);
 
     const percent =
         progress != null && progress.total > 0 ? Math.floor((progress.downloaded * 100) / progress.total) : 0;
@@ -90,20 +93,23 @@ export const MedicalDataUpdateDialog = ({ offer, onClose, onInstalled }: Medical
                         </div>
                         <DialogTitle>{t('New medical rules available')}</DialogTitle>
                     </div>
-                    <DialogDescription>
-                        {t('Version {{version}} of the drug and medical term rules is available.', {
-                            version: offer?.version ?? '',
-                        })}
-                    </DialogDescription>
+                    <DialogDescription>{t('Newer signed rules are available:')}</DialogDescription>
                 </DialogHeader>
 
-                {offer != null && offer.notes.length > 0 && (
-                    <Typography.Paragraph className="whitespace-pre-line">{offer.notes}</Typography.Paragraph>
-                )}
+                {parts.map((part) => (
+                    <div key={part.kind}>
+                        <Typography.Paragraph className="font-medium">
+                            {medicalDataSetVersions([part], t)}
+                        </Typography.Paragraph>
+                        {part.notes.length > 0 && (
+                            <Typography.Paragraph className="whitespace-pre-line">{part.notes}</Typography.Paragraph>
+                        )}
+                    </div>
+                ))}
                 <Typography.Paragraph>
                     {t('{{count}} files, {{size}} to download.', {
-                        count: offer?.file_count ?? 0,
-                        size: size(offer?.total_size ?? 0),
+                        count: fileCount,
+                        size: size(totalSize),
                     })}
                 </Typography.Paragraph>
                 <Typography.Paragraph className="text-xs text-muted-foreground">
@@ -112,7 +118,7 @@ export const MedicalDataUpdateDialog = ({ offer, onClose, onInstalled }: Medical
                     )}
                 </Typography.Paragraph>
 
-                {offer != null && <UpdateChangesReview version={offer.version} onBusyChange={setReviewing} />}
+                {offer != null && <UpdateChangesReview sets={offer.parts} onBusyChange={setReviewing} />}
 
                 <DialogFooter>
                     <Page.SecondaryButton onClick={skip} disabled={busy} data-testid="medical-data-update-skip">

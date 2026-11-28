@@ -3,20 +3,21 @@ import { invoke } from '@tauri-apps/api/core';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { Button } from '@/components/button';
-import { ExternalLink } from '@/components/external-link';
 import { SettingsUI } from '@/components/settings-ui';
 import { Switch } from '@/components/switch';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
-import { PLUMED_MEDICAL_DATA_RELEASE_URL } from '@/utils/plumed-links';
 import { useInstallDownloadedFiles } from '../hooks/use-install-downloaded-files';
 import { useMedicalDataChangeToast } from '../hooks/use-medical-data-change-toast';
+import { ReleaseLinks } from '../release-links/release-links';
 import { MedicalDataUpdateDialog } from '../medical-data-update-dialog/medical-data-update-dialog';
 import { useMedicalDataStatus } from '../hooks/use-medical-data-status';
 import { medicalDataLastCheckLabel, medicalDataVersionLabel } from '../medical-data.helpers';
-import { MedicalDataChange, MedicalDataOffer } from '../types';
+import { MedicalDataChange, MedicalDataOffer, MedicalDataSetKind } from '../types';
 
-// Plumed fork (written with Claude Code): which medical rules is in use, the
+const SET_KINDS: MedicalDataSetKind[] = ['medical', 'dictation'];
+
+// Plumed fork (written with Claude Code): which medical and dictation rules are in use, the
 // startup check toggle with the last check result, "Check now", "Install a
 // downloaded update" and "Return to the bundled data". Hidden in builds
 // without the signing public key.
@@ -81,12 +82,14 @@ export const MedicalDataSettings = () => {
             <SettingsUI.Item>
                 <SettingsUI.Description className="w-150">
                     <Typography.Title>{t('Medical rules updates')}</Typography.Title>
-                    <Typography.Paragraph data-testid="medical-data-version">
-                        {medicalDataVersionLabel(status, t)}
-                    </Typography.Paragraph>
+                    {SET_KINDS.map((kind) => (
+                        <Typography.Paragraph key={kind} data-testid={`medical-data-version-${kind}`}>
+                            {medicalDataVersionLabel(kind, status, t)}
+                        </Typography.Paragraph>
+                    ))}
                     <Typography.Paragraph className="text-xs">
                         {t(
-                            'At startup, asks GitHub whether newer signed rules exist for this model. Nothing is downloaded without your click, and your own edits are kept.'
+                            'At startup, asks GitHub whether newer signed rules exist for this model, and also newer dictation rules. Nothing is downloaded without your click, and your own edits are kept.'
                         )}
                     </Typography.Paragraph>
                     <Typography.Paragraph className="text-xs" data-testid="medical-data-last-check">
@@ -134,11 +137,9 @@ export const MedicalDataSettings = () => {
             </div>
             <Typography.Paragraph className="text-xs px-4 pb-4">
                 {t(
-                    'If Plumed cannot reach GitHub, download every file of the release page with your browser, then pick them all with "Install a downloaded update". They are checked exactly like an online update.'
+                    'If Plumed cannot reach GitHub, download every file of the release pages with your browser, then pick them all with "Install a downloaded update". They are checked exactly like an online update.'
                 )}{' '}
-                <ExternalLink href={PLUMED_MEDICAL_DATA_RELEASE_URL}>
-                    {t('Open the medical rules release page')}
-                </ExternalLink>
+                <ReleaseLinks />
             </Typography.Paragraph>
             <MedicalDataUpdateDialog offer={offer} onClose={() => setOffer(null)} onInstalled={refresh} />
         </SettingsUI.Container>

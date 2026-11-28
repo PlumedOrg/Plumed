@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
+import { medicalDataSetVersions } from '../medical-data.helpers';
 import { MedicalDataChange } from '../types';
 
 /** Tells the user which medical rules is now in use, and about edits of rules that are gone. */
@@ -9,7 +10,14 @@ export const useMedicalDataChangeToast = () => {
 
     return useCallback(
         (change: MedicalDataChange) => {
-            toast.success(t('Medical rules {{version}} is now in use.', { version: change.version }));
+            const inUse = medicalDataSetVersions(
+                [
+                    { kind: 'medical', version: change.version },
+                    { kind: 'dictation', version: change.dictation_version },
+                ],
+                t
+            );
+            toast.success(t('Now in use: {{versions}}.', { versions: inUse }));
             if (change.orphaned_edits > 0) {
                 toast.warning(
                     t(

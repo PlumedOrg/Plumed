@@ -239,7 +239,7 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
                                 residualErrors: stepNumber('model_corrections'),
                             }
                         )}{' '}
-                        {medicalDataVersionLabel(dataStatus, t)}
+                        {medicalDataVersionLabel('medical', dataStatus, t)}
                     </Typography.Paragraph>
                     {dataStatus.available && (
                         <Typography.Paragraph>

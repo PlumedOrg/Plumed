@@ -41,6 +41,7 @@ export interface SystemSettings {
     telemetry_asked: boolean;
     medical_data_update_check: boolean;
     medical_data_skipped_version: string;
+    dictation_rules_skipped_version: string;
     medical_data_update_asked: boolean;
     app_update_channel: AppUpdateChannel;
     app_update_channel_asked: boolean;

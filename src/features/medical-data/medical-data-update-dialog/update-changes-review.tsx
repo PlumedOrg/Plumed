@@ -3,10 +3,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { Typography } from '@/components/typography';
-import { MedicalDataFileDiff } from '../types';
+import { MedicalDataFileDiff, MedicalDataSetVersion } from '../types';
 
 interface UpdateChangesReviewProps {
-    version: string;
+    /** The sets of the offer. */
+    sets: MedicalDataSetVersion[];
     /** True while the files are being downloaded for the review. */
     onBusyChange: (busy: boolean) => void;
 }
@@ -14,7 +15,7 @@ interface UpdateChangesReviewProps {
 // Plumed fork (written with Claude Code): optional, collapsed review of what a
 // medical data update changes. Opening it downloads the files (kept for the
 // install) and lists the lines added and removed per file.
-export const UpdateChangesReview = ({ version, onBusyChange }: UpdateChangesReviewProps) => {
+export const UpdateChangesReview = ({ sets, onBusyChange }: UpdateChangesReviewProps) => {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [diffs, setDiffs] = useState<MedicalDataFileDiff[] | null>(null);
@@ -30,7 +31,7 @@ export const UpdateChangesReview = ({ version, onBusyChange }: UpdateChangesRevi
         setError(null);
         onBusyChange(true);
         try {
-            setDiffs(await invoke<MedicalDataFileDiff[]>('preview_medical_data_update', { version }));
+            setDiffs(await invoke<MedicalDataFileDiff[]>('preview_medical_data_update', { sets }));
         } catch (e) {
             setError(String(e));
         } finally {

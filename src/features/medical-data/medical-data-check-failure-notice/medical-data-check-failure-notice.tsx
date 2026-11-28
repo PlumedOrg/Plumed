@@ -3,8 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
-import { ExternalLink } from '@/components/external-link';
-import { PLUMED_MEDICAL_DATA_RELEASE_URL } from '@/utils/plumed-links';
+import { ReleaseLinks } from '../release-links/release-links';
 
 interface CheckFailureBodyProps {
     error: string;
@@ -18,12 +17,10 @@ const CheckFailureBody = ({ error }: CheckFailureBodyProps) => {
             <p>{t('Plumed could not check for medical rules updates ({{error}}).', { error })}</p>
             <p className="text-xs">
                 {t(
-                    'Your network may block Plumed but allow your browser: open the release page, download the files, then install them in Settings > Online with "Install a downloaded update".'
+                    'Your network may block Plumed but allow your browser: open the release pages, download the files, then install them in Settings > Online with "Install a downloaded update".'
                 )}
             </p>
-            <ExternalLink href={PLUMED_MEDICAL_DATA_RELEASE_URL}>
-                {t('Open the medical rules release page')}
-            </ExternalLink>
+            <ReleaseLinks />
         </div>
     );
 };

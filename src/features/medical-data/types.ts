@@ -1,24 +1,38 @@
 // Plumed fork (written with Claude Code): signed medical rules updates, see
 // `src-tauri/src/medical/data_update.rs`.
 
-/** A newer signed data set found online (Rust `UpdateOffer`). */
-export interface MedicalDataOffer {
+/** Rust `SetKind`: the drug and medical term rules, or the dictation rules. */
+export type MedicalDataSetKind = 'medical' | 'dictation';
+
+/** Rust `SetVersion`: one version of one set. */
+export interface MedicalDataSetVersion {
+    kind: MedicalDataSetKind;
     version: string;
+}
+
+/** Rust `OfferPart`: one newer set found online. */
+export interface MedicalDataOfferPart extends MedicalDataSetVersion {
     notes: string;
     file_count: number;
     total_size: number;
 }
 
+/** Every newer signed set found online (Rust `UpdateOffer`). */
+export interface MedicalDataOffer {
+    parts: MedicalDataOfferPart[];
+}
+
 /** The data in use after a download or a reset (Rust `DataChange`). */
 export interface MedicalDataChange {
     version: string;
+    dictation_version: string;
     orphaned_edits: number;
 }
 
 /** Rust `CheckReport`: the last check of this launch. */
 export type MedicalDataCheckReport = { checked_at: number } & (
     | { outcome: 'up_to_date' }
-    | { outcome: 'update_found'; version: string }
+    | { outcome: 'update_found'; found: MedicalDataSetVersion[] }
     | { outcome: 'failed'; error: string }
 );
 
@@ -27,6 +41,8 @@ export interface MedicalDataStatus {
     available: boolean;
     bundled_version: string;
     downloaded_version: string | null;
+    dictation_bundled_version: string;
+    dictation_downloaded_version: string | null;
     /** The startup check runs (the user agreed to it). */
     check_enabled: boolean;
     last_check: MedicalDataCheckReport | null;

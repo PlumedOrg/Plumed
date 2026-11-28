@@ -17,7 +17,9 @@ export const useInstallDownloadedFiles = (onInstalled: () => void) => {
 
     return async () => {
         const paths = await open({
-            title: t('Choose the downloaded files (manifest.json, manifest.json.minisig and the data files)'),
+            title: t(
+                'Choose the downloaded files (manifest.json or dictation_rules_manifest.json, its .minisig and the data files)'
+            ),
             multiple: true,
             directory: false,
         });

@@ -1,15 +1,32 @@
-import { MedicalDataCheckReport, MedicalDataSetError, MedicalDataStatus } from './types';
+import {
+    MedicalDataCheckReport,
+    MedicalDataSetError,
+    MedicalDataSetKind,
+    MedicalDataSetVersion,
+    MedicalDataStatus,
+} from './types';
 
 type Translate = (key: string, options?: Record<string, string>) => string;
 
-/** "Medical rules version: ..." line, naming the downloaded version when one is in use. */
-export const medicalDataVersionLabel = (status: MedicalDataStatus, t: Translate): string =>
-    status.downloaded_version == null
-        ? t('Medical rules version: bundled {{bundled}}', { bundled: status.bundled_version })
-        : t('Medical rules version: downloaded {{downloaded}} (bundled {{bundled}})', {
-              downloaded: status.downloaded_version,
-              bundled: status.bundled_version,
-          });
+/** What a set holds, as shown to the user. */
+export const medicalDataSetName = (kind: MedicalDataSetKind, t: Translate): string =>
+    kind === 'medical' ? t('drug and medical term rules') : t('dictation rules');
+
+/** Example: "drug and medical term rules 2026.11.28.1, dictation rules 2026.11.30.1". */
+export const medicalDataSetVersions = (sets: MedicalDataSetVersion[], t: Translate): string =>
+    sets.map((set) => `${medicalDataSetName(set.kind, t)} ${set.version}`).join(', ');
+
+/** "Version of the <set>: ..." line, naming the downloaded version when one is in use. */
+export const medicalDataVersionLabel = (kind: MedicalDataSetKind, status: MedicalDataStatus, t: Translate): string => {
+    const name = medicalDataSetName(kind, t);
+    const [bundled, downloaded] =
+        kind === 'medical'
+            ? [status.bundled_version, status.downloaded_version]
+            : [status.dictation_bundled_version, status.dictation_downloaded_version];
+    return downloaded == null
+        ? t('Version of the {{name}}: bundled {{bundled}}', { name, bundled })
+        : t('Version of the {{name}}: downloaded {{downloaded}} (bundled {{bundled}})', { name, downloaded, bundled });
+};
 
 /** "Last check: <date>, <result>" line of the settings. */
 export const medicalDataLastCheckLabel = (
@@ -25,7 +42,10 @@ export const medicalDataLastCheckLabel = (
         case 'up_to_date':
             return t('Last check: {{date}}, up to date.', { date });
         case 'update_found':
-            return t('Last check: {{date}}, version {{version}} available.', { date, version: report.version });
+            return t('Last check: {{date}}, available: {{versions}}.', {
+                date,
+                versions: medicalDataSetVersions(report.found, t),
+            });
         case 'failed':
             return t('Last check: {{date}}, failed ({{error}}).', { date, error: report.error });
     }
