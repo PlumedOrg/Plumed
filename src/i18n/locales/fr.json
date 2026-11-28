@@ -784,7 +784,7 @@
     "Choose an audio file": "Choisir un fichier audio",
     "Text copied to the clipboard": "Texte copié dans le presse-papiers",
     "Could not transcribe the file": "Impossible de transcrire le fichier",
-    "The text is copied to the clipboard.": "Le texte est copié dans le presse-papiers.",
+    "With the shortcut, the text is written where the cursor is. With this button, it is copied to the clipboard.": "Avec le raccourci, le texte est écrit là où se trouve le curseur. Avec ce bouton, il est copié dans le presse-papiers.",
     "Each recording made on the phone is pasted where the cursor is.": "Chaque enregistrement fait sur le téléphone est collé là où se trouve le curseur.",
     "The text is corrected like a dictation and copied to the clipboard.": "Le texte est corrigé comme une dictée puis copié dans le presse-papiers.",
     "Computer sound + microphone": "Son de l'ordinateur + micro",

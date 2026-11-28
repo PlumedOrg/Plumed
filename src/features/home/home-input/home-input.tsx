@@ -123,7 +123,10 @@ export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
                 )}
                 {source === 'file' && <FileButton />}
                 <Typography.Paragraph className="text-xs text-muted-foreground text-center">
-                    {source === 'mic' && t('The text is copied to the clipboard.')}
+                    {source === 'mic' &&
+                        t(
+                            'With the shortcut, the text is written where the cursor is. With this button, it is copied to the clipboard.'
+                        )}
                     {source === 'phone' && t('Each recording made on the phone is pasted where the cursor is.')}
                     {source === 'file' && t('The text is corrected like a dictation and copied to the clipboard.')}
                 </Typography.Paragraph>
