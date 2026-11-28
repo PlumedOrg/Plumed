@@ -281,4 +281,20 @@ mod tests {
             "Amoxicilline 15 mg/kg/j. "
         );
     }
+
+    #[test]
+    fn default_settings_shorten_vital_signs_spelled_out_by_the_model() {
+        // trimmed: short dictations get no trailing space
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(out("pouls soixante-quinze régulier"), "FC 75 bpm régulier");
+        assert_eq!(out("saturation quatre-vingt-dix-huit"), "SpO2 98%");
+        assert_eq!(out("tension cent vingt quatre-vingts"), "TA : 120/80");
+        assert_eq!(out("tension cent trente quatre vingt"), "TA : 130/80");
+        assert_eq!(out("température trente-huit virgule deux"), "T° 38,2");
+        assert_eq!(out("pouls un peu filant"), "pouls un peu filant");
+    }
 }
