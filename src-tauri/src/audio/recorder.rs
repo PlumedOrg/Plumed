@@ -2,6 +2,7 @@ use crate::audio::chunking::{ChunkJob, Chunker, PreviewLink};
 use crate::audio::helpers::create_wav_writer;
 use crate::audio::output_volume::LoweredState;
 use crate::audio::sound;
+use crate::audio::system_audio::{SystemCapture, SystemMix};
 use anyhow::{Context, Error, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::Device;
@@ -36,6 +37,8 @@ unsafe impl Sync for SendStream {}
 pub struct AudioRecorder {
     writer: SharedWriter,
     stream: SendStream,
+    /// The computer's sound mixed into the microphone (Réunion page).
+    system_capture: Option<SystemCapture>,
     writer_thread: Option<JoinHandle<()>>,
     app_handle: AppHandle,
     start_time: Option<std::time::Instant>,
@@ -53,73 +56,76 @@ impl AudioRecorder {
             .as_ref()
             .map(|pipeline| pipeline.sender());
         let preview = crate::settings::load_settings(&app).streaming_preview;
-        Self::open(app, Some(file_path), chunk_cfg, preview)
+        Self::open(app, Some(file_path), chunk_cfg, preview, false)
     }
 
     /// Plumed fork: a recorder writing to `file_path` if given and sending its
-    /// chunks to `chunk_cfg` (the meeting worker uses its own sender).
+    /// chunks to `chunk_cfg` (the meeting worker uses its own sender). With
+    /// `system_audio`, what the computer plays is mixed into the microphone.
     pub fn open(
         app: AppHandle,
         file_path: Option<&Path>,
         chunk_cfg: Option<Sender<ChunkJob>>,
         preview: bool,
+        system_audio: bool,
+    ) -> Result<Self> {
+        let (device, previous_default_source) = Self::get_device(app.clone())?;
+        match Self::open_device(app, &device, file_path, chunk_cfg, preview, system_audio) {
+            Ok(mut recorder) => {
+                recorder.previous_default_source = previous_default_source;
+                Ok(recorder)
+            }
+            Err(error) => {
+                crate::audio::microphone::restore_default_source_after_recording(
+                    previous_default_source,
+                );
+                Err(error)
+            }
+        }
+    }
+
+    fn open_device(
+        app: AppHandle,
+        device: &Device,
+        file_path: Option<&Path>,
+        chunk_cfg: Option<Sender<ChunkJob>>,
+        preview: bool,
+        system_audio: bool,
     ) -> Result<Self> {
         let audio_state = app.state::<crate::audio::types::AudioState>();
-        let (device, previous_default_source) = Self::get_device(app.clone())?;
-        let config = match device
+        let config = device
             .default_input_config()
-            .context("No input config available")
-        {
-            Ok(config) => config,
-            Err(error) => {
-                crate::audio::microphone::restore_default_source_after_recording(
-                    previous_default_source,
-                );
-                return Err(error);
-            }
-        };
-
-        let writer = match file_path
+            .context("No input config available")?;
+        let writer = file_path
             .map(|path| create_wav_writer(path, &config))
-            .transpose()
-        {
-            Ok(writer) => writer,
-            Err(error) => {
-                crate::audio::microphone::restore_default_source_after_recording(
-                    previous_default_source,
-                );
-                return Err(error);
-            }
-        };
+            .transpose()?;
         let writer_arc = Arc::new(Mutex::new(writer));
 
         let preview_link = PreviewLink::from_state(&audio_state, preview);
+        let system_mix = system_audio.then(|| SystemMix::new(config.sample_rate()));
 
         let writer_ctx = WriterThreadCtx {
             app: app.clone(),
             chunk_cfg,
             preview_link,
             sample_rate: config.sample_rate(),
+            system_mix: system_mix.clone(),
         };
 
         let (stream, writer_thread) =
-            match build_stream(&device, &config, writer_arc.clone(), writer_ctx) {
-                Ok(parts) => parts,
-                Err(error) => {
-                    crate::audio::microphone::restore_default_source_after_recording(
-                        previous_default_source,
-                    );
-                    return Err(error);
-                }
-            };
+            build_stream(device, &config, writer_arc.clone(), writer_ctx)?;
+        let system_capture = system_mix
+            .map(|mix| crate::audio::system_audio::start(config.sample_rate(), mix))
+            .transpose()?;
 
         Ok(Self {
             writer: writer_arc,
             stream: SendStream(Some(stream)),
+            system_capture,
             writer_thread: Some(writer_thread),
             app_handle: app,
             start_time: None,
-            previous_default_source,
+            previous_default_source: None,
             lowered_output: None,
             sample_rate: config.sample_rate(),
         })
@@ -183,6 +189,7 @@ impl AudioRecorder {
 
     pub fn close_input(&mut self) {
         self.stream.0 = None;
+        self.system_capture = None;
         self.start_time = None;
     }
 
@@ -232,6 +239,7 @@ struct WriterThreadCtx {
     chunk_cfg: Option<Sender<ChunkJob>>,
     preview_link: Option<PreviewLink>,
     sample_rate: u32,
+    system_mix: Option<SystemMix>,
 }
 
 fn build_stream(
@@ -241,17 +249,24 @@ fn build_stream(
     ctx: WriterThreadCtx,
 ) -> Result<(cpal::Stream, JoinHandle<()>)> {
     let (tx, rx) = mpsc::channel::<Vec<f32>>();
+    let stream = build_mono_input_stream(device, config, tx)?;
+    let writer_thread = spawn_writer_thread(rx, writer, ctx);
+    Ok((stream, writer_thread))
+}
 
-    let stream = match config.sample_format() {
+/// An input stream sending its audio downmixed to mono to `tx`. Opened on an
+/// output device, it captures what the device plays (WASAPI, macOS 14.6+).
+pub(crate) fn build_mono_input_stream(
+    device: &cpal::Device,
+    config: &cpal::SupportedStreamConfig,
+    tx: Sender<Vec<f32>>,
+) -> Result<cpal::Stream> {
+    match config.sample_format() {
         cpal::SampleFormat::F32 => build_stream_impl::<f32>(device, config, tx),
         cpal::SampleFormat::I16 => build_stream_impl::<i16>(device, config, tx),
         cpal::SampleFormat::I32 => build_stream_impl::<i32>(device, config, tx),
         f => Err(anyhow::anyhow!("Unsupported sample format: {:?}", f)),
-    }?;
-
-    let writer_thread = spawn_writer_thread(rx, writer, ctx);
-
-    Ok((stream, writer_thread))
+    }
 }
 
 fn build_stream_impl<T>(
@@ -309,6 +324,7 @@ fn spawn_writer_thread(
         chunk_cfg,
         preview_link,
         sample_rate,
+        system_mix,
     } = ctx;
     std::thread::spawn(move || {
         let stream_created_at = std::time::Instant::now();
@@ -323,7 +339,10 @@ fn spawn_writer_thread(
         let mut chunker = chunk_cfg.map(|tx| Chunker::new(tx, sample_rate, preview_link.clone()));
         let mut last_keepalive = std::time::Instant::now();
 
-        while let Ok(mono) = rx.recv() {
+        while let Ok(mut mono) = rx.recv() {
+            if let Some(mix) = &system_mix {
+                mix.mix_into(&mut mono);
+            }
             if !first_buffer_logged {
                 debug!(
                     "First audio buffer after {} ms",

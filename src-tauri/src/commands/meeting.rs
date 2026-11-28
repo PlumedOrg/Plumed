@@ -18,8 +18,9 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[command]
-pub async fn meeting_start_mic(app: AppHandle) -> Result<(), String> {
-    blocking(app, |app, state| state.start_mic(app)).await
+/// With `system_audio`, what the computer plays is mixed into the microphone.
+pub async fn meeting_start_mic(app: AppHandle, system_audio: bool) -> Result<(), String> {
+    blocking(app, move |app, state| state.start_mic(app, system_audio)).await
 }
 
 #[command]

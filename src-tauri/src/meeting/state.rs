@@ -1,6 +1,7 @@
 //! The meeting of the Réunion page and its current recording. A recording has
-//! one source (the microphone, a file, a PhoneMic recording); stopping it
-//! keeps the meeting, which the next recording continues.
+//! one source (the microphone, alone or with the computer sound, a file, a
+//! PhoneMic recording); stopping it keeps the meeting, which the next
+//! recording continues.
 
 use super::backup::{self, Resume};
 use super::transcript::Line;
@@ -66,10 +67,12 @@ pub struct MeetingSnapshot {
 }
 
 impl MeetingState {
-    /// Starts recording the microphone into the meeting.
-    pub fn start_mic(&self, app: &AppHandle) -> Result<()> {
+    /// Starts recording the microphone into the meeting, with what the
+    /// computer plays mixed in if `system_audio` (a video call).
+    pub fn start_mic(&self, app: &AppHandle, system_audio: bool) -> Result<()> {
         self.start(app, |tx, _, _| {
-            let mut recorder = AudioRecorder::open(app.clone(), None, Some(tx), false)?;
+            let mut recorder =
+                AudioRecorder::open(app.clone(), None, Some(tx), false, system_audio)?;
             recorder.start(false, std::time::Instant::now())?;
             Ok(Some(recorder))
         })
