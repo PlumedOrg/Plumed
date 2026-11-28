@@ -5,7 +5,8 @@
 //!
 //! The bundled file is `rules/dictation_rules.csv` of the rules repo, copied
 //! as is by `medical-data/sync-regex-fixes.sh` (see `medical-data/SOURCE.md`),
-//! and read here. Written with Claude Code.
+//! and read here, as is a newer one downloaded from the `dictation-rules`
+//! release. Written with Claude Code.
 //!
 //! CSV format: columns `id,remplacement,regex,example_pre,example_post`,
 //! blank lines and `#` comment lines ignored, `\n` in a replacement or an
@@ -16,7 +17,10 @@
 use crate::formatting_rules::types::{FormattingRule, MatchMode};
 use log::warn;
 
-const BUNDLED: &str = include_str!("../../medical-data/regex-fixes/dictation_rules.csv");
+/// The bundled CSV, used unless a newer `dictation-rules` set is downloaded
+/// (see `data_set::DictationData`).
+pub(crate) const BUNDLED_CSV: &str =
+    include_str!("../../medical-data/regex-fixes/dictation_rules.csv");
 
 /// Hashed into every rule id, with the rule's examples. The value comes from
 /// the murmure-regex converter these rules used to go through: keeping it
@@ -95,7 +99,7 @@ fn parse(text: &str) -> Vec<DictationRule> {
         column("example_pre"),
         column("example_post"),
     ) else {
-        warn!("Bundled dictation rules: unexpected CSV header {header:?}");
+        warn!("Dictation rules: unexpected CSV header {header:?}");
         return Vec::new();
     };
     let newlines = |s: &str| s.replace("\\n", "\n");
@@ -123,13 +127,9 @@ fn parse(text: &str) -> Vec<DictationRule> {
         .collect()
 }
 
-fn bundled() -> Vec<DictationRule> {
-    parse(BUNDLED)
-}
-
-/// The formatting rules of a fresh install.
-pub fn default_rules() -> Vec<FormattingRule> {
-    bundled()
+/// The formatting rules of the CSV `text`.
+pub(crate) fn rules_of(text: &str) -> Vec<FormattingRule> {
+    parse(text)
         .into_iter()
         .map(|rule| FormattingRule {
             id: rule.id,
@@ -142,11 +142,21 @@ pub fn default_rules() -> Vec<FormattingRule> {
         .collect()
 }
 
+/// The dictation rules in use (downloaded or bundled): those of a fresh
+/// install, and those the untouched seeded rules follow.
+pub fn default_rules() -> Vec<FormattingRule> {
+    rules_of(&super::data_set::active::<super::data_set::DictationData>().csv)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::formatting_rules::types::BuiltInOptions;
     use crate::formatting_rules::{apply_formatting, FormattingSettings};
+
+    fn bundled() -> Vec<DictationRule> {
+        parse(BUNDLED_CSV)
+    }
 
     /// Only the given user rules, every built-in option off.
     fn rules_only(rules: Vec<FormattingRule>) -> FormattingSettings {
@@ -216,7 +226,7 @@ mod tests {
     /// Every example whose output differs from the expected text, when run
     /// through the settings that `settings_for` builds from the example's rule.
     fn mismatches(settings_for: impl Fn(FormattingRule) -> FormattingSettings) -> String {
-        default_rules()
+        rules_of(BUNDLED_CSV)
             .into_iter()
             .zip(bundled())
             .filter_map(|(rule, source)| {
@@ -244,7 +254,7 @@ mod tests {
     /// undoes another one's work.
     #[test]
     fn rules_do_not_interfere() {
-        let all = rules_only(default_rules());
+        let all = rules_only(rules_of(BUNDLED_CSV));
         let failures = mismatches(|_| all.clone());
         assert!(failures.is_empty(), "{failures}");
     }

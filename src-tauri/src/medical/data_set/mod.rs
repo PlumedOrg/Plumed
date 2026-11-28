@@ -9,6 +9,7 @@
 //! release) and the dictation rules ([`DictationData`], `dictation-rules`
 //! release). They share the signing key, the checks and the disk layout.
 
+mod dictation;
 pub mod diff;
 mod disk;
 mod error;
@@ -16,6 +17,7 @@ pub mod manifest;
 #[cfg(test)]
 mod tests;
 
+pub use dictation::DictationData;
 pub use disk::StagedFile;
 pub use error::SetError;
 

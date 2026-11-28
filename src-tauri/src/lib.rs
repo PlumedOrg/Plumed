@@ -305,8 +305,10 @@ pub fn run() {
             };
             app.manage(Dictionary::new(dictionary.clone()));
 
-            // Plumed: the seeded dictation rules follow the bundled ones (also
-            // for `plumed transcribe` and `plumed serve`)
+            // Plumed: the seeded dictation rules follow the ones in use,
+            // bundled or downloaded (also for `plumed transcribe` and
+            // `plumed serve`), so the downloaded sets must be found first
+            crate::medical::data_set::init(app.handle());
             if let Err(e) = formatting_rules::update_default_rules(app.handle()) {
                 error!("Dictation rules not updated: {}", e);
             }
