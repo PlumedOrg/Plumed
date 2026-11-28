@@ -1,6 +1,9 @@
 import clsx from 'clsx';
 import { LucideIcon } from 'lucide-react';
 
+/** The large start button under a source choice (Accueil and Réunion pages). */
+export const SOURCE_BUTTON = 'h-14 px-10 text-lg [&_svg]:size-6';
+
 export interface SourceOption<T extends string> {
     id: T;
     icon: LucideIcon;

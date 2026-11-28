@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { FileAudio, Mic, MonitorSpeaker, RadioTower, Smartphone, Square, Trash2 } from 'lucide-react';
 import { Page } from '@/components/page';
-import { SourceOption, SourceSelector } from '@/components/source-selector';
+import { SOURCE_BUTTON, SourceOption, SourceSelector } from '@/components/source-selector';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { Meeting } from '../hooks/use-meeting';
 import { formatDuration } from '../meeting.helpers';
 import { MeetingSource } from '../meeting.types';
 import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
-
-const START_BUTTON = 'h-14 px-10 text-lg [&_svg]:size-6';
 
 // Plumed fork (written with Claude Code): source, start / stop, progress and
 // "new meeting" of the Réunion page. Starting again continues the meeting.
@@ -66,10 +64,10 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
                     )}
                 </Typography.Paragraph>
             )}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
                 {running && !stopping ? (
                     <Page.PrimaryButton
-                        className={START_BUTTON}
+                        className={SOURCE_BUTTON}
                         onClick={() => void meeting.stop()}
                         data-testid="meeting-stop"
                     >
@@ -78,7 +76,7 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
                     </Page.PrimaryButton>
                 ) : (
                     <Page.PrimaryButton
-                        className={START_BUTTON}
+                        className={SOURCE_BUTTON}
                         onClick={() => void meeting.start(source)}
                         disabled={busy}
                         data-testid="meeting-start"

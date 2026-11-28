@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { FileAudio, Loader2, Mic, RadioTower, Smartphone, Square } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { Page } from '@/components/page';
-import { SourceOption, SourceSelector } from '@/components/source-selector';
+import { SOURCE_BUTTON, SourceOption, SourceSelector } from '@/components/source-selector';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
@@ -13,8 +13,6 @@ import { pickAudioFile } from '@/utils/pick-audio-file';
 import { useDictationRecording } from './use-dictation-recording';
 
 type HomeSource = 'mic' | 'phone' | 'file';
-
-const BIG_BUTTON = 'h-14 px-10 text-lg [&_svg]:size-6';
 
 const RecordButton = () => {
     const { t } = useTranslation();
@@ -30,7 +28,7 @@ const RecordButton = () => {
 
     if (isProcessing) {
         return (
-            <Page.PrimaryButton className={BIG_BUTTON} disabled data-testid="home-record-processing">
+            <Page.PrimaryButton className={SOURCE_BUTTON} disabled data-testid="home-record-processing">
                 <Loader2 className="animate-spin" />
                 {t('Transcribing...')}
             </Page.PrimaryButton>
@@ -38,7 +36,7 @@ const RecordButton = () => {
     }
     return (
         <Page.PrimaryButton
-            className={BIG_BUTTON}
+            className={SOURCE_BUTTON}
             onClick={() => void invoke('toggle_dictation_from_app')}
             data-testid="home-record"
         >
@@ -74,7 +72,7 @@ const FileButton = () => {
 
     return (
         <Page.PrimaryButton
-            className={BIG_BUTTON}
+            className={SOURCE_BUTTON}
             onClick={() => void transcribe()}
             disabled={busy}
             data-testid="home-file"
@@ -115,7 +113,7 @@ export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
                 {source === 'mic' && <RecordButton />}
                 {source === 'phone' && (
                     <Page.PrimaryButton
-                        className={BIG_BUTTON}
+                        className={SOURCE_BUTTON}
                         onClick={() => phone.setSessionOpen(true)}
                         data-testid="home-phone"
                     >
