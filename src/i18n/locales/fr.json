@@ -733,8 +733,6 @@
     "Downloading the speech model": "Téléchargement du modèle de transcription",
     "Plumed can transcribe once the model is downloaded. This happens only once.": "Plumed pourra transcrire une fois le modèle téléchargé. Cela n'arrive qu'une fois.",
     "Failed to save the slow down setting": "Impossible d'enregistrer le réglage de ralentissement",
-    "Slow down the audio (experimental)": "Ralentir l'audio (expérimental)",
-    "Slows your voice down by 25% (pitch unchanged) before transcribing it, which may help if you speak fast. Transcription takes a little longer. The live preview is not affected.": "Ralentit votre voix de 25 % (sans changer sa hauteur) avant de la transcrire, ce qui peut aider si vous parlez vite. La transcription prend un peu plus de temps. L'aperçu en direct n'est pas concerné.",
     "Audio file": "Fichier audio",
     "{{count}} lines_one": "{{count}} ligne",
     "{{count}} lines_other": "{{count}} lignes",
@@ -798,5 +796,7 @@
     "Say both in the same dictation, with a few words in between.": "Dites les deux dans la même dictée, avec quelques mots entre les deux.",
     "Click here, then dictate with your shortcut: the text lands here.": "Cliquez ici, puis dictez avec votre raccourci : le texte arrive ici.",
     "Dictate each command shown: the next one appears once Plumed has heard it.": "Dictez chaque commande affichée : la suivante apparaît dès que Plumed l'a entendue.",
-    "Skip": "Passer"
+    "Skip": "Passer",
+    "How much to slow down the audio": "De combien ralentir l'audio",
+    "75% slows the sound down by 25%, in other words plays it at 75% of its real speed (pitch unchanged), before transcribing it. It helps if you speak fast. 100% leaves the audio alone. Transcription takes a little longer. The live preview is not affected.": "75 % ralentit le son de 25 %, autrement dit le joue à 75 % de sa vitesse réelle (sans changer la hauteur de la voix), avant de le transcrire. Cela aide si vous parlez vite. 100 % laisse l'audio tel quel. La transcription prend un peu plus de temps. L'aperçu en direct n'est pas concerné."
 }

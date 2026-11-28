@@ -63,8 +63,11 @@ pub struct AppSettings {
     pub block_cli_import: bool,
     // Plumed fork: re-transcribe short dictations behind the previous one (RAM only).
     pub short_dictation_context: bool,
-    // Plumed fork: slows the audio down (pitch kept) before the final transcription.
-    pub slow_down_audio: bool,
+    // Plumed fork: playback speed (pitch kept) of the audio before the final
+    // transcription, in percent: 75 plays it at 75% of its speed (25% slower),
+    // 100 leaves it alone. Replaces the `slow_down_audio` switch (speed 0.8),
+    // whose saved value is ignored.
+    pub audio_speed_percent: u32,
     // Plumed fork: opt-in backup of the meeting in progress (audio, text,
     // metadata), in the temporary folder or, when persistent, in the app data
     // folder. Never exported: a settings file cannot start saving meetings.
@@ -118,6 +121,11 @@ pub struct AppSettings {
 /// works in every application. Wayland keeps Ctrl+V: Direct is experimental
 /// there (keyboard layout detection can fail). Existing settings files keep
 /// their value, `paste_method` is always saved.
+/// Plumed fork: default of `audio_speed_percent`.
+pub const DEFAULT_AUDIO_SPEED_PERCENT: u32 = 75;
+/// Plumed fork: slowest `audio_speed_percent` accepted (the audio lasts twice as long).
+pub const MIN_AUDIO_SPEED_PERCENT: u32 = 50;
+
 fn default_paste_method(is_wayland: bool) -> PasteMethod {
     match is_wayland {
         true => PasteMethod::CtrlV,
@@ -206,7 +214,7 @@ impl Default for AppSettings {
             wayland_clipboard_fallback_dismissed: false,
             block_cli_import: true,
             short_dictation_context: true,
-            slow_down_audio: false,
+            audio_speed_percent: DEFAULT_AUDIO_SPEED_PERCENT,
             meeting_backup_audio: false,
             meeting_backup_text: false,
             meeting_backup_metadata: false,
@@ -280,6 +288,16 @@ mod tests {
         assert!(!parsed.app_update_channel_asked);
         assert!(!parsed.tutorial_opened);
         assert!(!parsed.tutorial_completed);
+    }
+
+    #[test]
+    fn the_audio_is_slowed_to_75_percent_unless_saved_otherwise() {
+        assert_eq!(AppSettings::default().audio_speed_percent, 75);
+        // settings of the old switch (on or off) move to the new default
+        let old: AppSettings = serde_json::from_str(r#"{"slow_down_audio":false}"#).unwrap();
+        assert_eq!(old.audio_speed_percent, 75);
+        let saved: AppSettings = serde_json::from_str(r#"{"audio_speed_percent":100}"#).unwrap();
+        assert_eq!(saved.audio_speed_percent, 100);
     }
 
     #[test]

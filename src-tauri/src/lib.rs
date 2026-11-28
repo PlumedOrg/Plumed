@@ -564,7 +564,7 @@ pub fn run() {
             set_local_api_port,
             regenerate_local_api_token,
             set_short_dictation_context,
-            set_slow_down_audio,
+            set_audio_speed_percent,
             set_meeting_backup,
             set_remote_mic_url,
             set_remote_mic_enabled,

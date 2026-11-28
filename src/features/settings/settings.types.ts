@@ -29,7 +29,7 @@ export interface SystemSettings {
     wayland_clipboard_fallback_dismissed: boolean;
     block_cli_import: boolean;
     short_dictation_context: boolean;
-    slow_down_audio: boolean;
+    audio_speed_percent: number;
     meeting_backup_audio: boolean;
     meeting_backup_text: boolean;
     meeting_backup_metadata: boolean;

@@ -355,16 +355,14 @@ pub fn process_recording_from_samples(
     Ok(apply_formatting_rules(app, text, trace))
 }
 
-/// Plumed fork: playback speed of the "slow down the audio" setting (1 when off).
+/// Plumed fork: playback speed of the "audio speed" setting (1 is the normal speed).
 pub(crate) fn slow_down_speed(app: &AppHandle) -> f32 {
-    if crate::settings::load_settings(app).slow_down_audio {
-        crate::audio::time_stretch::SLOW_DOWN_SPEED
-    } else {
-        1.0
-    }
+    crate::audio::time_stretch::speed_from_percent(
+        crate::settings::load_settings(app).audio_speed_percent,
+    )
 }
 
-/// Plumed fork: applies the "slow down the audio" setting to 16 kHz samples.
+/// Plumed fork: applies the "audio speed" setting to 16 kHz samples.
 fn slow_down_if_enabled(app: &AppHandle, samples: Vec<f32>) -> Vec<f32> {
     let speed = slow_down_speed(app);
     if speed == 1.0 {

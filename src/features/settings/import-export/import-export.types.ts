@@ -13,7 +13,7 @@ export type ExportedSystemSettings = Omit<
     | 'remove_hesitations'
     | 'block_cli_import'
     | 'short_dictation_context'
-    | 'slow_down_audio'
+    | 'audio_speed_percent'
     | 'meeting_backup_audio'
     | 'meeting_backup_text'
     | 'meeting_backup_metadata'

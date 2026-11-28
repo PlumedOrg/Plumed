@@ -1,20 +1,58 @@
+import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { Snail } from 'lucide-react';
+import { toast } from 'react-toastify';
+import { SettingsUI } from '@/components/settings-ui';
+import { Slider } from '@/components/slider';
+import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
-import { BooleanSettingItem } from '../boolean-setting-item/boolean-setting-item';
+import { AppSettings } from '@/features/settings/settings.types';
 
-// Plumed fork (written with Claude Code): experimental, for fast speakers.
+// Plumed fork (written with Claude Code): playback speed of the audio before
+// transcription, for fast speakers. 100% leaves it alone.
 export const SlowDownAudioSettings = () => {
     const { t } = useTranslation();
+    const [percent, setPercent] = useState<number | null>(null);
+
+    useEffect(() => {
+        invoke<AppSettings>('get_all_settings')
+            .then((settings) => setPercent(settings.audio_speed_percent))
+            .catch((e: unknown) => console.error('Failed to load the audio speed:', e));
+    }, []);
+
+    const save = (value: number) => {
+        setPercent(value);
+        invoke<number>('set_audio_speed_percent', { percent: value })
+            .then(setPercent)
+            .catch(() => toast.error(t('Failed to save the slow down setting')));
+    };
+
     return (
-        <BooleanSettingItem
-            settingKey="slow_down_audio"
-            command="set_slow_down_audio"
-            errorMessage={t('Failed to save the slow down setting')}
-            icon={Snail}
-            title={t('Slow down the audio (experimental)')}
-            description={t(
-                'Slows your voice down by 25% (pitch unchanged) before transcribing it, which may help if you speak fast. Transcription takes a little longer. The live preview is not affected.'
+        <SettingsUI.Item>
+            <SettingsUI.Description>
+                <Typography.Title className="flex items-center gap-2">
+                    <Snail className="w-4 h-4 text-muted-foreground" />
+                    {t('How much to slow down the audio')}
+                </Typography.Title>
+                <Typography.Paragraph>
+                    {t(
+                        '75% slows the sound down by 25%, in other words plays it at 75% of its real speed (pitch unchanged), before transcribing it. It helps if you speak fast. 100% leaves the audio alone. Transcription takes a little longer. The live preview is not affected.'
+                    )}
+                </Typography.Paragraph>
+            </SettingsUI.Description>
+            {percent !== null && (
+                <Slider
+                    value={[percent]}
+                    onValueChange={([value]) => save(value)}
+                    min={50}
+                    max={100}
+                    step={5}
+                    showValue
+                    formatValue={(value) => `${value}%`}
+                    className="w-[180px]"
+                    data-testid="audio-speed-slider"
+                />
             )}
-        />
+        </SettingsUI.Item>
     );
 };

@@ -126,11 +126,15 @@ pub fn set_remote_mic_url(app: AppHandle, url: String) -> Result<String, String>
     Ok(origin)
 }
 
+/// Plumed fork: playback speed of the audio before transcription, clamped to
+/// 50..=100 (100 is the normal speed). Returns the value saved.
 #[command]
-pub fn set_slow_down_audio(app: AppHandle, enabled: bool) -> Result<(), String> {
+pub fn set_audio_speed_percent(app: AppHandle, percent: u32) -> Result<u32, String> {
+    let percent = percent.clamp(crate::settings::types::MIN_AUDIO_SPEED_PERCENT, 100);
     let mut s = crate::settings::load_settings(&app);
-    s.slow_down_audio = enabled;
-    crate::settings::save_settings(&app, &s)
+    s.audio_speed_percent = percent;
+    crate::settings::save_settings(&app, &s)?;
+    Ok(percent)
 }
 
 /// Plumed fork: one of the meeting backup toggles.

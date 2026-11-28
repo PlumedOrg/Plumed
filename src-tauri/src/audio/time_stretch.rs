@@ -2,8 +2,12 @@
 // pitch (WSOLA), for the "slow down the audio" setting. A fast speaker is then
 // heard at a pace closer to the model's training data.
 
-/// Playback speed of the "slow down the audio" setting: the audio lasts 1.25x longer.
-pub const SLOW_DOWN_SPEED: f32 = 0.8;
+/// Playback speed for the `audio_speed_percent` setting, kept between the
+/// slowest accepted and the normal speed (a hand-edited settings file):
+/// 75 gives 0.75, 30 gives 0.5, 120 gives 1.0.
+pub fn speed_from_percent(percent: u32) -> f32 {
+    percent.clamp(crate::settings::types::MIN_AUDIO_SPEED_PERCENT, 100) as f32 / 100.0
+}
 
 const FRAME: usize = 400; // 25 ms at 16 kHz
 const HOP_OUT: usize = FRAME / 2;
@@ -91,6 +95,15 @@ mod tests {
             .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
             .count();
         crossings as f32 / (middle.len() as f32 / SR)
+    }
+
+    const SLOW_DOWN_SPEED: f32 = 0.8;
+
+    #[test]
+    fn the_speed_setting_stays_between_half_and_normal_speed() {
+        assert_eq!(speed_from_percent(75), 0.75);
+        assert_eq!(speed_from_percent(30), 0.5);
+        assert_eq!(speed_from_percent(120), 1.0);
     }
 
     #[test]
