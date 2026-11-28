@@ -12,6 +12,7 @@ import {
 } from '../../../components/sidebar';
 import { useGetVersion } from '../hooks/use-get-version';
 import { useCheckAppUpdateNow } from '@/features/update-checker/hooks/use-check-app-update-now';
+import { useAppUpdateOffer } from '@/features/update-checker/hooks/use-app-update-offer';
 import { UpdateChecker } from '../../update-checker/update-checker';
 import { Separator } from '@/components/separator';
 import { useTranslation } from '@/i18n';
@@ -63,6 +64,7 @@ export const AppSidebar = () => {
     const { pathname, hash } = useLocation();
     const version = useGetVersion();
     const { isChecking, checkNow } = useCheckAppUpdateNow();
+    const offer = useAppUpdateOffer();
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
     const topLevelItems = getTopLevelItems(t, tutorialProgress.completed === false);
@@ -134,7 +136,7 @@ export const AppSidebar = () => {
                     <span>{t('About')}</span>
                 </Link>
                 <Separator />
-                <div className="flex items-center gap-2 justify-center">
+                <div className="flex flex-wrap items-center gap-x-2 justify-center">
                     <UpdateChecker />
                     <button
                         type="button"
@@ -144,7 +146,8 @@ export const AppSidebar = () => {
                         className="text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
                         data-testid="sidebar-version"
                     >
-                        {version}
+                        {/* Example: "1.4.0 → 1.5.0-beta.1" while that update is offered. */}
+                        {offer !== null && offer !== version ? `${version} → ${offer}` : version}
                     </button>
                 </div>
             </SidebarFooter>

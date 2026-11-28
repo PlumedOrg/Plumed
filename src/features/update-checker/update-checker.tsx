@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { RefreshCcw, Download } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { PLUMED_LATEST_RELEASE_URL } from '@/utils/plumed-links';
 import { useAppUpdateChannel } from './hooks/use-app-update-channel';
 import { useAppUpdate } from './hooks/use-app-update';
+import { useAppUpdateOffer } from './hooks/use-app-update-offer';
 
 type UpdateCheckerProps = {
     className?: string;
@@ -43,15 +43,10 @@ export const UpdateChecker = ({ className = '' }: UpdateCheckerProps) => {
             });
     }, []);
 
+    const offer = useAppUpdateOffer();
     useEffect(() => {
-        invoke<string | null>('get_app_update_offer')
-            .then((version) => version !== null && setUpdateAvailable(true))
-            .catch((e) => console.error('Failed to get the app update found:', e));
-        const unlisten = listen<string>('app-update-available', () => setUpdateAvailable(true));
-        return () => {
-            void unlisten.then((stop) => stop());
-        };
-    }, []);
+        if (offer !== null) setUpdateAvailable(true);
+    }, [offer]);
 
     // Checks again when the user changes the channel (not when it loads): a
     // beta found earlier is not an update on the stable channel.
