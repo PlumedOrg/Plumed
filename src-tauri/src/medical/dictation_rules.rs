@@ -272,4 +272,13 @@ mod tests {
             "on pose 3 points de suture "
         );
     }
+
+    #[test]
+    fn default_settings_shorten_doses_spelled_out_by_the_model() {
+        let out = |text: &str| apply_formatting(text.to_string(), &FormattingSettings::default());
+        assert_eq!(
+            out("Amoxicilline quinze milligrammes par kilo par jour."),
+            "Amoxicilline 15 mg/kg/j. "
+        );
+    }
 }
