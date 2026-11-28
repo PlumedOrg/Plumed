@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
 import { Heart, Github, Star, ExternalLink as ExternalLinkIcon } from 'lucide-react';
-import StarryBackground from './starry-background/starry-background';
 import { ExternalLink } from '@/components/external-link';
 import { useTranslation } from '@/i18n';
 import appIcon from '@/assets/app-icon.png';
@@ -92,8 +91,6 @@ export const About = () => {
 
     return (
         <div className="isolate relative flex flex-col items-center text-center pt-4">
-            <StarryBackground className="fixed inset-0 -z-10" />
-
             <motion.div
                 className="relative z-10 flex flex-col items-center gap-8 max-w-lg px-4"
                 variants={containerVariants}
