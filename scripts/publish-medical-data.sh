@@ -12,8 +12,13 @@
 # must keep pointing at the real app release.
 #
 # Usage (from anywhere in the repo):
-#   scripts/publish-medical-data.sh <version> "<short French release notes>"
+#   scripts/publish-medical-data.sh [<version> ["<short French release notes>"]]
 #   scripts/publish-medical-data.sh 2026.12.03 "Corrections de noms de médicaments"
+#   scripts/publish-medical-data.sh
+# Without arguments, the version is BUNDLED_VERSION of
+# src-tauri/src/medical/data_set/mod.rs (bumped by each sync) and the notes
+# are "Règles UltiMed <tag>", the tag read from regex-fixes/PROVENANCE.
+# Refuses to publish files identical to the ones already online.
 # <version> is YYYY.MM.DD or YYYY.MM.DD.N and must be newer than the version
 # the apps already have, or they will not offer it.
 #
@@ -33,20 +38,20 @@ set -eu
 repo="PlumedOrg/Plumed"
 tag="medical-data"
 
-if [ "$#" -ne 2 ]; then
-    sed -n '2,30p' "$0"
+if [ "$#" -gt 2 ]; then
+    sed -n '2,35p' "$0"
     exit 1
 fi
-version="$1"
-notes="$2"
+root="$(git rev-parse --show-toplevel)"
+data="$root/src-tauri/medical-data"
+version="${1:-$(sed -n 's/^pub const BUNDLED_VERSION: &str = "\(.*\)";$/\1/p' "$root/src-tauri/src/medical/data_set/mod.rs")}"
+notes="${2:-Règles UltiMed $(sed -n 's/^# tag //p' "$data/regex-fixes/PROVENANCE")}"
 
 if ! printf '%s' "$version" | grep -Eq '^[0-9]{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])(\.[0-9]{1,4})?$'; then
     echo "Invalid version '$version' (expected YYYY.MM.DD or YYYY.MM.DD.N)" >&2
     exit 1
 fi
 
-root="$(git rev-parse --show-toplevel)"
-data="$root/src-tauri/medical-data"
 model="$(sed -n 's/^pub const MODEL_ID: &str = "\(.*\)";$/\1/p' "$root/src-tauri/src/medical/data_set/mod.rs")"
 app_version="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$root/package.json")"
 if [ -z "$model" ]; then
@@ -111,6 +116,19 @@ print(json.dumps({
 }, ensure_ascii=False, indent=2))
 EOF
 rm "$listing"
+
+# Nothing new: the apps would download the same files under a new version.
+online="$(curl -fsSL "https://github.com/$repo/releases/download/$tag/manifest.json" || true)"
+if [ -n "$online" ] && python - "$online" manifest.json <<'EOF'
+import json, sys
+online = {f["name"]: f["sha256"] for f in json.loads(sys.argv[1])["files"]}
+local = {f["name"]: f["sha256"] for f in json.load(open(sys.argv[2]))["files"]}
+sys.exit(0 if online == local else 1)
+EOF
+then
+    echo "The medical data files are the same as the online ones, nothing to publish." >&2
+    exit 1
+fi
 
 echo "Manifest:"
 cat manifest.json
