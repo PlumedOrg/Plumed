@@ -17,7 +17,7 @@ export const RecordLabel = () => {
     }
 
     return (
-        <Typography.Paragraph className="text-xs absolute bottom-2 left-2">
+        <Typography.Paragraph className="text-xs absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap">
             {recordMode === 'push_to_talk' ? (
                 <>
                     {t('Hold')} <RenderKeys keyString={recordShortcut} />
