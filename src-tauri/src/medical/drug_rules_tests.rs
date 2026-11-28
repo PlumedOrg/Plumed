@@ -240,6 +240,20 @@ fn bundled_rules_match_parakeetweb() {
     }
 }
 
+/// The model glues "de ven" into "devant" (UltiMed rules v2.1.9): the
+/// bundled rules give the "de" back, and leave a real "devant la" alone.
+#[test]
+fn bundled_rules_split_devant_venlafaxine() {
+    let r = bundled();
+    for (heard, want) in [
+        ("Prescription devant la faxine.", "Prescription de venlafaxine."),
+        ("sous devant la vaccine 75 mg", "sous de venlafaxine 75 mg"),
+        ("Il attend devant la porte.", "Il attend devant la porte."),
+    ] {
+        assert_eq!(r.apply(heard), want, "input: {heard}");
+    }
+}
+
 /// A "before vowel" rule (version 2) eats the whitespace up to a word starting
 /// with a vowel or h, and does not fire before any other word. Expected outputs
 /// are those of the regex repo's Python engine on the same rules.
