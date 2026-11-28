@@ -2,6 +2,7 @@ import { ReactNode, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { GraduationCap, RotateCcw, SkipForward } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useNavigate } from '@tanstack/react-router';
 import { Page } from '@/components/page';
 import { Textarea } from '@/components/textarea';
 import { Typography } from '@/components/typography';
@@ -9,7 +10,7 @@ import { useTranslation } from '@/i18n';
 import { CONTEXT_EXAMPLE, SpokenCommand, TutorialSection, TutorialStep } from './tutorial.data';
 import {
     completeCurrentStep,
-    markTutorialCompleted,
+    setTutorialCompleted,
     recognizedText,
     resetTutorialSteps,
     useTutorialProgress,
@@ -158,6 +159,7 @@ const Practice = () => {
 export const Tutorial = () => {
     const { t } = useTranslation();
     const { done, total, completed } = useTutorialProgress();
+    const navigate = useNavigate();
 
     useEffect(() => {
         invoke('mark_tutorial_opened').catch((e) => console.error('Failed to mark the tutorial as opened:', e));
@@ -165,7 +167,9 @@ export const Tutorial = () => {
 
     const finish = async () => {
         try {
-            await markTutorialCompleted();
+            await setTutorialCompleted(true);
+            // its sidebar entry is gone now: back to dictating
+            void navigate({ to: '/' });
         } catch (e) {
             toast.error(t('Failed to save the tutorial state'));
             console.error(e);

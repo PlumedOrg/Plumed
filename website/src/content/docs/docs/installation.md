@@ -52,4 +52,4 @@ Un assistant pose quelques questions, une par étape :
 
 Les deux vérifications de mises à jour, si vous les acceptez, se font à chaque démarrage, puis une fois par jour si Plumed reste ouvert. Rien n'est téléchargé sans votre accord.
 
-Toutes ces réponses se changent ensuite dans **Paramètres > En ligne**. Le **Tutoriel**, dans la barre latérale, fait ensuite essayer les commandes de dictée une par une.
+Toutes ces réponses se changent ensuite dans **Paramètres > En ligne**. Le **Tutoriel**, en tête de la barre latérale, fait ensuite essayer les commandes de dictée une par une. Une fois terminé, il disparaît de la barre latérale : **Paramètres > Général** le fait revenir.

@@ -123,10 +123,13 @@ const loadCompleted = () => {
         .catch((e: unknown) => console.error('Failed to load the tutorial state:', e));
 };
 
-/** Saves the tutorial as finished; throws when the setting cannot be saved. */
-export const markTutorialCompleted = async () => {
-    await invoke('set_tutorial_completed', { completed: true });
-    completed = true;
+/**
+ * Saves the tutorial as finished (hidden from the sidebar), or not finished
+ * again (Settings > General); throws when the setting cannot be saved.
+ */
+export const setTutorialCompleted = async (value: boolean) => {
+    await invoke('set_tutorial_completed', { completed: value });
+    completed = value;
     notify();
 };
 

@@ -7,7 +7,7 @@ sidebar:
 
 Plumed écrit le texte dicté là où se trouve le curseur, dans n'importe quelle application. Les raccourcis se changent dans **Paramètres > Raccourcis**.
 
-## Depuis la page d'accueil
+## Depuis la page Dicter
 
 Sous le spectrogramme, choisissez la source :
 
@@ -48,4 +48,4 @@ La saisie directe du texte demande l'accès à `/dev/uinput`, par une règle ude
 
 ## Historique
 
-La page d'accueil garde les dernières transcriptions. La flèche d'une transcription montre le texte complet et ce que chaque étape des [corrections](/docs/fonctionnalites/corrections/) a changé.
+La page **Dicter** garde les dernières transcriptions. La flèche d'une transcription montre le texte complet et ce que chaque étape des [corrections](/docs/fonctionnalites/corrections/) a changé.

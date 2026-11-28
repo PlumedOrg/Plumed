@@ -25,7 +25,7 @@ Plumed n'est pas signé par un certificat payant. Voir les instructions de [l'in
 - Vérifiez qu'un modèle UltiMed est sélectionné dans **Paramètres > Modèle**.
 - Parlez distinctement, micro proche, sans bruit de fond.
 - Ajoutez les mots mal reconnus au dictionnaire personnel ou en règle de correction : voir la [FAQ](/docs/faq/#plumed-reconnaît-mal-un-mot-que-jutilise-souvent-que-faire-).
-- La flèche d'une transcription sur la page d'accueil montre ce que chaque étape des corrections a changé, pour repérer une règle qui corrige à tort.
+- La flèche d'une transcription sur la page **Dicter** montre ce que chaque étape des corrections a changé, pour repérer une règle qui corrige à tort.
 
 ## Signaler un problème
 

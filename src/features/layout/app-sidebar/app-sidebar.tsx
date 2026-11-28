@@ -1,4 +1,4 @@
-import { Home, Settings, Info, Bug, SpellCheck, GraduationCap, Users } from 'lucide-react';
+import { Home, Settings, Info, Bug, SpellCheck, GraduationCap, Users, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
     Sidebar,
@@ -21,43 +21,61 @@ import { ExternalLink } from '@/components/external-link';
 import { AUTHOR_URL, PLUMED_NEW_ISSUE_URL } from '@/utils/plumed-links';
 import { useTutorialProgress } from '@/features/tutorial/tutorial-progress';
 
-// Plumed fork: every page is a direct entry. The Tutorial goes first while it is not finished.
-const getTopLevelItems = (t: (key: string) => string, tutorialFirst: boolean) => {
-    const tutorial = {
-        name: t('Tutorial'),
-        url: '/tutorial',
-        icon: GraduationCap,
-        dataTestId: 'tutorial-tab',
-    };
-    const items = [
-        {
-            name: t('Home'),
-            url: '/',
-            icon: Home,
-            dataTestId: 'home-tab',
-        },
-        {
-            name: t('Meeting'),
-            url: '/meeting',
-            icon: Users,
-            dataTestId: 'meeting-tab',
-            experimental: true,
-        },
-        {
-            name: t('Corrections'),
-            url: '/corrections',
-            icon: SpellCheck,
-            dataTestId: 'corrections-tab',
-        },
-        tutorial,
-        {
-            name: t('Settings'),
-            url: '/settings',
-            icon: Settings,
-            dataTestId: 'settings-tab',
-        },
-    ];
-    return tutorialFirst ? [tutorial, ...items.filter((item) => item !== tutorial)] : items;
+// Plumed fork: every page is a direct entry. The Tutorial goes first, and
+// leaves the sidebar once finished (Settings > General brings it back).
+// Corrections and Settings sit at the bottom, above "Report a bug".
+interface PageItem {
+    name: string;
+    url: string;
+    icon: LucideIcon;
+    dataTestId: string;
+    experimental?: boolean;
+}
+
+const getTopItems = (t: (key: string) => string, showTutorial: boolean): PageItem[] => [
+    ...(showTutorial
+        ? [{ name: t('Tutorial'), url: '/tutorial', icon: GraduationCap, dataTestId: 'tutorial-tab' }]
+        : []),
+    { name: t('Home'), url: '/', icon: Home, dataTestId: 'home-tab' },
+    { name: t('Meeting'), url: '/meeting', icon: Users, dataTestId: 'meeting-tab', experimental: true },
+];
+
+const getBottomItems = (t: (key: string) => string): PageItem[] => [
+    { name: t('Corrections'), url: '/corrections', icon: SpellCheck, dataTestId: 'corrections-tab' },
+    { name: t('Settings'), url: '/settings', icon: Settings, dataTestId: 'settings-tab' },
+];
+
+const PageItems = ({ items }: { items: PageItem[] }) => {
+    const { pathname } = useLocation();
+    const { t } = useTranslation();
+    const tutorialProgress = useTutorialProgress();
+    return (
+        <SidebarMenu>
+            {items.map((item) => (
+                <SidebarMenuItem key={item.url}>
+                    <SidebarMenuButton asChild isActive={pathname === item.url} data-testid={item.dataTestId}>
+                        <Link to={item.url}>
+                            <item.icon />
+                            <span>{item.name}</span>
+                            {item.url === '/tutorial' && (
+                                <span
+                                    className={`ml-auto rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${tutorialProgress.done === tutorialProgress.total ? 'bg-emerald-500/20 text-emerald-400' : 'bg-violet-500/20 text-violet-300'}`}
+                                    data-testid="sidebar-tutorial-count"
+                                >
+                                    {tutorialProgress.done}/{tutorialProgress.total}
+                                </span>
+                            )}
+                            {item.experimental === true && (
+                                <span className="ml-auto text-[10px] font-normal text-yellow-400">
+                                    {t('Experimental')}
+                                </span>
+                            )}
+                        </Link>
+                    </SidebarMenuButton>
+                </SidebarMenuItem>
+            ))}
+        </SidebarMenu>
+    );
 };
 
 export const AppSidebar = () => {
@@ -67,7 +85,6 @@ export const AppSidebar = () => {
     const offer = useAppUpdateOffer();
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
-    const topLevelItems = getTopLevelItems(t, tutorialProgress.completed === false);
     const isAboutActive = pathname === '/settings' && hash === 'about';
 
     return (
@@ -85,38 +102,11 @@ export const AppSidebar = () => {
             </SidebarHeader>
             <SidebarContent className="bg-background">
                 <SidebarGroup>
-                    <SidebarMenu>
-                        {topLevelItems.map((item) => (
-                            <SidebarMenuItem key={item.url}>
-                                <SidebarMenuButton
-                                    asChild
-                                    isActive={pathname === item.url}
-                                    data-testid={item.dataTestId}
-                                >
-                                    <Link to={item.url}>
-                                        <item.icon />
-                                        <span>{item.name}</span>
-                                        {item.url === '/tutorial' && (
-                                            <span
-                                                className={`ml-auto rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${tutorialProgress.done === tutorialProgress.total ? 'bg-emerald-500/20 text-emerald-400' : 'bg-violet-500/20 text-violet-300'}`}
-                                                data-testid="sidebar-tutorial-count"
-                                            >
-                                                {tutorialProgress.done}/{tutorialProgress.total}
-                                            </span>
-                                        )}
-                                        {'experimental' in item && (
-                                            <span className="ml-auto text-[10px] font-normal text-yellow-400">
-                                                {t('Experimental')}
-                                            </span>
-                                        )}
-                                    </Link>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-                        ))}
-                    </SidebarMenu>
+                    <PageItems items={getTopItems(t, tutorialProgress.completed === false)} />
                 </SidebarGroup>
             </SidebarContent>
             <SidebarFooter className="bg-background ">
+                <PageItems items={getBottomItems(t)} />
                 <a
                     href={PLUMED_NEW_ISSUE_URL}
                     target="_blank"

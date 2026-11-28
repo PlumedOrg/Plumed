@@ -10,6 +10,7 @@ import { PasteMethodSettings } from './paste-method-settings/paste-method-settin
 import { AutoInsertSettings } from './auto-insert-settings/auto-insert-settings';
 import { HistorySettings } from './history-settings/history-settings';
 import { LanguageSettings } from './language-settings/language-settings';
+import { TutorialSettings } from './tutorial-settings/tutorial-settings';
 import { SoundSettings } from './sound-settings/sound-settings';
 import { MicSettings } from './mic-settings/mic-settings';
 import { LowerOutputSettings } from './lower-output-settings/lower-output-settings';
@@ -78,6 +79,8 @@ export const System = () => {
                 >
                     {activeTab === 'general' && (
                         <SettingsUI.Container>
+                            <TutorialSettings />
+                            <SettingsUI.Separator />
                             <LanguageSettings />
                             <SettingsUI.Separator />
                             <MicSettings />
