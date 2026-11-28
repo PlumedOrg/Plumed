@@ -79,13 +79,11 @@ const PageItems = ({ items }: { items: PageItem[] }) => {
 };
 
 export const AppSidebar = () => {
-    const { pathname, hash } = useLocation();
     const version = useGetVersion();
     const { isChecking, checkNow } = useCheckAppUpdateNow();
     const offer = useAppUpdateOffer();
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
-    const isAboutActive = pathname === '/settings' && hash === 'about';
 
     return (
         <Sidebar className="bg-background border-border border-r overflow-hidden w-[15.5rem]">
@@ -119,7 +117,7 @@ export const AppSidebar = () => {
                 <Link
                     to="/settings"
                     hash="about"
-                    className={`${isAboutActive ? 'text-sky-400' : 'text-muted-foreground hover:text-foreground'} text-xs transition-colors flex items-center gap-2 px-2`}
+                    className="text-muted-foreground hover:text-foreground text-xs transition-colors flex items-center gap-2 px-2"
                     data-testid="about-tab"
                 >
                     <Info className="w-4 h-4" />
