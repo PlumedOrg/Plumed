@@ -790,13 +790,14 @@
     "Computer sound + microphone": "Son de l'ordinateur + micro",
     "Records what the computer plays (a video call) together with your microphone. Wear headphones so the other participants are not heard twice.": "Enregistre ce que joue l'ordinateur (une visioconférence) avec votre micro. Mettez un casque pour que les autres participants ne soient pas entendus deux fois.",
     "Start over": "Recommencer",
-    "Plumed heard:": "Plumed a entendu :",
     "All the commands are done": "Toutes les commandes sont faites",
     "You know the essentials. The full list of rules is in Corrections.": "Vous connaissez l'essentiel. La liste complète des règles est dans Corrections.",
-    "Say both in the same dictation, with a few words in between.": "Dites les deux dans la même dictée, avec quelques mots entre les deux.",
-    "Click here, then dictate with your shortcut: the text lands here.": "Cliquez ici, puis dictez avec votre raccourci : le texte arrive ici.",
-    "Dictate each command shown: the next one appears once Plumed has heard it.": "Dictez chaque commande affichée : la suivante apparaît dès que Plumed l'a entendue.",
     "Skip": "Passer",
     "How much to slow down the audio": "De combien ralentir l'audio",
-    "75% slows the sound down by 25%, in other words plays it at 75% of its real speed (pitch unchanged), before transcribing it. It helps if you speak fast. 100% leaves the audio alone. Transcription takes a little longer. The live preview is not affected.": "75 % ralentit le son de 25 %, autrement dit le joue à 75 % de sa vitesse réelle (en maintenant la hauteur de la voix), avant de le transcrire. Cela aide si vous parlez vite. 100 % laisse l'audio tel quel. La transcription prend un peu plus de temps. L'aperçu en direct n'est pas concerné."
+    "75% slows the sound down by 25%, in other words plays it at 75% of its real speed (pitch unchanged), before transcribing it. It helps if you speak fast. 100% leaves the audio alone. Transcription takes a little longer. The live preview is not affected.": "75 % ralentit le son de 25 %, autrement dit le joue à 75 % de sa vitesse réelle (en maintenant la hauteur de la voix), avant de le transcrire. Cela aide si vous parlez vite. 100 % laisse l'audio tel quel. La transcription prend un peu plus de temps. L'aperçu en direct n'est pas concerné.",
+    "To write": "À écrire",
+    "To read out loud": "À lire à voix haute",
+    "Dictate the sentence with your shortcut. If a command is missed, what Plumed wrote shows here.": "Dictez la phrase avec votre raccourci. Si une commande n'est pas reconnue, ce que Plumed a écrit s'affiche ici.",
+    "Not yet. Plumed heard:": "Pas encore. Plumed a entendu :",
+    "Read each sentence out loud with your shortcut: the next one appears once Plumed has heard its command.": "Lisez chaque phrase à voix haute avec votre raccourci : la suivante apparaît dès que Plumed a entendu sa commande."
 }

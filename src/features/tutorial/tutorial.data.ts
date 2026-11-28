@@ -1,95 +1,122 @@
 // Plumed fork (written with Claude Code): the spoken commands the tutorial
-// lists. Every entry is a real default rule, checked against the example pairs
+// asks for. Every command is a real default rule, checked against the example pairs
 // of src-tauri/medical-data/regex-fixes/dictation_rules.csv (the UltiMed
 // dictation rules seeded in the formatting rules). They are spoken French, so they are not translated.
 
 export interface SpokenCommand {
     /** What to say. */
     say: string;
-    /** What Plumed writes (`\n` is a line break). */
-    writes: string;
     /**
-     * The words that show the example was dictated, when `say` has numbers the
+     * The words that show the command was dictated, when `say` has numbers the
      * model may write differently ("trois" or "3"). Defaults to `say`.
      */
     heard?: string;
 }
 
-export const LAYOUT_COMMANDS: SpokenCommand[] = [
-    { say: 'à la ligne', writes: '\\n' },
-    { say: 'saute une ligne', writes: '\\n' },
-    { say: 'saut de ligne', writes: '\\n\\n (blank line)' },
-    { say: 'nouveau tiret', writes: '- ' },
-];
-
-export const PUNCTUATION_COMMANDS: SpokenCommand[] = [
-    { say: 'virgule', writes: ',' },
-    { say: 'point', writes: '.' },
-    { say: 'point final', writes: '.' },
-    { say: 'deux points', writes: ':' },
-    { say: 'point virgule', writes: ';' },
-    { say: "point d'exclamation", writes: '!' },
-    { say: 'trois points', writes: '...' },
-    { say: 'slash', writes: '/' },
-    { say: "trait d'union", writes: '-' },
-];
-
-/** Commands that go in pairs, tried together in one dictation. */
-export const PAIRED_COMMANDS: SpokenCommand[][] = [
-    [
-        { say: 'ouvrez la parenthèse', writes: '(' },
-        { say: 'fermez la parenthèse', writes: ')' },
-    ],
-    [
-        { say: 'ouvrez les guillemets', writes: '"' },
-        { say: 'fermez les guillemets', writes: '"' },
-    ],
-];
-
-export const SHORTHAND_COMMANDS: SpokenCommand[] = [
-    { say: '15 mg par kilo par jour', writes: '15 mg/kg/j', heard: 'mg par kilo par jour' },
-    { say: 'tension 120 80', writes: 'TA : 120/80', heard: 'tension' },
-    { say: 'saturation 98', writes: 'SpO2 98%', heard: 'saturation' },
-    { say: 'pouls 75', writes: 'FC 75 bpm', heard: 'pouls' },
-    { say: '3 fois par jour', writes: '3/j', heard: 'fois par jour' },
-];
-
 /**
  * The bundled text template (src-tauri/medical-data/text-templates/templates.jsonl).
- * What it writes is translated, so `writes` is filled in by the tutorial.
+ * What it writes is translated, so the tutorial shows its own description.
  */
-export const TEMPLATE_EXAMPLE: SpokenCommand = { say: "Insère l'examen clinique normal.", writes: '' };
+export const TEMPLATE_EXAMPLE: SpokenCommand = { say: "Insère l'examen clinique normal." };
 
 export type TutorialSection = 'layout' | 'punctuation' | 'shorthand' | 'template';
 
-/** One thing to dictate: a command, or a pair said in the same dictation. */
+/** One sentence to dictate, using a command (or a pair said in the same dictation). */
 export interface TutorialStep {
-    /** Identifies the step in the stored progress (the spoken phrase for a single command). */
+    /** Identifies the step in the stored progress: the spoken phrases joined by " + ". */
     id: string;
     section: TutorialSection;
     commands: SpokenCommand[];
+    /** The sentence to read out loud. */
+    read: string;
+    /** What Plumed should write (`\n` is a line break), empty for the template. */
+    target: string;
 }
 
-const single = (section: TutorialSection) => (command: SpokenCommand) => ({
-    id: command.say,
+const step = (section: TutorialSection, commands: SpokenCommand[], read: string, target: string): TutorialStep => ({
+    id: commands.map((command) => command.say).join(' + '),
     section,
-    commands: [command],
+    commands,
+    read,
+    target,
 });
 
 /**
  * The tutorial, in order: each step shows once the previous one is done.
- * Example: TUTORIAL_STEPS[13] is { id: 'ouvrez la parenthèse + fermez la parenthèse', section: 'punctuation', commands: [open, close] }.
+ * Example: TUTORIAL_STEPS[4] is { id: 'virgule', read: 'Le patient est calme virgule il dort', target: 'Le patient est calme, il dort', ... }.
  */
 export const TUTORIAL_STEPS: TutorialStep[] = [
-    ...LAYOUT_COMMANDS.map(single('layout')),
-    ...PUNCTUATION_COMMANDS.map(single('punctuation')),
-    ...PAIRED_COMMANDS.map((commands) => ({
-        id: commands.map((command) => command.say).join(' + '),
-        section: 'punctuation' as const,
-        commands,
-    })),
-    ...SHORTHAND_COMMANDS.map(single('shorthand')),
-    single('template')(TEMPLATE_EXAMPLE),
+    step(
+        'layout',
+        [{ say: 'à la ligne' }],
+        'Le patient va bien à la ligne pas de fièvre',
+        'Le patient va bien\npas de fièvre'
+    ),
+    step('layout', [{ say: 'saute une ligne' }], 'Antécédents saute une ligne aucun', 'Antécédents\naucun'),
+    step(
+        'layout',
+        [{ say: 'saut de ligne' }],
+        "Fin de l'examen saut de ligne conclusion",
+        "Fin de l'examen\n\nconclusion"
+    ),
+    step('layout', [{ say: 'nouveau tiret' }], 'Nouveau tiret paracétamol 1 g', '- paracétamol 1 g'),
+    step('punctuation', [{ say: 'virgule' }], 'Le patient est calme virgule il dort', 'Le patient est calme, il dort'),
+    step('punctuation', [{ say: 'point' }], 'Le patient est calme point il dort', 'Le patient est calme. Il dort'),
+    step('punctuation', [{ say: 'point final' }], 'Retour à domicile point final', 'Retour à domicile.'),
+    step('punctuation', [{ say: 'deux points' }], 'Traitement deux points paracétamol', 'Traitement : paracétamol'),
+    step(
+        'punctuation',
+        [{ say: 'point virgule' }],
+        'Pas de fièvre point virgule pas de toux',
+        'Pas de fièvre ; pas de toux'
+    ),
+    step(
+        'punctuation',
+        [{ say: "point d'exclamation" }],
+        "Attention allergie point d'exclamation",
+        'Attention allergie !'
+    ),
+    step('punctuation', [{ say: 'trois points' }], 'Le patient hésite trois points', 'Le patient hésite...'),
+    step('punctuation', [{ say: 'slash' }], 'Rapport bénéfice slash risque', 'Rapport bénéfice/risque'),
+    step(
+        'punctuation',
+        [{ say: "trait d'union" }],
+        "Contrôle post trait d'union opératoire",
+        'Contrôle post-opératoire'
+    ),
+    step(
+        'punctuation',
+        [{ say: 'ouvrez la parenthèse' }, { say: 'fermez la parenthèse' }],
+        'Le patient ouvrez la parenthèse 45 ans fermez la parenthèse est arrivé',
+        'Le patient (45 ans) est arrivé'
+    ),
+    step(
+        'punctuation',
+        [{ say: 'ouvrez les guillemets' }, { say: 'fermez les guillemets' }],
+        "Il dit ouvrez les guillemets j'ai mal fermez les guillemets depuis hier",
+        'Il dit "j\'ai mal" depuis hier'
+    ),
+    step(
+        'shorthand',
+        [{ say: '15 mg par kilo par jour', heard: 'mg par kilo par jour' }],
+        'Amoxicilline 15 mg par kilo par jour',
+        'Amoxicilline 15 mg/kg/j'
+    ),
+    step(
+        'shorthand',
+        [{ say: 'tension 120 80', heard: 'tension' }],
+        "À l'entrée tension 120 80",
+        "À l'entrée TA : 120/80"
+    ),
+    step('shorthand', [{ say: 'saturation 98', heard: 'saturation' }], 'Au repos saturation 98', 'Au repos SpO2 98%'),
+    step('shorthand', [{ say: 'pouls 75', heard: 'pouls' }], 'Au repos pouls 75', 'Au repos FC 75 bpm'),
+    step(
+        'shorthand',
+        [{ say: '3 fois par jour', heard: 'fois par jour' }],
+        'Paracétamol 1 g 3 fois par jour',
+        'Paracétamol 1 g 3/j'
+    ),
+    step('template', [TEMPLATE_EXAMPLE], TEMPLATE_EXAMPLE.say, ''),
 ];
 
 /** A word alone is ambiguous for the model, a sentence gives it context. */

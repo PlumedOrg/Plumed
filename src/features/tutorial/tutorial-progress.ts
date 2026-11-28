@@ -64,8 +64,13 @@ const currentIndex = (used: string[]): number => {
     return index === -1 ? TUTORIAL_STEPS.length : index;
 };
 
+// The last dictation that missed the current step, kept in memory to show it
+// on the tutorial page. Replaced by the next try, cleared when a step is done.
+let lastDictation: HistoryEntry | null = null;
+
 /** Marks the current step done (dictated, or skipped). */
 export const completeCurrentStep = () => {
+    lastDictation = null;
     const used = readUsed();
     const step = TUTORIAL_STEPS[currentIndex(used)];
     if (step !== undefined) {
@@ -73,10 +78,11 @@ export const completeCurrentStep = () => {
     }
 };
 
-export const resetTutorialSteps = () => writeUsed([]);
+export const resetTutorialSteps = () => {
+    lastDictation = null;
+    writeUsed([]);
+};
 
-// The last dictation, kept in memory to show it on the tutorial page.
-let lastDictation: HistoryEntry | null = null;
 // The newest entry when the app started, so an old dictation does not count.
 let seenId: number | null | undefined;
 
@@ -95,11 +101,11 @@ export const checkLatestDictation = (entries: HistoryEntry[]) => {
         return;
     }
     seenId = latest.id;
-    lastDictation = latest;
     const step = TUTORIAL_STEPS[currentIndex(readUsed())];
     if (step !== undefined && isStepDone(step, recognizedText(latest))) {
         completeCurrentStep();
     } else {
+        lastDictation = latest;
         notify();
     }
 };
@@ -141,6 +147,7 @@ export interface TutorialProgress {
     current: TutorialStep | undefined;
     /** Whether "I've finished the tutorial" was saved, null while loading. */
     completed: boolean | null;
+    /** The last try that missed the current step, null after a success. */
     lastDictation: HistoryEntry | null;
 }
 

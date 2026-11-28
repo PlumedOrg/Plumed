@@ -6,7 +6,7 @@ import { Page } from '@/components/page';
 import { Textarea } from '@/components/textarea';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
-import { CONTEXT_EXAMPLE, TutorialSection, TutorialStep } from './tutorial.data';
+import { CONTEXT_EXAMPLE, SpokenCommand, TutorialSection, TutorialStep } from './tutorial.data';
 import {
     completeCurrentStep,
     markTutorialCompleted,
@@ -51,24 +51,46 @@ const useSectionTexts = (): Record<TutorialSection, { title: string; intro?: str
     };
 };
 
-/** What to say for `step`, and what Plumed writes. */
-const StepCommands = ({ step }: { step: TutorialStep }) => {
-    const { t } = useTranslation();
-    return (
-        <ul className="space-y-1">
-            {step.commands.map((command) => (
-                <li key={command.say} className="flex items-baseline justify-between gap-3">
-                    <span className="text-lg font-medium text-violet-400">« {command.say} »</span>
-                    <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                        {step.section === 'template' ? t('A complete normal clinical exam') : command.writes}
-                    </code>
-                </li>
-            ))}
-        </ul>
+/**
+ * `text` with the spoken commands of `commands` highlighted.
+ * Example: highlight("Le patient virgule il dort", [{ say: 'virgule' }]) shows "virgule" in violet.
+ */
+const highlight = (text: string, commands: SpokenCommand[]): ReactNode[] => {
+    const escaped = commands.map((command) => command.say.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return text.split(new RegExp(`(${escaped.join('|')})`, 'i')).map((part, index) =>
+        // split with a capturing group: the odd parts are the commands
+        index % 2 === 1 ? (
+            <strong key={index} className="font-semibold text-violet-400">
+                {part}
+            </strong>
+        ) : (
+            part
+        )
     );
 };
 
-/** The step to dictate now, a field to dictate into, and what Plumed heard last. */
+/** What Plumed should write for `step`, and below it the sentence to read. */
+const StepSentence = ({ step }: { step: TutorialStep }) => {
+    const { t } = useTranslation();
+    return (
+        <div className="space-y-3">
+            <div>
+                <div className="text-sm uppercase tracking-wide text-muted-foreground">{t('To write')}</div>
+                <p className="whitespace-pre-wrap text-2xl font-medium" data-testid="tutorial-target">
+                    {step.section === 'template' ? t('A complete normal clinical exam') : step.target}
+                </p>
+            </div>
+            <div>
+                <div className="text-sm uppercase tracking-wide text-muted-foreground">{t('To read out loud')}</div>
+                <p className="text-2xl" data-testid="tutorial-read">
+                    « {highlight(step.read, step.commands)} »
+                </p>
+            </div>
+        </div>
+    );
+};
+
+/** The sentence to dictate now, and what Plumed wrote when the last try missed. */
 const Practice = () => {
     const { t } = useTranslation();
     const { done, total, current, lastDictation } = useTutorialProgress();
@@ -89,26 +111,26 @@ const Practice = () => {
     }
 
     const section = sections[current.section];
-    const commands = <StepCommands step={current} />;
+    const sentence = <StepSentence step={current} />;
     return (
         <Section title={`${done + 1}/${total} · ${section.title}`} intro={section.intro}>
-            <div className="rounded-md border border-violet-500/40 bg-violet-500/5 p-3 space-y-2">
-                {current.section === 'template' ? <TutorialTemplate>{commands}</TutorialTemplate> : commands}
-                {current.commands.length > 1 && (
-                    <Typography.Paragraph className="text-xs text-muted-foreground">
-                        {t('Say both in the same dictation, with a few words in between.')}
-                    </Typography.Paragraph>
-                )}
+            <div className="rounded-md border border-violet-500/40 bg-violet-500/5 p-4">
+                {current.section === 'template' ? <TutorialTemplate>{sentence}</TutorialTemplate> : sentence}
             </div>
+            {/* Read-only: filled from the history, so each try replaces the previous one. */}
             <Textarea
-                autoFocus
-                rows={4}
-                placeholder={t('Click here, then dictate with your shortcut: the text lands here.')}
+                readOnly
+                rows={3}
+                value={lastDictation?.text ?? ''}
+                placeholder={t(
+                    'Dictate the sentence with your shortcut. If a command is missed, what Plumed wrote shows here.'
+                )}
+                className="text-xl"
                 data-testid="tutorial-field"
             />
             {lastDictation !== null && (
-                <Typography.Paragraph className="text-sm" data-testid="tutorial-heard">
-                    <span className="text-muted-foreground">{t('Plumed heard:')}</span> «{' '}
+                <Typography.Paragraph className="text-base" data-testid="tutorial-heard">
+                    <span className="text-muted-foreground">{t('Not yet. Plumed heard:')}</span> «{' '}
                     {recognizedText(lastDictation)} »
                 </Typography.Paragraph>
             )}
@@ -173,7 +195,9 @@ export const Tutorial = () => {
                     {t('Five minutes to dictate well. You can come back to this page at any time.')}
                 </Typography.Paragraph>
                 <Typography.Paragraph>
-                    {t('Dictate each command shown: the next one appears once Plumed has heard it.')}
+                    {t(
+                        'Read each sentence out loud with your shortcut: the next one appears once Plumed has heard its command.'
+                    )}
                 </Typography.Paragraph>
             </Page.Header>
 
