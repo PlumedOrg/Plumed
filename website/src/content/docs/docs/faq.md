@@ -37,6 +37,22 @@ Toutes : le texte est écrit là où se trouve le curseur, que ce soit un logici
 
 Windows, macOS (13.4 ou plus récent) ou Linux. La reconnaissance utilise le processeur, sans carte graphique nécessaire. Les dictées courtes sont transcrites en une fraction de seconde sur un ordinateur récent, un peu plus sur une machine ancienne.
 
+## Puis-je utiliser Plumed dans une autre langue que le français ?
+
+En partie. Le modèle d'origine est [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA, qui reconnaît 25 langues européennes. Je l'ai ré-entraîné sur le jeu de données [UltiMed](https://github.com/UltiMed-Org) pour améliorer le français médical, puis Plumed a reçu de nombreuses optimisations pour le français médical, dont des règles de correction écrites en dur.
+
+Pendant ce ré-entraînement, des enregistrements non médicaux en français et en anglais étaient mélangés aux données médicales pour que le modèle n'oublie pas le français et l'anglais courants. Cela a plutôt bien marché : taux d'erreur sur les mots (WER) mesuré sur le jeu public FLEURS, avant et après ré-entraînement (modèle UltiMed v1, celui par défaut) :
+
+| Langue | Parakeet v3 d'origine | UltiMed v1 |
+| --- | --- | --- |
+| Français | 4,5 % | 4,9 % |
+| Anglais | 5,4 % | 7,3 % |
+| Allemand | 4,7 % | 6,9 % |
+| Italien | 2,1 % | 2,8 % |
+| Espagnol | 3,1 % | 3,6 % |
+
+Plumed sait donc écrire de l'anglais courant et reste fiable dans quelques autres langues. En revanche, les règles ajoutées pour améliorer l'écriture médicale française peuvent gêner dans une autre langue, et Plumed ne sait pas encore écrire, par exemple, de l'anglais médical.
+
 ## Que faire si je n'ai pas de micro ?
 
 Utilisez votre téléphone : avec [PhoneMic](/docs/fonctionnalites/phonemic/), il sert de micro pour Plumed après avoir scanné un QR code, sans rien installer sur le téléphone. Un casque ou un micro USB fonctionne aussi, et donne en général une meilleure reconnaissance qu'un micro intégré.
