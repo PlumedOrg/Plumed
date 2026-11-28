@@ -2,7 +2,13 @@
 
 @import 'tw-animate-css';
 @import './plumed-theme.css';
+/* Plumed: Atkinson Hyperlegible Next (OFL), designed for low vision readers, bundled so it works offline */
+@import '@fontsource-variable/atkinson-hyperlegible-next';
 @custom-variant dark (&:is(.dark *));
+
+@theme {
+    --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+}
 
 @theme inline {
     --radius-sm: calc(var(--radius) - 4px);
