@@ -76,7 +76,12 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         "Attention allergie point d'exclamation",
         'Attention allergie !'
     ),
-    step('punctuation', [{ say: 'trois points' }], 'Le patient hésite trois points', 'Le patient hésite...'),
+    step(
+        'punctuation',
+        [{ say: 'trois petits points' }],
+        'Le patient hésite trois petits points',
+        'Le patient hésite...'
+    ),
     step('punctuation', [{ say: 'slash' }], 'Rapport bénéfice slash risque', 'Rapport bénéfice/risque'),
     step(
         'punctuation',

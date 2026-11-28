@@ -258,4 +258,18 @@ mod tests {
         let failures = mismatches(|_| all.clone());
         assert!(failures.is_empty(), "{failures}");
     }
+
+    /// With the default options (numbers converted from 2 up, "un" kept as
+    /// a word since it is also an article), the bundled rules still write a
+    /// dose of one as a digit, and leave surgical "points" alone.
+    #[test]
+    fn default_settings_write_one_unit_as_a_digit() {
+        let out = |text: &str| apply_formatting(text.to_string(), &FormattingSettings::default());
+        assert_eq!(out("un gramme de paracétamol"), "1 g de paracétamol ");
+        assert_eq!(out("un frère et deux milligrammes"), "un frère et 2 mg ");
+        assert_eq!(
+            out("on pose trois points de suture"),
+            "on pose 3 points de suture "
+        );
+    }
 }

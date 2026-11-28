@@ -246,7 +246,10 @@ fn bundled_rules_match_parakeetweb() {
 fn bundled_rules_split_devant_venlafaxine() {
     let r = bundled();
     for (heard, want) in [
-        ("Prescription devant la faxine.", "Prescription de venlafaxine."),
+        (
+            "Prescription devant la faxine.",
+            "Prescription de venlafaxine.",
+        ),
         ("sous devant la vaccine 75 mg", "sous de venlafaxine 75 mg"),
         ("Il attend devant la porte.", "Il attend devant la porte."),
     ] {

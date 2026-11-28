@@ -212,15 +212,22 @@ mod tests {
                 .map(|o| rule(&o.id, &o.trigger, &o.replacement))
                 .unwrap()
         };
-        let mut rules = vec![old("viandules"), old("(?:saut|sceau)\\sde")];
+        let (comma, line_break) = (old("viandules"), old("(?:saut|sceau)\\sde"));
+        let mut rules = vec![comma.clone(), line_break.clone()];
         let defaults = crate::medical::default_formatting_rules();
         update(&mut rules, None, &defaults);
-        assert!(
-            rules[0].trigger.contains("viagules?"),
-            "{}",
-            rules[0].trigger
-        );
-        assert!(rules[1].trigger.contains("sots?"), "{}", rules[1].trigger);
+        // by id: the rules added since then are inserted among them
+        let trigger_of = |id: &str| {
+            rules
+                .iter()
+                .find(|r| r.id == id)
+                .map(|r| r.trigger.clone())
+                .unwrap()
+        };
+        let comma_trigger = trigger_of(&comma.id);
+        assert!(comma_trigger.contains("viagules?"), "{comma_trigger}");
+        let line_break_trigger = trigger_of(&line_break.id);
+        assert!(line_break_trigger.contains("sots?"), "{line_break_trigger}");
         // every other bundled rule was offered before (ids in the past
         // versions), so it is not re-added after the user deleted it
         let past_ids: HashSet<&str> = past.iter().map(|o| o.id.as_str()).collect();
