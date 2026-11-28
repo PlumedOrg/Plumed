@@ -78,10 +78,24 @@ export const completeCurrentStep = () => {
     }
 };
 
+/** Goes back to the step before the current one (or the last one once all are done). */
+export const goBackOneStep = () => {
+    lastDictation = null;
+    const used = readUsed();
+    const previous = TUTORIAL_STEPS[currentIndex(used) - 1];
+    if (previous !== undefined) {
+        writeUsed(used.filter((id) => id !== previous.id));
+    }
+};
+
 export const resetTutorialSteps = () => {
     lastDictation = null;
     writeUsed([]);
 };
+
+// Steps done by dictating them (not skipped) since the app started: the page
+// celebrates each increase.
+let dictatedSuccesses = 0;
 
 // The newest entry when the app started, so an old dictation does not count.
 let seenId: number | null | undefined;
@@ -103,6 +117,7 @@ export const checkLatestDictation = (entries: HistoryEntry[]) => {
     seenId = latest.id;
     const step = TUTORIAL_STEPS[currentIndex(readUsed())];
     if (step !== undefined && isStepDone(step, recognizedText(latest))) {
+        dictatedSuccesses += 1;
         completeCurrentStep();
     } else {
         lastDictation = latest;
@@ -148,10 +163,12 @@ export interface TutorialProgress {
     total: number;
     /** The step to dictate now, undefined once all are done. */
     current: TutorialStep | undefined;
-    /** Whether "I've finished the tutorial" was saved, null while loading. */
+    /** Whether the tutorial is saved as finished, null while loading. */
     completed: boolean | null;
     /** The last try that missed the current step, null after a success. */
     lastDictation: HistoryEntry | null;
+    /** Steps done by dictating them since the app started, grows on each success. */
+    successes: number;
 }
 
 /**
@@ -162,6 +179,7 @@ export const useTutorialProgress = (): TutorialProgress => {
     useSyncExternalStore(subscribe, usedSnapshot);
     const isCompleted = useSyncExternalStore(subscribe, () => completed);
     const last = useSyncExternalStore(subscribe, () => lastDictation);
+    const successes = useSyncExternalStore(subscribe, () => dictatedSuccesses);
     const done = currentIndex(readUsed());
     return {
         done,
@@ -169,5 +187,6 @@ export const useTutorialProgress = (): TutorialProgress => {
         current: TUTORIAL_STEPS[done],
         completed: isCompleted,
         lastDictation: last,
+        successes,
     };
 };

@@ -1,15 +1,16 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion, useAnimate } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
-import { GraduationCap, RotateCcw, SkipForward } from 'lucide-react';
+import { CircleCheck, GraduationCap, RotateCcw, SkipForward, Undo2 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { useNavigate } from '@tanstack/react-router';
 import { Page } from '@/components/page';
 import { Textarea } from '@/components/textarea';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
-import { CONTEXT_EXAMPLE, SpokenCommand, TutorialSection, TutorialStep } from './tutorial.data';
+import { CONTEXT_EXAMPLE, SpokenCommand, TUTORIAL_STEPS, TutorialSection, TutorialStep } from './tutorial.data';
 import {
     completeCurrentStep,
+    goBackOneStep,
     setTutorialCompleted,
     recognizedText,
     resetTutorialSteps,
@@ -91,61 +92,180 @@ const StepSentence = ({ step }: { step: TutorialStep }) => {
     );
 };
 
+/** How long a dictated step stays on screen, in green, before the next one slides in. */
+const SUCCESS_MS = 1200;
+
+/**
+ * The step whose success is being shown: the one just done, for
+ * SUCCESS_MS after each new dictated success, else null.
+ */
+const useCelebratedStep = (done: number, successes: number): TutorialStep | null => {
+    const [celebrated, setCelebrated] = useState<TutorialStep | null>(null);
+    const seen = useRef(successes);
+    useEffect(() => {
+        if (successes === seen.current) return;
+        seen.current = successes;
+        // a success completes exactly the step before the new current one
+        setCelebrated(TUTORIAL_STEPS[done - 1] ?? null);
+        const timer = window.setTimeout(() => setCelebrated(null), SUCCESS_MS);
+        return () => window.clearTimeout(timer);
+    }, [successes]);
+    return celebrated;
+};
+
+/** 1 when the steps moved forward since the last render, -1 when back: the side the next sentence slides in from. */
+const useDirection = (index: number): number => {
+    const previous = useRef(index);
+    const direction = useRef(1);
+    if (index !== previous.current) {
+        direction.current = index > previous.current ? 1 : -1;
+        previous.current = index;
+    }
+    return direction.current;
+};
+
 /** The sentence to dictate now, and what Plumed wrote when the last try missed. */
 const Practice = () => {
     const { t } = useTranslation();
-    const { done, total, current, lastDictation } = useTutorialProgress();
+    const { done, total, current, lastDictation, successes } = useTutorialProgress();
     const sections = useSectionTexts();
+    const celebrated = useCelebratedStep(done, successes);
+    const [card, animate] = useAnimate<HTMLDivElement>();
 
-    if (current === undefined) {
+    // a missed try shakes the card
+    useEffect(() => {
+        if (lastDictation !== null && card.current !== null) {
+            void animate(card.current, { x: [0, -12, 12, -8, 8, -4, 0] }, { duration: 0.45 });
+        }
+    }, [lastDictation, animate, card]);
+
+    const shown = celebrated ?? current;
+    const index = celebrated === null ? done : done - 1;
+    const direction = useDirection(index);
+
+    if (shown === undefined) {
         return (
-            <Section title={t('All the commands are done')}>
-                <Typography.Paragraph>
-                    {t('You know the essentials. The full list of rules is in Corrections.')}
-                </Typography.Paragraph>
-                <Page.SecondaryButton onClick={resetTutorialSteps} data-testid="tutorial-restart">
-                    <RotateCcw />
-                    {t('Start over')}
-                </Page.SecondaryButton>
-            </Section>
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
+                <Section title={t('All the commands are done')}>
+                    <Typography.Paragraph>
+                        {t('You know the essentials. The full list of rules is in Corrections.')}
+                    </Typography.Paragraph>
+                    <div className="flex flex-wrap gap-2">
+                        <Page.SecondaryButton onClick={goBackOneStep} data-testid="tutorial-back">
+                            <Undo2 />
+                            {t('Go back')}
+                        </Page.SecondaryButton>
+                        <Page.SecondaryButton onClick={resetTutorialSteps} data-testid="tutorial-restart">
+                            <RotateCcw />
+                            {t('Start over')}
+                        </Page.SecondaryButton>
+                    </div>
+                </Section>
+            </motion.div>
         );
     }
 
-    const section = sections[current.section];
-    const sentence = <StepSentence step={current} />;
+    const section = sections[shown.section];
+    const sentence = <StepSentence step={shown} />;
+    const missed = celebrated === null && lastDictation !== null;
+    const tone =
+        celebrated !== null
+            ? 'border-emerald-500 bg-emerald-500/10'
+            : missed
+              ? 'border-red-500/70 bg-red-500/5'
+              : 'border-violet-500/40 bg-violet-500/5';
     return (
-        <Section title={`${done + 1}/${total} · ${section.title}`} intro={section.intro}>
-            <div className="rounded-md border border-violet-500/40 bg-violet-500/5 p-4">
-                {current.section === 'template' ? <TutorialTemplate>{sentence}</TutorialTemplate> : sentence}
+        <Section title={`${index + 1}/${total} · ${section.title}`} intro={section.intro}>
+            <div ref={card}>
+                <AnimatePresence mode="wait" initial={false} custom={direction}>
+                    <motion.div
+                        key={shown.id}
+                        custom={direction}
+                        variants={{
+                            enter: (d: number) => ({ opacity: 0, x: 60 * d }),
+                            center: { opacity: 1, x: 0 },
+                            exit: (d: number) => ({ opacity: 0, x: -60 * d }),
+                        }}
+                        initial="enter"
+                        animate="center"
+                        exit="exit"
+                        transition={{ duration: 0.25 }}
+                        className={`relative rounded-md border p-4 transition-colors duration-300 ${tone}`}
+                        data-testid="tutorial-card"
+                    >
+                        {shown.section === 'template' && celebrated === null ? (
+                            <TutorialTemplate>{sentence}</TutorialTemplate>
+                        ) : (
+                            sentence
+                        )}
+                        <AnimatePresence>
+                            {celebrated !== null && (
+                                <motion.div
+                                    initial={{ opacity: 0, scale: 0.4 }}
+                                    animate={{ opacity: 1, scale: [0.4, 1.25, 1] }}
+                                    exit={{ opacity: 0 }}
+                                    transition={{ duration: 0.4 }}
+                                    className="absolute right-4 top-4 flex items-center gap-2 font-semibold text-emerald-400"
+                                    data-testid="tutorial-success"
+                                >
+                                    <CircleCheck className="h-7 w-7" />
+                                    {t('Well done!')}
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+                    </motion.div>
+                </AnimatePresence>
             </div>
             {/* Read-only: filled from the history, so each try replaces the previous one. */}
             <Textarea
                 readOnly
                 rows={3}
-                value={lastDictation?.text ?? ''}
+                value={missed ? lastDictation.text : ''}
                 placeholder={t(
                     'Dictate the sentence with your shortcut. If a command is missed, what Plumed wrote shows here.'
                 )}
                 className="text-xl"
                 data-testid="tutorial-field"
             />
-            {lastDictation !== null && (
-                <Typography.Paragraph className="text-base" data-testid="tutorial-heard">
-                    <span className="text-muted-foreground">{t('Not yet. Plumed heard:')}</span> «{' '}
-                    {recognizedText(lastDictation)} »
-                </Typography.Paragraph>
-            )}
-            <div className="flex flex-wrap gap-2">
-                <Page.SecondaryButton onClick={completeCurrentStep} data-testid="tutorial-skip">
-                    <SkipForward />
-                    {t('Skip')}
-                </Page.SecondaryButton>
-                {done > 0 && (
-                    <Page.SecondaryButton onClick={resetTutorialSteps} data-testid="tutorial-restart">
-                        <RotateCcw />
-                        {t('Start over')}
-                    </Page.SecondaryButton>
+            <AnimatePresence>
+                {missed && (
+                    <motion.div
+                        key={lastDictation.id}
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                    >
+                        <Typography.Paragraph className="text-base" data-testid="tutorial-heard">
+                            <span className="text-red-400">{t('Not yet. Plumed heard:')}</span> «{' '}
+                            {recognizedText(lastDictation)} »
+                        </Typography.Paragraph>
+                    </motion.div>
                 )}
+            </AnimatePresence>
+            {/* Fixed places: back on the left, start over in the middle, skip on the right. */}
+            <div className="grid grid-cols-3 items-center">
+                <div className="justify-self-start">
+                    {done > 0 && (
+                        <Page.SecondaryButton onClick={goBackOneStep} data-testid="tutorial-back">
+                            <Undo2 />
+                            {t('Go back')}
+                        </Page.SecondaryButton>
+                    )}
+                </div>
+                <div className="justify-self-center">
+                    {done > 0 && (
+                        <Page.SecondaryButton onClick={resetTutorialSteps} data-testid="tutorial-restart">
+                            <RotateCcw />
+                            {t('Start over')}
+                        </Page.SecondaryButton>
+                    )}
+                </div>
+                <div className="justify-self-end">
+                    <Page.SecondaryButton onClick={completeCurrentStep} data-testid="tutorial-skip">
+                        <SkipForward />
+                        {t('Skip')}
+                    </Page.SecondaryButton>
+                </div>
             </div>
         </Section>
     );
@@ -153,84 +273,77 @@ const Practice = () => {
 
 // Plumed fork (written with Claude Code): a short guide to dictating well,
 // shown on first launch. The spoken commands are the ones the default formatting
-// rules support (see tutorial.data.ts), asked one at a time in order. Finishing
-// it is stored locally as `tutorial_completed`, and sent as a yes/no in the
-// opt-in usage statistics.
+// rules support (see tutorial.data.ts), asked one at a time in order. Reaching
+// the end (dictated or skipped) is stored locally as `tutorial_completed`,
+// which hides it from the sidebar, and sent as a yes/no in the opt-in usage
+// statistics.
 export const Tutorial = () => {
     const { t } = useTranslation();
-    const { done, total, completed } = useTutorialProgress();
-    const navigate = useNavigate();
+    const { done, total, current, completed } = useTutorialProgress();
 
     useEffect(() => {
         invoke('mark_tutorial_opened').catch((e) => console.error('Failed to mark the tutorial as opened:', e));
     }, []);
 
-    const finish = async () => {
-        try {
-            await setTutorialCompleted(true);
-            // its sidebar entry is gone now: back to dictating
-            void navigate({ to: '/' });
-        } catch (e) {
-            toast.error(t('Failed to save the tutorial state'));
-            console.error(e);
+    const allDone = current === undefined;
+    useEffect(() => {
+        if (allDone && completed === false) {
+            setTutorialCompleted(true).catch((e: unknown) => {
+                toast.error(t('Failed to save the tutorial state'));
+                console.error(e);
+            });
         }
-    };
+    }, [allDone, completed, t]);
 
     return (
-        <main className="space-y-4" data-testid="tutorial-page">
-            <Page.Header>
-                <Typography.MainTitle className="flex items-center gap-3">
-                    <GraduationCap className="w-6 h-6 text-sky-400" />
-                    {t('Tutorial')}
-                    <span
-                        className="ml-auto font-mono text-2xl tabular-nums text-violet-400"
-                        data-testid="tutorial-count"
-                    >
-                        {done}/{total}
-                    </span>
-                </Typography.MainTitle>
-                <div className="h-2 w-full overflow-hidden rounded bg-surface-border">
-                    <div
-                        className="h-full bg-violet-400 transition-[width]"
-                        style={{ width: `${(done / total) * 100}%` }}
-                    />
-                </div>
-                <Typography.Paragraph>
-                    {t('Five minutes to dictate well. You can come back to this page at any time.')}
-                </Typography.Paragraph>
-                <Typography.Paragraph>
-                    {t(
-                        'Read each sentence out loud with your shortcut: the next one appears once Plumed has heard its command.'
+        <MotionConfig reducedMotion="user">
+            <main className="space-y-4" data-testid="tutorial-page">
+                <Page.Header>
+                    <Typography.MainTitle className="flex items-center gap-3">
+                        <GraduationCap className="w-6 h-6 text-sky-400" />
+                        {t('Tutorial')}
+                        <span
+                            className="ml-auto font-mono text-2xl tabular-nums text-violet-400"
+                            data-testid="tutorial-count"
+                        >
+                            {done}/{total}
+                        </span>
+                    </Typography.MainTitle>
+                    <div className="h-2 w-full overflow-hidden rounded bg-surface-border">
+                        <div
+                            className="h-full bg-violet-400 transition-[width]"
+                            style={{ width: `${(done / total) * 100}%` }}
+                        />
+                    </div>
+                    <Typography.Paragraph>
+                        {t('Five minutes to dictate well. You can come back to this page at any time.')}
+                    </Typography.Paragraph>
+                    <Typography.Paragraph>
+                        {t(
+                            'Read each sentence out loud with your shortcut: the next one appears once Plumed has heard its command.'
+                        )}
+                    </Typography.Paragraph>
+                </Page.Header>
+
+                <Section
+                    title={t('Dictate whole sentences')}
+                    intro={t(
+                        'The speech model needs context to pick the right word. A single word is ambiguous: "venlafaxine" alone can come out as "Vend la faxine". In a sentence, it is understood.'
                     )}
-                </Typography.Paragraph>
-            </Page.Header>
+                >
+                    <ul className="space-y-1 text-sm">
+                        <li>
+                            <span className="text-muted-foreground">{t('Too short')}</span> « {CONTEXT_EXAMPLE.tooShort}{' '}
+                            »
+                        </li>
+                        <li>
+                            <span className="text-emerald-400">{t('Better')}</span> « {CONTEXT_EXAMPLE.full} »
+                        </li>
+                    </ul>
+                </Section>
 
-            <Section
-                title={t('Dictate whole sentences')}
-                intro={t(
-                    'The speech model needs context to pick the right word. A single word is ambiguous: "venlafaxine" alone can come out as "Vend la faxine". In a sentence, it is understood.'
-                )}
-            >
-                <ul className="space-y-1 text-sm">
-                    <li>
-                        <span className="text-muted-foreground">{t('Too short')}</span> « {CONTEXT_EXAMPLE.tooShort} »
-                    </li>
-                    <li>
-                        <span className="text-emerald-400">{t('Better')}</span> « {CONTEXT_EXAMPLE.full} »
-                    </li>
-                </ul>
-            </Section>
-
-            <Practice />
-
-            {/* Hidden once finished (and while loading): there is nothing left to do with it. */}
-            {completed === false && (
-                <div className="flex justify-end">
-                    <Page.PrimaryButton onClick={() => void finish()} data-testid="tutorial-complete">
-                        {t("I've finished the tutorial")}
-                    </Page.PrimaryButton>
-                </div>
-            )}
-        </main>
+                <Practice />
+            </main>
+        </MotionConfig>
     );
 };
