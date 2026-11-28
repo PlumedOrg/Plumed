@@ -11,6 +11,7 @@ import { WaylandListener } from './listeners/wayland-listener';
 import { TrayMenuI18nListener } from './listeners/tray-menu-i18n-listener';
 import { TutorialProgressListener } from './listeners/tutorial-progress-listener';
 import { StartupWizard } from '@/features/onboarding/startup-wizard/startup-wizard';
+import { WhatsNewDialog } from '@/features/changelog/whats-new-dialog';
 
 export const Layout = () => {
     const { pathname } = useLocation();
@@ -24,6 +25,7 @@ export const Layout = () => {
             <TrayMenuI18nListener />
             <TutorialProgressListener />
             <StartupWizard />
+            <WhatsNewDialog />
             <AppSidebar />
             <SidebarInset
                 className={clsx('bg-background', 'text-white', 'pr-8', 'pt-8', 'flex', 'items-center', 'pl-[17.2rem]')}
