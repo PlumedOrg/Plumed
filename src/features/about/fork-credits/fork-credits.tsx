@@ -23,7 +23,6 @@ interface CreditsText {
     dictationRules: string;
     phraseList: [string, string];
     grammar: [string, string, string, string];
-    upstream: string;
 }
 
 const TEXT: Record<'fr' | 'en', CreditsText> = {
@@ -46,7 +45,6 @@ const TEXT: Record<'fr' | 'en', CreditsText> = {
             'the bundled package',
             'the source archive',
         ],
-        upstream: 'Murmure is made by Al1x-ai. Please support the original project below.',
     },
     fr: {
         intro: [
@@ -67,7 +65,6 @@ const TEXT: Record<'fr' | 'en', CreditsText> = {
             'le paquet inclus',
             "l'archive des sources",
         ],
-        upstream: 'Murmure est développé par Al1x-ai. Soutenez le projet original ci-dessous.',
     },
 };
 
@@ -135,7 +132,6 @@ export const ForkCredits = () => {
                     </li>
                 </ul>
             </div>
-            <p className="text-xs">{text.upstream}</p>
         </section>
     );
 };
