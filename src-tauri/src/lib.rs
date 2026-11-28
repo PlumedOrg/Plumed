@@ -305,6 +305,12 @@ pub fn run() {
             };
             app.manage(Dictionary::new(dictionary.clone()));
 
+            // Plumed: the seeded dictation rules follow the bundled ones (also
+            // for `plumed transcribe` and `plumed serve`)
+            if let Err(e) = formatting_rules::update_default_rules(app.handle()) {
+                error!("Dictation rules not updated: {}", e);
+            }
+
             if let Some(cli::CliCommand::Transcribe { file_path }) = &pending_cli_action {
                 if let Some(main_window) = app.get_webview_window("main") {
                     let _ = main_window.hide();

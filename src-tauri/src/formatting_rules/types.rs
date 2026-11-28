@@ -14,7 +14,7 @@ pub enum MatchMode {
 }
 
 /// A single formatting rule that defines a find/replace operation
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct FormattingRule {
     /// Unique identifier for the rule
     pub id: String,

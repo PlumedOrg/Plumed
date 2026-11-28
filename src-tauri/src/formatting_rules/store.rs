@@ -1,9 +1,13 @@
+use super::default_rules::{self, OfferedRule};
 use super::types::FormattingSettings;
 use tauri::AppHandle;
 use tauri_plugin_store::StoreExt;
 
 const STORE_FILE: &str = "formatting_rules.json";
 const SETTINGS_KEY: &str = "settings";
+/// Plumed: the bundled dictation rules as last offered (see `default_rules`),
+/// kept beside the settings so the UI, exports and imports never carry it.
+const OFFERED_KEY: &str = "offered_default_rules";
 
 /// Load formatting settings from the store
 pub fn load(app: &AppHandle) -> Result<FormattingSettings, String> {
@@ -44,6 +48,35 @@ pub fn save(app: &AppHandle, settings: &FormattingSettings) -> Result<(), String
 
     store.set(SETTINGS_KEY, value);
 
+    Ok(())
+}
+
+/// Plumed: brings the seeded dictation rules up to date with the bundled
+/// ones (see `default_rules`), at startup. Saves only what changed.
+pub fn update_default_rules(app: &AppHandle) -> Result<(), String> {
+    let store = app.store(STORE_FILE).map_err(|e| e.to_string())?;
+    let offered: Option<Vec<OfferedRule>> = store
+        .get(OFFERED_KEY)
+        .and_then(|value| serde_json::from_value(value).ok());
+    let mut settings = load(app)?;
+    let before = settings.rules.clone();
+    let snapshot = default_rules::update(
+        &mut settings.rules,
+        offered.as_deref(),
+        &crate::medical::default_formatting_rules(),
+    );
+    if settings.rules != before {
+        log::info!(
+            "Dictation rules updated: {} rules before, {} now",
+            before.len(),
+            settings.rules.len()
+        );
+        save(app, &settings)?;
+    }
+    if offered.as_ref() != Some(&snapshot) {
+        let value = serde_json::to_value(&snapshot).map_err(|e| e.to_string())?;
+        store.set(OFFERED_KEY, value);
+    }
     Ok(())
 }
 

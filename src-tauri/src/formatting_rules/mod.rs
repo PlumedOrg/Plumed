@@ -1,3 +1,4 @@
+mod default_rules;
 mod formatter;
 mod helpers;
 pub mod highlighter;
@@ -8,5 +9,5 @@ pub(crate) use formatter::apply_custom_rule;
 #[cfg(test)]
 pub use formatter::apply_formatting;
 pub use formatter::apply_formatting_traced;
-pub use store::{load, save};
+pub use store::{load, save, update_default_rules};
 pub use types::{BuiltInOptions, FormattingSettings, MatchMode};
