@@ -44,9 +44,7 @@ const InjectUnavailableBody = () => {
                     'Wayland keystroke injection is unavailable: Murmure could not open /dev/uinput. Until you apply the fix, the transcription is copied to the clipboard — press Ctrl+V to paste.'
                 )}
             </p>
-            <p className="text-xs text-muted-foreground">
-                {t('Run this in a terminal, then log out and back in:')}
-            </p>
+            <p className="text-xs text-muted-foreground">{t('Run this in a terminal, then log out and back in:')}</p>
             <pre className="text-[10px] bg-black/40 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all">
                 {UINPUT_FIX_COMMAND}
             </pre>
