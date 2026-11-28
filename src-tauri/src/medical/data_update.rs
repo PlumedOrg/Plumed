@@ -310,7 +310,7 @@ async fn fetch_small(client: &reqwest::Client, url: &str, max: u64) -> Result<Ve
 }
 
 /// The online manifest of `kind` if it is valid and newer than the set in use.
-async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, String> {
+async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, SetError> {
     let key = data_set::public_key().ok_or("Data updates are not available")?;
     let app_version = data_set::app_version().ok_or("No app data folder")?;
     let (spec, url) = (kind.spec(), kind.release_url());
@@ -343,6 +343,37 @@ async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, String> {
     }))
 }
 
+/// How long to wait before checking again when the signature does not match
+/// the manifest: GitHub serves each asset through its own cache, so for a
+/// minute or two after a publish it can hand out the new signature with the
+/// old manifest (or the other way round).
+const SIGNATURE_RETRY_DELAY: Duration = Duration::from_secs(10);
+
+/// Ends the error when the signature still does not match after the retry.
+pub const PUBLISHING_HINT: &str =
+    "a new version may be being published right now, try again in a few minutes";
+
+/// Runs `attempt`, and once more after `delay` if the signature did not
+/// match. Only a second mismatch is an error, then with [`PUBLISHING_HINT`].
+/// Example: old manifest + new signature, then both new 10 s later: `Ok`.
+async fn retry_bad_signature<T, F, Fut>(delay: Duration, mut attempt: F) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, SetError>>,
+{
+    match attempt().await {
+        Err(e @ SetError::BadSignature { .. }) => {
+            warn!("{e}, checking again in {} s", delay.as_secs());
+        }
+        other => return other.map_err(String::from),
+    }
+    tokio::time::sleep(delay).await;
+    attempt().await.map_err(|e| match e {
+        SetError::BadSignature { .. } => format!("{e} ({PUBLISHING_HINT})"),
+        e => e.to_string(),
+    })
+}
+
 /// Checks every kind, one after the other.
 async fn check_all() -> CheckResult {
     let mut result = CheckResult {
@@ -350,7 +381,7 @@ async fn check_all() -> CheckResult {
         errors: Vec::new(),
     };
     for kind in SetKind::ALL {
-        match fetch_newer(kind).await {
+        match retry_bad_signature(SIGNATURE_RETRY_DELAY, || fetch_newer(kind)).await {
             Ok(found) => result.found.extend(found),
             Err(e) => {
                 warn!("Update check of the {} failed: {e}", kind.spec().name);
@@ -787,6 +818,40 @@ pub fn set_check_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn bad_signature() -> SetError {
+        SetError::BadSignature {
+            detail: "The signature verification failed".to_string(),
+        }
+    }
+
+    /// Runs `retry_bad_signature` on `results`, one per attempt, and tells how many attempts it made.
+    async fn retried(mut results: Vec<Result<u8, SetError>>) -> (Result<u8, String>, usize) {
+        results.reverse();
+        let mut attempts = 0;
+        let result = retry_bad_signature(Duration::ZERO, || {
+            attempts += 1;
+            let next = results.pop().expect("no attempt left");
+            async move { next }
+        })
+        .await;
+        (result, attempts)
+    }
+
+    #[tokio::test]
+    async fn a_bad_signature_is_checked_again_once() {
+        assert_eq!(retried(vec![Err(bad_signature()), Ok(7)]).await, (Ok(7), 2));
+        let (twice, attempts) = retried(vec![Err(bad_signature()), Err(bad_signature())]).await;
+        assert_eq!(attempts, 2);
+        assert!(twice.unwrap_err().ends_with(&format!("({PUBLISHING_HINT})")));
+    }
+
+    #[tokio::test]
+    async fn other_results_are_not_checked_again() {
+        assert_eq!(retried(vec![Ok(7)]).await, (Ok(7), 1));
+        let (result, attempts) = retried(vec![Err(SetError::other("offline"))]).await;
+        assert_eq!((result, attempts), (Err("offline".to_string()), 1));
+    }
 
     #[test]
     fn no_check_before_the_user_answered() {

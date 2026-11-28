@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
+import { medicalDataCheckErrorMessage } from '@/features/medical-data/medical-data.helpers';
 import { MedicalDataOffer, MedicalDataStatus } from '@/features/medical-data/types';
 import { useAppUpdate } from './use-app-update';
 
@@ -41,7 +42,7 @@ export const useCheckAppUpdateNow = ({ alsoMedicalData = false } = {}) => {
             setMedicalOffer(offer);
         } catch (e) {
             toast.info(t('Plumed is up to date.'));
-            toast.error(`${t('Failed to check for a medical rules update')}: ${String(e)}`);
+            toast.error(`${t('Failed to check for a medical rules update')}: ${medicalDataCheckErrorMessage(e, t)}`);
         } finally {
             setIsCheckingRules(false);
         }

@@ -12,7 +12,11 @@ import { useMedicalDataChangeToast } from '../hooks/use-medical-data-change-toas
 import { ReleaseLinks } from '../release-links/release-links';
 import { MedicalDataUpdateDialog } from '../medical-data-update-dialog/medical-data-update-dialog';
 import { useMedicalDataStatus } from '../hooks/use-medical-data-status';
-import { medicalDataLastCheckLabel, medicalDataVersionLabel } from '../medical-data.helpers';
+import {
+    medicalDataCheckErrorMessage,
+    medicalDataLastCheckLabel,
+    medicalDataVersionLabel,
+} from '../medical-data.helpers';
 import { MedicalDataChange, MedicalDataOffer, MedicalDataSetKind } from '../types';
 
 const SET_KINDS: MedicalDataSetKind[] = ['medical', 'dictation'];
@@ -62,7 +66,9 @@ export const MedicalDataSettings = () => {
                 }
                 setOffer(found);
             } catch (e) {
-                toast.error(`${t('Failed to check for a medical rules update')}: ${String(e)}`);
+                toast.error(
+                    `${t('Failed to check for a medical rules update')}: ${medicalDataCheckErrorMessage(e, t)}`
+                );
             }
             refresh();
         });

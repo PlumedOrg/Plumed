@@ -90,3 +90,14 @@ export const medicalDataSetErrorMessage = (error: unknown, t: Translate): string
             return error.detail;
     }
 };
+
+/** The end of a check error whose signature still did not match after a retry (`PUBLISHING_HINT` in data_update.rs). */
+const PUBLISHING_HINT = 'a new version may be being published right now, try again in a few minutes';
+
+/** Why an update check failed, in the user's language when it is the publishing race. */
+export const medicalDataCheckErrorMessage = (error: unknown, t: Translate): string => {
+    const text = String(error);
+    return text.includes(PUBLISHING_HINT)
+        ? t('A new version may be being published right now: try again in a few minutes.')
+        : text;
+};

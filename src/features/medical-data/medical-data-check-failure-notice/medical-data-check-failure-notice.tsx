@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { ReleaseLinks } from '../release-links/release-links';
+import { medicalDataCheckErrorMessage } from '../medical-data.helpers';
 
 interface CheckFailureBodyProps {
     error: string;
@@ -14,7 +15,11 @@ const CheckFailureBody = ({ error }: CheckFailureBodyProps) => {
 
     return (
         <div className="flex flex-col gap-2 text-sm" data-testid="medical-data-check-failed">
-            <p>{t('Plumed could not check for medical rules updates ({{error}}).', { error })}</p>
+            <p>
+                {t('Plumed could not check for medical rules updates ({{error}}).', {
+                    error: medicalDataCheckErrorMessage(error, t),
+                })}
+            </p>
             <p className="text-xs">
                 {t(
                     'Your network may block Plumed but allow your browser: open the release pages, download the files, then install them in Settings > Online with "Install a downloaded update".'
