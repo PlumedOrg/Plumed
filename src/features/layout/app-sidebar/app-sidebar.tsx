@@ -1,4 +1,4 @@
-import { Home, Settings, Info, Bug, RadioTower, SpellCheck, GraduationCap, Users } from 'lucide-react';
+import { Home, Settings, Info, Bug, SpellCheck, GraduationCap, Users } from 'lucide-react';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
     Sidebar,
@@ -32,13 +32,6 @@ const getTopLevelItems = (t: (key: string) => string) => [
         url: '/meeting',
         icon: Users,
         dataTestId: 'meeting-tab',
-        experimental: true,
-    },
-    {
-        name: t('PhoneMic'),
-        url: '/extensions/remote-mic',
-        icon: RadioTower,
-        dataTestId: 'remote-mic-tab',
         experimental: true,
     },
     {

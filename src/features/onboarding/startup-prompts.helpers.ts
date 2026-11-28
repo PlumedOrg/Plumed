@@ -6,7 +6,7 @@ import { AppSettings } from '@/features/settings/settings.types';
 import { isModelMissing } from '@/features/model/model.helpers';
 import { ModelStatus } from '@/features/model/types';
 
-export type StartupStep = 'model' | 'remote-mic' | 'telemetry' | 'medical-data' | 'update-channel';
+export type StartupStep = 'model' | 'telemetry' | 'medical-data' | 'update-channel';
 
 interface TelemetryQuestion {
     due: boolean;
@@ -21,16 +21,14 @@ export interface DueSteps {
 
 /** The unanswered questions, in the order the wizard asks them. */
 export const getDueSteps = async (): Promise<DueSteps> => {
-    const [settings, modelStatus, remoteMicDue, telemetry, medicalDataDue] = await Promise.all([
+    const [settings, modelStatus, telemetry, medicalDataDue] = await Promise.all([
         invoke<AppSettings>('get_all_settings'),
         invoke<ModelStatus>('get_model_status'),
-        invoke<boolean>('remote_mic_prompt_due'),
         invoke<TelemetryQuestion>('get_telemetry_question'),
         invoke<boolean>('medical_data_question_due'),
     ]);
     const due: [StartupStep, boolean][] = [
         ['model', isModelMissing(modelStatus)],
-        ['remote-mic', remoteMicDue],
         ['telemetry', telemetry.due],
         ['medical-data', medicalDataDue],
         ['update-channel', !settings.app_update_channel_asked],

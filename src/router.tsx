@@ -3,7 +3,6 @@ import { Home } from './features/home/home';
 import { Layout } from './features/layout/layout';
 import { Corrections } from './features/corrections/corrections';
 import { System } from './features/settings/system/system';
-import { RemoteMic } from './features/extensions/remote-mic/remote-mic';
 import { Tutorial } from './features/tutorial/tutorial';
 import { MeetingPage } from './features/meeting/meeting';
 
@@ -62,16 +61,17 @@ const personalizeIndexRoute = createRoute({
     component: () => <Navigate to="/corrections" hash="dictionary" />,
 });
 
+// Plumed: PhoneMic became a popup of the Accueil and Réunion pages
 const extensionsRemoteMicRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/extensions/remote-mic',
-    component: RemoteMic,
+    component: () => <Navigate to="/" />,
 });
 
 const extensionsIndexRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/extensions',
-    component: () => <Navigate to="/extensions/remote-mic" />,
+    component: () => <Navigate to="/" />,
 });
 
 // Plumed: import / export became the last tab of the Settings page

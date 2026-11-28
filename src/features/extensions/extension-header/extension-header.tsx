@@ -1,17 +1,8 @@
 import clsx from 'clsx';
 import { type LucideIcon } from 'lucide-react';
-import { useTranslation } from '@/i18n';
 import { Page } from '@/components/page';
 import { Typography } from '@/components/typography';
-import { Switch } from '@/components/switch';
 import { PALETTES, type ColorScheme } from '@/components/lib/color-scheme';
-
-interface ExtensionHeaderToggle {
-    checked: boolean;
-    onCheckedChange: (checked: boolean) => void;
-    ariaLabel: string;
-    testId: string;
-}
 
 interface ExtensionHeaderProps {
     icon: LucideIcon;
@@ -19,8 +10,6 @@ interface ExtensionHeaderProps {
     colorScheme: ColorScheme;
     titleTestId: string;
     subtitle?: string;
-    toggle?: ExtensionHeaderToggle;
-    statusLabel?: string;
     badge?: string;
 }
 
@@ -30,11 +19,8 @@ export const ExtensionHeader = ({
     colorScheme,
     titleTestId,
     subtitle,
-    toggle,
-    statusLabel,
     badge,
 }: ExtensionHeaderProps) => {
-    const { t } = useTranslation();
     const accentColor = PALETTES[colorScheme].accent;
 
     return (
@@ -49,21 +35,6 @@ export const ExtensionHeader = ({
                         </span>
                     )}
                 </Typography.MainTitle>
-                {toggle != null && (
-                    <div className="flex items-center gap-3">
-                        {toggle.checked && (
-                            <span className="text-sm font-medium" style={{ color: accentColor }}>
-                                {statusLabel ?? t('Active')}
-                            </span>
-                        )}
-                        <Switch
-                            checked={toggle.checked}
-                            onCheckedChange={toggle.onCheckedChange}
-                            aria-label={toggle.ariaLabel}
-                            data-testid={toggle.testId}
-                        />
-                    </div>
-                )}
             </div>
             {subtitle != null && <Typography.Paragraph>{subtitle}</Typography.Paragraph>}
         </Page.Header>

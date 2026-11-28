@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
-import { AUDIO_EXTENSIONS } from '../meeting.helpers';
+import { pickAudioFile } from '@/utils/pick-audio-file';
 import { ClockAnchor, IndexedLine, MeetingLine, MeetingSnapshot, MeetingSource } from '../meeting.types';
 
 const FAILED = Symbol('failed');
@@ -91,8 +90,8 @@ export const useMeeting = () => {
             }
             return;
         }
-        const path = await open({ multiple: false, filters: [{ name: t('Audio'), extensions: AUDIO_EXTENSIONS }] });
-        if (typeof path !== 'string') {
+        const path = await pickAudioFile(t('Audio'));
+        if (path == null) {
             return;
         }
         const base = processedSecs;

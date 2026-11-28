@@ -1,7 +1,5 @@
 import { ClockAnchor, MeetingLine, TimestampOptions } from './meeting.types';
 
-export const AUDIO_EXTENSIONS = ['wav', 'mp3', 'm4a', 'mp4', 'aac', 'flac', 'ogg'];
-
 const DAY_SECS = 24 * 3600;
 
 const pad = (n: number) => String(n).padStart(2, '0');

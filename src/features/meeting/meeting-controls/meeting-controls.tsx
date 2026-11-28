@@ -1,24 +1,28 @@
 import { useState } from 'react';
-import { FileAudio, Mic, RadioTower, Square, Trash2 } from 'lucide-react';
-import { Button } from '@/components/button';
+import { FileAudio, Mic, RadioTower, Smartphone, Square, Trash2 } from 'lucide-react';
 import { Page } from '@/components/page';
+import { SourceOption, SourceSelector } from '@/components/source-selector';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { Meeting } from '../hooks/use-meeting';
 import { formatDuration } from '../meeting.helpers';
 import { MeetingSource } from '../meeting.types';
+import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
 
-const SOURCES: { id: MeetingSource; icon: typeof Mic; label: string }[] = [
-    { id: 'mic', icon: Mic, label: 'Microphone' },
-    { id: 'phone', icon: RadioTower, label: 'PhoneMic' },
-    { id: 'file', icon: FileAudio, label: 'Audio file' },
-];
+const START_BUTTON = 'h-14 px-10 text-lg [&_svg]:size-6';
 
 // Plumed fork (written with Claude Code): source, start / stop, progress and
 // "new meeting" of the Réunion page. Starting again continues the meeting.
-export const MeetingControls = ({ meeting }: { meeting: Meeting }) => {
+export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: PhoneMicChoice }) => {
     const { t } = useTranslation();
-    const [source, setSource] = useState<MeetingSource>('mic');
+    const sources: SourceOption<MeetingSource>[] = [
+        { id: 'mic', icon: Mic, label: t('Microphone') },
+        { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
+        { id: 'file', icon: FileAudio, label: t('Audio file') },
+    ];
+    const [picked, setPicked] = useState<MeetingSource>('mic');
+    // PhoneMic chosen but its relay choice cancelled: back to the microphone
+    const source = picked === 'phone' && !phone.enabled && !phone.choosingRelay ? 'mic' : picked;
     const [confirmingReset, setConfirmingReset] = useState(false);
     const { running, starting, stopping, file, processedSecs, lines } = meeting;
     const busy = running || starting;
@@ -26,6 +30,13 @@ export const MeetingControls = ({ meeting }: { meeting: Meeting }) => {
 
     const fileShare =
         file?.duration != null && file.duration > 0 ? Math.min(1, (processedSecs - file.base) / file.duration) : null;
+
+    const choose = (id: MeetingSource) => {
+        setPicked(id);
+        if (id === 'phone') {
+            phone.selectPhone();
+        }
+    };
 
     const reset = () => {
         if (!confirmingReset) {
@@ -38,36 +49,26 @@ export const MeetingControls = ({ meeting }: { meeting: Meeting }) => {
 
     return (
         <div className="rounded-md border border-border bg-background p-4 space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-                {SOURCES.map(({ id, icon: Icon, label }) => (
-                    <Button
-                        key={id}
-                        variant={source === id ? 'default' : 'outline'}
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => setSource(id)}
-                        data-testid={`meeting-source-${id}`}
-                    >
-                        <Icon />
-                        {t(label)}
-                    </Button>
-                ))}
-            </div>
-            {source === 'phone' && !busy && (
-                <Typography.Paragraph className="text-xs text-muted-foreground">
-                    {t(
-                        'Connect your phone on the PhoneMic page first. Each recording made on the phone is then added to the meeting.'
-                    )}
-                </Typography.Paragraph>
-            )}
+            <SourceSelector
+                options={sources}
+                value={source}
+                onChange={choose}
+                disabled={busy}
+                testIdPrefix="meeting-source"
+            />
             <div className="flex flex-wrap items-center gap-3">
                 {running && !stopping ? (
-                    <Page.PrimaryButton onClick={() => void meeting.stop()} data-testid="meeting-stop">
+                    <Page.PrimaryButton
+                        className={START_BUTTON}
+                        onClick={() => void meeting.stop()}
+                        data-testid="meeting-stop"
+                    >
                         <Square />
                         {t('Stop')}
                     </Page.PrimaryButton>
                 ) : (
                     <Page.PrimaryButton
+                        className={START_BUTTON}
                         onClick={() => void meeting.start(source)}
                         disabled={busy}
                         data-testid="meeting-start"
@@ -75,6 +76,12 @@ export const MeetingControls = ({ meeting }: { meeting: Meeting }) => {
                         {source === 'file' ? <FileAudio /> : <Mic />}
                         {hasMeeting ? t('Continue the meeting') : t('Start the meeting')}
                     </Page.PrimaryButton>
+                )}
+                {source === 'phone' && (
+                    <Page.SecondaryButton onClick={() => phone.setSessionOpen(true)} data-testid="meeting-phone">
+                        <Smartphone />
+                        {t('Connect a phone')}
+                    </Page.SecondaryButton>
                 )}
                 {hasMeeting && !busy && (
                     <Page.SecondaryButton onClick={reset} data-testid="meeting-reset">

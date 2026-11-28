@@ -13,7 +13,6 @@ import { getDueSteps, StartupStep } from '../startup-prompts.helpers';
 import { DownloadDialog } from './download-dialog/download-dialog';
 import { MedicalDataStep } from './steps/medical-data-step';
 import { ModelStep } from './steps/model-step';
-import { RemoteMicStep } from './steps/remote-mic-step';
 import { TelemetryStep } from './steps/telemetry-step';
 import { UpdateChannelStep } from './steps/update-channel-step';
 
@@ -129,8 +128,6 @@ export const StartupWizard = () => {
         switch (step) {
             case 'model':
                 return <ModelStep onNext={next} onDownload={startDownload} />;
-            case 'remote-mic':
-                return <RemoteMicStep onNext={next} />;
             case 'telemetry':
                 return <TelemetryStep onNext={next} offerNeverAgain={offerTelemetryNeverAgain} />;
             case 'medical-data':

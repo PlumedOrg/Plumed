@@ -2,6 +2,9 @@ import { Users } from 'lucide-react';
 import { ExtensionPageLayout } from '@/features/extensions/extension-page-layout/extension-page-layout';
 import { ExtensionHeader } from '@/features/extensions/extension-header/extension-header';
 import { useTranslation } from '@/i18n';
+import { usePhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
+import { PhoneMicDialogs } from '@/features/extensions/remote-mic/phone-mic-dialogs/phone-mic-dialogs';
+import { NoMicrophonePrompt } from '@/features/extensions/remote-mic/no-microphone-prompt/no-microphone-prompt';
 import { useMeeting } from './hooks/use-meeting';
 import { MeetingBackupSettings } from './meeting-backup-settings/meeting-backup-settings';
 import { MeetingControls } from './meeting-controls/meeting-controls';
@@ -14,6 +17,7 @@ import { MeetingTranscript } from './meeting-transcript/meeting-transcript';
 export const MeetingPage = () => {
     const { t } = useTranslation();
     const meeting = useMeeting();
+    const phone = usePhoneMicChoice();
 
     return (
         <ExtensionPageLayout colorScheme="standard" isActive>
@@ -28,11 +32,13 @@ export const MeetingPage = () => {
                 badge={t('Experimental')}
             />
             <MeetingModelGate>
-                <MeetingControls meeting={meeting} />
+                <MeetingControls meeting={meeting} phone={phone} />
                 <MeetingBackupSettings running={meeting.running} />
                 <MeetingTranscript lines={meeting.lines} anchors={meeting.anchors} />
                 <MeetingStatusBar meeting={meeting} />
             </MeetingModelGate>
+            <PhoneMicDialogs choice={phone} />
+            <NoMicrophonePrompt onUsePhone={phone.selectPhone} />
         </ExtensionPageLayout>
     );
 };
