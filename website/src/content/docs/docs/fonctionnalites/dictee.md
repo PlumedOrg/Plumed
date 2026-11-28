@@ -7,6 +7,14 @@ sidebar:
 
 Plumed écrit le texte dicté là où se trouve le curseur, dans n'importe quelle application. Les raccourcis se changent dans **Paramètres > Raccourcis**.
 
+## Depuis la page d'accueil
+
+Sous le spectrogramme, choisissez la source :
+
+- **Microphone** : le gros bouton **Démarrer l'enregistrement** lance une dictée sans raccourci, un second clic l'arrête. Le texte n'est pas collé : il est copié dans le presse-papiers et ajouté à l'historique.
+- **PhoneMic** : dicter depuis le téléphone (voir PhoneMic).
+- **Fichier audio** : **Choisir un fichier audio** (WAV, MP3, M4A, FLAC, OGG) le transcrit avec les mêmes corrections qu'une dictée, puis copie le texte dans le presse-papiers et l'ajoute à l'historique.
+
 | Action | Raccourci par défaut |
 | --- | --- |
 | Dicter | `Ctrl+Espace` |
