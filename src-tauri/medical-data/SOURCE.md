@@ -33,7 +33,7 @@ That also checks that every rule still parses and compiles.
 
 ## regex-fixes/dictation_rules.csv
 
-French medical dictation rules (45 regexes: units, vital signs, dictated punctuation and layout), the dictation list `rules/dictation_rules.csv` of [UltiMed-ASR-FR-v2-regex-fixes](https://github.com/UltiMed-Org/UltiMed-ASR-FR-v2-regex-fixes), copied with the fix rules by `sync-regex-fixes.sh` (same tag, same SHA256SUMS check, same `regex-fixes/PROVENANCE`). It is not part of the published medical data: `src-tauri/src/medical/dictation_rules.rs` reads it at build time and seeds the rules as the user's formatting rules on a fresh install. From then on they are ordinary user rules: editable, removable, exported and imported like any other. At each startup, `src-tauri/src/formatting_rules/default_rules.rs` brings the seeded rules the user never edited up to the bundled version (new bundled rules are added in place, edited or deleted ones are left alone). It remembers what was offered in the `offered_default_rules` key of `formatting_rules.json`; installs from before that key are compared to `regex-fixes/past_dictation_rules.json`, every rule shipped earlier (frozen, generated once from the git history).
+French medical dictation rules (45 regexes: units, vital signs, dictated punctuation and layout), the dictation list `rules/dictation_rules.csv` of [UltiMed-ASR-FR-v2-regex-fixes](https://github.com/UltiMed-Org/UltiMed-ASR-FR-v2-regex-fixes), copied with the fix rules by `sync-regex-fixes.sh` (same tag, same SHA256SUMS check, same `regex-fixes/PROVENANCE`). It is published as its own signed set, the `dictation-rules` release (see "Dictation rules set" below): `src-tauri/src/medical/dictation_rules.rs` reads the set in use (downloaded, else this bundled file) and seeds the rules as the user's formatting rules on a fresh install. From then on they are ordinary user rules: editable, removable, exported and imported like any other. At each startup, `src-tauri/src/formatting_rules/default_rules.rs` brings the seeded rules the user never edited up to the version in use, and does it again live when a newer set is installed (new rules are added in place, edited or deleted ones are left alone). It remembers what was offered in the `offered_default_rules` key of `formatting_rules.json`; installs from before that key are compared to `regex-fixes/past_dictation_rules.json`, every rule shipped earlier (frozen, generated once from the git history).
 
 - Format: `id,remplacement,regex,example_pre,example_post`, blank and `#` lines ignored, `\n` is a newline. Plumed skips the rows its formatter cannot run: lookarounds, and a replacement ending in `\u` (uppercase the next letter). No bundled rule uses either, and the rules repo tests that.
 - Rule ids are a uuid5 of the examples, hashed exactly as the murmure-regex converter these rules used to go through did (name `regex.csv`), so they did not change when that dependency was dropped. Each rule keeps its example, and the Rust tests check that every example gives the expected text, alone and with all the rules together.
@@ -97,9 +97,21 @@ The same checks and install code apply when the user installs a set by hand ("In
 
 Installed sets live in `medical-data/<version>/` in the app data folder (files + signed manifest), and `medical-data/active.json` names the one in use. At every start the signature and hashes are checked again; a missing, corrupt or unparsable set, or one not newer than the bundled data, falls back to the bundled data with a warning in the log. The user's changes (`medical_rules.json`, `medical_phrases.json`, `medical_confusion_groups.json`) are never touched; changes to entries that no longer exist are kept and listed in their tab.
 
+### Dictation rules set
+
+`regex-fixes/dictation_rules.csv` is distributed the same way, as a second set with its own release, tag `dictation-rules` (code in `src-tauri/src/medical/data_set/dictation.rs`). Everything above applies, with these differences:
+
+- the manifest is `dictation_rules_manifest.json` (and `dictation_rules_manifest.json.minisig`), so files picked by hand tell which set they belong to;
+- `files` holds `dictation_rules.csv` only, required;
+- version of the bundled file: `BUNDLED_DICTATION_VERSION` in `data_set/dictation.rs` (bump it when `dictation_rules.csv` changes); `model` is the same `MODEL_ID`;
+- failsafe: refused when more than 5% of its regexes do not compile, or when it has under half the bundled rules;
+- installed sets live in `dictation-rules/<version>/` in the app data folder.
+
+The same opt-in covers both sets: one check, one update dialog listing each newer set with its notes, one "Skip this version" (it skips the versions shown), and "Return to the bundled data" resets both.
+
 ### Publishing
 
-`scripts/publish-medical-data.sh <version> "<notes>"` builds the manifest from the files currently in this folder, signs it and uploads everything (see the comment at its top, including how to create the key pair).
+`scripts/publish-medical-data.sh [medical|dictation] <version> "<notes>"` builds the manifest from the files currently in this folder, signs it and uploads everything (see the comment at its top, including how to create the key pair).
 
 Set up with Claude Code.
 

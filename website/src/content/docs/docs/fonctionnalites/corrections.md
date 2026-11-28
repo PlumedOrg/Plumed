@@ -97,7 +97,7 @@ Ces modifications sont enregistrées séparément de vos règles de mise en form
 
 ### Mises à jour des règles
 
-Si vous l'avez accepté au premier lancement (modifiable dans **Paramètres > En ligne**), Plumed vérifie au démarrage, puis une fois par jour s'il reste ouvert, s'il existe de nouvelles règles médicales. Rien n'est téléchargé sans votre clic, et « Voir les changements » montre les lignes ajoutées et retirées avant d'installer.
+Si vous l'avez accepté au premier lancement (modifiable dans **Paramètres > En ligne**), Plumed vérifie au démarrage, puis une fois par jour s'il reste ouvert, s'il existe de nouvelles règles médicales ou de nouvelles règles de dictée. Rien n'est téléchargé sans votre clic, et « Voir les changements » montre les lignes ajoutées et retirées avant d'installer.
 
 ## Formatage
 
@@ -119,7 +119,8 @@ Une nouvelle installation contient 47 règles de dictée médicale : unités, co
 | saute une ligne | (retour à la ligne) |
 
 - La liste : [dictation_rules.csv](https://github.com/PlumedOrg/Plumed/blob/medmain/src-tauri/medical-data/regex-fixes/dictation_rules.csv), d'UltiMed, avec pour chaque règle un exemple avant et après.
-- **Revenir à la liste d'origine** remet exactement ces 47 règles.
+- Comme les règles médicales, cette liste peut être mise à jour en ligne (même vérification, même fenêtre). Les règles que vous n'avez jamais modifiées suivent la nouvelle version ; celles que vous avez modifiées ou supprimées restent telles quelles.
+- **Revenir à la liste d'origine** remet exactement les règles de la version utilisée.
 
 ## Grammaire
 

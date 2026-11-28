@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
-# Plumed fork (written with Claude Code): publish the medical data currently in
+# Plumed fork (written with Claude Code): publish a set currently in
 # src-tauri/medical-data/ as a signed online update (see the "Online updates"
-# section of src-tauri/medical-data/SOURCE.md and docs/ARCHITECTURE.md).
+# section of src-tauri/medical-data/SOURCE.md and docs/ARCHITECTURE.md). Two
+# sets, each in its own GitHub release:
+#   medical    the drug and medical term rules, release "medical-data",
+#              manifest.json, version BUNDLED_VERSION of data_set/mod.rs
+#   dictation  the dictation rules (dictation_rules.csv), release
+#              "dictation-rules", dictation_rules_manifest.json, version
+#              BUNDLED_DICTATION_VERSION of data_set/dictation.rs
 #
-# Builds manifest.json (sha256 and size of each file, the model id of
+# Builds the manifest (sha256 and size of each file, the model id of
 # MODEL_ID in src-tauri/src/medical/data_set/mod.rs, min_app_version = the
 # package.json version), signs it with minisign, and uploads the files, the
-# manifest and its signature as assets of the GitHub release "medical-data"
-# of PlumedOrg/Plumed. That release is created as a prerelease that is never
+# manifest and its signature as assets of the set's GitHub release of
+# PlumedOrg/Plumed. That release is created as a prerelease that is never
 # "latest": the app updater reads releases/latest/download/latest.json, which
 # must keep pointing at the real app release.
 #
 # Usage (from anywhere in the repo):
-#   scripts/publish-medical-data.sh [<version> ["<short French release notes>"]]
+#   scripts/publish-medical-data.sh [medical|dictation] [<version> ["<short French release notes>"]]
 #   scripts/publish-medical-data.sh 2026.12.03 "Corrections de noms de médicaments"
 #   scripts/publish-medical-data.sh
-# Without arguments, the version is BUNDLED_VERSION of
-# src-tauri/src/medical/data_set/mod.rs (bumped by each sync) and the notes
-# are "Règles UltiMed <tag>", the tag read from regex-fixes/PROVENANCE.
+#   scripts/publish-medical-data.sh dictation
+# The set defaults to medical. Without a version, it is the set's bundled
+# version (bumped by each sync) and the notes are "Règles UltiMed <tag>", the
+# tag read from regex-fixes/PROVENANCE.
 # Refuses to publish files identical to the ones already online.
 # <version> is YYYY.MM.DD or YYYY.MM.DD.N and must be newer than the version
 # the apps already have, or they will not offer it.
@@ -36,32 +43,34 @@
 set -eu
 
 repo="PlumedOrg/Plumed"
-tag="medical-data"
-
-if [ "$#" -gt 2 ]; then
-    sed -n '2,35p' "$0"
-    exit 1
-fi
 root="$(git rev-parse --show-toplevel)"
 data="$root/src-tauri/medical-data"
-version="${1:-$(sed -n 's/^pub const BUNDLED_VERSION: &str = "\(.*\)";$/\1/p' "$root/src-tauri/src/medical/data_set/mod.rs")}"
-notes="${2:-Règles UltiMed $(sed -n 's/^# tag //p' "$data/regex-fixes/PROVENANCE")}"
+data_set="$root/src-tauri/src/medical/data_set"
 
-if ! printf '%s' "$version" | grep -Eq '^[0-9]{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])(\.[0-9]{1,4})?$'; then
-    echo "Invalid version '$version' (expected YYYY.MM.DD or YYYY.MM.DD.N)" >&2
+set_kind=medical
+case "${1:-}" in
+medical | dictation)
+    set_kind="$1"
+    shift
+    ;;
+esac
+if [ "$#" -gt 2 ]; then
+    sed -n '2,42p' "$0"
     exit 1
 fi
 
-model="$(sed -n 's/^pub const MODEL_ID: &str = "\(.*\)";$/\1/p' "$root/src-tauri/src/medical/data_set/mod.rs")"
-app_version="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$root/package.json")"
-if [ -z "$model" ]; then
-    echo "MODEL_ID not found in src-tauri/src/medical/data_set/mod.rs" >&2
-    exit 1
-fi
-
-# Same names, and for the rules the same order, as RULE_FILES, CONFUSION_FILE
-# and PHRASE_FILE in src-tauri/src/medical/data_set/mod.rs.
-files="
+# Same names, and for the medical rules the same order, as the set's Spec and
+# files in src-tauri/src/medical/data_set/ (mod.rs: RULE_FILES,
+# CONFUSION_FILE, PHRASE_FILE; dictation.rs: DICTATION_FILE).
+case "$set_kind" in
+medical)
+    tag="medical-data"
+    what="medical data"
+    title="Medical data"
+    manifest="manifest.json"
+    version_const="BUNDLED_VERSION"
+    version_file="$data_set/mod.rs"
+    files="
 regex-fixes/drug_fix_rules.jsonl
 regex-fixes/dictionary_fix_rules.jsonl
 regex-fixes/parhaf_fix_rules.jsonl
@@ -72,6 +81,32 @@ plumed-rules/plumed_fix_rules.jsonl
 regex-fixes/confusion_groups.jsonl
 phrase-boosting/french_medical.txt
 "
+    ;;
+dictation)
+    tag="dictation-rules"
+    what="dictation rules"
+    title="Dictation rules"
+    manifest="dictation_rules_manifest.json"
+    version_const="BUNDLED_DICTATION_VERSION"
+    version_file="$data_set/dictation.rs"
+    files="regex-fixes/dictation_rules.csv"
+    ;;
+esac
+
+version="${1:-$(sed -n "s/^pub const $version_const: &str = \"\(.*\)\";\$/\1/p" "$version_file")}"
+notes="${2:-Règles UltiMed $(sed -n 's/^# tag //p' "$data/regex-fixes/PROVENANCE")}"
+
+if ! printf '%s' "$version" | grep -Eq '^[0-9]{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])(\.[0-9]{1,4})?$'; then
+    echo "Invalid version '$version' (expected YYYY.MM.DD or YYYY.MM.DD.N)" >&2
+    exit 1
+fi
+
+model="$(sed -n 's/^pub const MODEL_ID: &str = "\(.*\)";$/\1/p' "$data_set/mod.rs")"
+app_version="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$root/package.json")"
+if [ -z "$model" ]; then
+    echo "MODEL_ID not found in src-tauri/src/medical/data_set/mod.rs" >&2
+    exit 1
+fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -99,7 +134,7 @@ for file in $files; do
     printf '%s\t%s\t%s\n' "$name" "$(sha256 "$name")" "$(wc -c <"$name" | tr -d ' ')" >>"$listing"
 done
 
-python - "$version" "$model" "$app_version" "$notes" "$listing" >manifest.json <<'EOF'
+python - "$version" "$model" "$app_version" "$notes" "$listing" >"$manifest" <<'EOF'
 import json, sys
 version, model, app_version, notes, listing = sys.argv[1:6]
 files = []
@@ -118,30 +153,30 @@ EOF
 rm "$listing"
 
 # Nothing new: the apps would download the same files under a new version.
-online="$(curl -fsSL "https://github.com/$repo/releases/download/$tag/manifest.json" || true)"
-if [ -n "$online" ] && python - "$online" manifest.json <<'EOF'
+online="$(curl -fsSL "https://github.com/$repo/releases/download/$tag/$manifest" || true)"
+if [ -n "$online" ] && python - "$online" "$manifest" <<'EOF'
 import json, sys
 online = {f["name"]: f["sha256"] for f in json.loads(sys.argv[1])["files"]}
 local = {f["name"]: f["sha256"] for f in json.load(open(sys.argv[2]))["files"]}
 sys.exit(0 if online == local else 1)
 EOF
 then
-    echo "The medical data files are the same as the online ones, nothing to publish." >&2
+    echo "The $what files are the same as the online ones, nothing to publish." >&2
     exit 1
 fi
 
 echo "Manifest:"
-cat manifest.json
+cat "$manifest"
 
-minisign -S -s "${PLUMED_RULES_KEY:-$HOME/.minisign/plumed-rules.key}" -m manifest.json
+minisign -S -s "${PLUMED_RULES_KEY:-$HOME/.minisign/plumed-rules.key}" -m "$manifest"
 if [ -n "${PLUMED_RULES_PUBKEY:-}" ]; then
-    minisign -V -P "$PLUMED_RULES_PUBKEY" -m manifest.json
+    minisign -V -P "$PLUMED_RULES_PUBKEY" -m "$manifest"
 fi
 
 if ! gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
     gh release create "$tag" -R "$repo" --latest=false --prerelease \
-        --title "Medical data (not an app release)" \
-        --notes "Signed medical data updates fetched by Plumed (see src-tauri/medical-data/SOURCE.md). Not an app release."
+        --title "$title (not an app release)" \
+        --notes "Signed $what updates fetched by Plumed (see src-tauri/medical-data/SOURCE.md). Not an app release."
 fi
 
 # Data files first, the manifest and its signature last: an app checking in
@@ -153,6 +188,6 @@ for file in $files; do
 done
 # shellcheck disable=SC2086
 gh release upload "$tag" $data_files --clobber -R "$repo"
-gh release upload "$tag" manifest.json.minisig manifest.json --clobber -R "$repo"
+gh release upload "$tag" "$manifest.minisig" "$manifest" --clobber -R "$repo"
 
-echo "Published medical data $version for $model (min app $app_version)."
+echo "Published $what $version for $model (min app $app_version)."
