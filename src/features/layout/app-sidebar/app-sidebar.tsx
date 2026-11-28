@@ -32,12 +32,14 @@ const getTopLevelItems = (t: (key: string) => string) => [
         url: '/meeting',
         icon: Users,
         dataTestId: 'meeting-tab',
+        experimental: true,
     },
     {
         name: t('PhoneMic'),
         url: '/extensions/remote-mic',
         icon: RadioTower,
         dataTestId: 'remote-mic-tab',
+        experimental: true,
     },
     {
         name: t('Tutorial'),
@@ -96,6 +98,11 @@ export const AppSidebar = () => {
                                     <Link to={item.url}>
                                         <item.icon />
                                         <span>{item.name}</span>
+                                        {'experimental' in item && (
+                                            <span className="ml-auto text-[10px] font-normal text-yellow-400">
+                                                {t('Experimental')}
+                                            </span>
+                                        )}
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
