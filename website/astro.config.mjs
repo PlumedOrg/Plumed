@@ -98,6 +98,7 @@ export default defineConfig({
                     items: [
                         { label: 'Questions fréquentes', slug: 'docs/faq' },
                         { label: 'Dépannage', slug: 'docs/depannage' },
+                        { label: 'Nouveautés', link: '/changelog/' },
                     ],
                 },
                 {

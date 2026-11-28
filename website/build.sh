@@ -37,7 +37,7 @@ else
 fi
 
 # The site version (src/site-version.ts): the container has no git
-SITE_PATHS="website PRIVACY_POLICY.md"
+SITE_PATHS="website PRIVACY_POLICY.md changelog"
 # shellcheck disable=SC2086 # two paths
 SITE_VERSION=$(git -C "$REPO_DIR" rev-list --count HEAD -- $SITE_PATHS)
 # shellcheck disable=SC2086

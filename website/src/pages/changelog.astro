@@ -1,0 +1,36 @@
+---
+// Every release note on one page, newest first, rendered from the
+// repository's changelog/<version>/CHANGELOG.md (the only copy, also bundled
+// in the app's "Quoi de neuf" dialog).
+import type { MarkdownInstance } from 'astro';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { compareVersions } from '../../../src/features/changelog/compare-versions';
+
+const files = import.meta.glob<MarkdownInstance<Record<string, never>>>('../../../changelog/*/CHANGELOG.md', {
+    eager: true,
+});
+
+const releases = Object.entries(files)
+    .map(([path, file]) => ({ version: path.split('/').slice(-2, -1)[0] ?? '', file }))
+    .sort((a, b) => compareVersions(b.version, a.version));
+
+// each note's "# Plumed X (date)" title becomes a table of contents entry
+const headings = releases.flatMap(({ file }) =>
+    file
+        .getHeadings()
+        .filter((heading) => heading.depth === 1)
+        .map((heading) => ({ ...heading, depth: 2 }))
+);
+---
+
+<StarlightPage
+    frontmatter={{
+        title: 'Nouveautés',
+        description: 'Les changements de chaque version de Plumed, de la plus récente à la plus ancienne.',
+    }}
+    headings={headings}
+>
+    <div class="plumed-changelog">
+        {releases.map(({ file }) => <file.Content />)}
+    </div>
+</StarlightPage>

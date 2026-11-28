@@ -35,6 +35,15 @@
     display: none;
 }
 
+/* Changelog page: each release title, sized like a section title. */
+.plumed-changelog h1 {
+    font-size: var(--sl-text-h2);
+    margin-top: 2.5rem;
+}
+.plumed-changelog h1:first-child {
+    margin-top: 0;
+}
+
 /* Rounded cards, and a home page card spanning the whole grid. */
 .card,
 .sl-link-card {
