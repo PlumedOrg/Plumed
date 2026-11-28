@@ -35,10 +35,7 @@ const Section = ({ title, intro, children }: SectionProps) => (
 const useSectionTexts = (): Record<TutorialSection, { title: string; intro?: string }> => {
     const { t } = useTranslation();
     return {
-        layout: {
-            title: t('Line breaks'),
-            intro: t('Say the command out loud, in the middle of your dictation. Plumed replaces it.'),
-        },
+        layout: { title: t('Line breaks') },
         punctuation: { title: t('Punctuation') },
         shorthand: {
             title: t('Medical shorthand'),
@@ -166,6 +163,11 @@ const Practice = () => {
     }
 
     const section = sections[shown.section];
+    // the first step explains how commands work, whatever its section
+    const intro =
+        index === 0
+            ? t('Say the command out loud, in the middle of your dictation. Plumed replaces it.')
+            : section.intro;
     const sentence = <StepSentence step={shown} />;
     const missed = celebrated === null && lastDictation !== null;
     const tone =
@@ -175,7 +177,7 @@ const Practice = () => {
               ? 'border-red-500/70 bg-red-500/5'
               : 'border-violet-500/40 bg-violet-500/5';
     return (
-        <Section title={`${index + 1}/${total} · ${section.title}`} intro={section.intro}>
+        <Section title={`${index + 1}/${total} · ${section.title}`} intro={intro}>
             <div ref={card}>
                 <AnimatePresence mode="wait" initial={false} custom={direction}>
                     <motion.div

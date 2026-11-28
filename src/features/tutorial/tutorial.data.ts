@@ -43,64 +43,26 @@ const step = (section: TutorialSection, commands: SpokenCommand[], read: string,
 
 /**
  * The tutorial, in order: each step shows once the previous one is done.
- * Example: TUTORIAL_STEPS[4] is { id: 'virgule', read: 'Le patient est calme virgule il dort', target: 'Le patient est calme, il dort', ... }.
+ * From the most used commands to the rarest, so stopping early still teaches the useful ones.
+ * Example: TUTORIAL_STEPS[0] is { id: 'virgule', read: 'Le patient est calme virgule il dort', target: 'Le patient est calme, il dort', ... }.
  */
 export const TUTORIAL_STEPS: TutorialStep[] = [
+    step('punctuation', [{ say: 'virgule' }], 'Le patient est calme virgule il dort', 'Le patient est calme, il dort'),
+    step('punctuation', [{ say: 'point' }], 'Le patient est calme point il dort', 'Le patient est calme. Il dort'),
     step(
         'layout',
         [{ say: 'à la ligne' }],
         'Le patient va bien à la ligne pas de fièvre',
         'Le patient va bien\npas de fièvre'
     ),
-    step('layout', [{ say: 'saute une ligne' }], 'Antécédents saute une ligne aucun', 'Antécédents\naucun'),
     step(
         'layout',
         [{ say: 'saut de ligne' }],
         "Fin de l'examen saut de ligne conclusion",
         "Fin de l'examen\n\nconclusion"
     ),
-    step('layout', [{ say: 'nouveau tiret' }], 'Nouveau tiret paracétamol 1 g', '- paracétamol 1 g'),
-    step('punctuation', [{ say: 'virgule' }], 'Le patient est calme virgule il dort', 'Le patient est calme, il dort'),
-    step('punctuation', [{ say: 'point' }], 'Le patient est calme point il dort', 'Le patient est calme. Il dort'),
-    step('punctuation', [{ say: 'point final' }], 'Retour à domicile point final', 'Retour à domicile.'),
     step('punctuation', [{ say: 'deux points' }], 'Traitement deux points paracétamol', 'Traitement : paracétamol'),
-    step(
-        'punctuation',
-        [{ say: 'point virgule' }],
-        'Pas de fièvre point virgule pas de toux',
-        'Pas de fièvre ; pas de toux'
-    ),
-    step(
-        'punctuation',
-        [{ say: "point d'exclamation" }],
-        "Attention allergie point d'exclamation",
-        'Attention allergie !'
-    ),
-    step(
-        'punctuation',
-        [{ say: 'trois petits points' }],
-        'Le patient hésite trois petits points',
-        'Le patient hésite...'
-    ),
-    step('punctuation', [{ say: 'slash' }], 'Rapport bénéfice slash risque', 'Rapport bénéfice/risque'),
-    step(
-        'punctuation',
-        [{ say: "trait d'union" }],
-        "Contrôle post trait d'union opératoire",
-        'Contrôle post-opératoire'
-    ),
-    step(
-        'punctuation',
-        [{ say: 'ouvrez la parenthèse' }, { say: 'fermez la parenthèse' }],
-        'Le patient ouvrez la parenthèse 45 ans fermez la parenthèse est arrivé',
-        'Le patient (45 ans) est arrivé'
-    ),
-    step(
-        'punctuation',
-        [{ say: 'ouvrez les guillemets' }, { say: 'fermez les guillemets' }],
-        "Il dit ouvrez les guillemets j'ai mal fermez les guillemets depuis hier",
-        'Il dit "j\'ai mal" depuis hier'
-    ),
+    step('layout', [{ say: 'nouveau tiret' }], 'Nouveau tiret paracétamol 1 g', '- paracétamol 1 g'),
     step(
         'shorthand',
         [{ say: '15 mg par kilo par jour', heard: 'mg par kilo par jour' }],
@@ -122,6 +84,45 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         'Paracétamol 1 g 3/j'
     ),
     step('template', [TEMPLATE_EXAMPLE], TEMPLATE_EXAMPLE.say, ''),
+    step(
+        'punctuation',
+        [{ say: 'ouvrez la parenthèse' }, { say: 'fermez la parenthèse' }],
+        'Le patient ouvrez la parenthèse 45 ans fermez la parenthèse est arrivé',
+        'Le patient (45 ans) est arrivé'
+    ),
+    step(
+        'punctuation',
+        [{ say: 'point virgule' }],
+        'Pas de fièvre point virgule pas de toux',
+        'Pas de fièvre ; pas de toux'
+    ),
+    step(
+        'punctuation',
+        [{ say: 'trois petits points' }],
+        'Le patient hésite trois petits points',
+        'Le patient hésite...'
+    ),
+    step(
+        'punctuation',
+        [{ say: "trait d'union" }],
+        "Contrôle post trait d'union opératoire",
+        'Contrôle post-opératoire'
+    ),
+    step(
+        'punctuation',
+        [{ say: 'ouvrez les guillemets' }, { say: 'fermez les guillemets' }],
+        "Il dit ouvrez les guillemets j'ai mal fermez les guillemets depuis hier",
+        'Il dit "j\'ai mal" depuis hier'
+    ),
+    step(
+        'punctuation',
+        [{ say: "point d'exclamation" }],
+        "Attention allergie point d'exclamation",
+        'Attention allergie !'
+    ),
+    step('punctuation', [{ say: 'slash' }], 'Rapport bénéfice slash risque', 'Rapport bénéfice/risque'),
+    step('layout', [{ say: 'saute une ligne' }], 'Antécédents saute une ligne aucun', 'Antécédents\naucun'),
+    step('punctuation', [{ say: 'point final' }], 'Retour à domicile point final', 'Retour à domicile.'),
 ];
 
 /** A word alone is ambiguous for the model, a sentence gives it context. */
