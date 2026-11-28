@@ -18,42 +18,54 @@ import { useTranslation } from '@/i18n';
 import appIcon from '@/assets/app-icon.png';
 import { ExternalLink } from '@/components/external-link';
 import { AUTHOR_URL, PLUMED_NEW_ISSUE_URL } from '@/utils/plumed-links';
+import { useTutorialProgress } from '@/features/tutorial/tutorial-progress';
 
-// Plumed fork: every page is a direct entry. The Tutorial stays right below PhoneMic.
-const getTopLevelItems = (t: (key: string) => string) => [
-    {
-        name: t('Corrections'),
-        url: '/corrections',
-        icon: SpellCheck,
-        dataTestId: 'corrections-tab',
-    },
-    {
-        name: t('Meeting'),
-        url: '/meeting',
-        icon: Users,
-        dataTestId: 'meeting-tab',
-        experimental: true,
-    },
-    {
+// Plumed fork: every page is a direct entry. The Tutorial goes first while it is not finished.
+const getTopLevelItems = (t: (key: string) => string, tutorialFirst: boolean) => {
+    const tutorial = {
         name: t('Tutorial'),
         url: '/tutorial',
         icon: GraduationCap,
         dataTestId: 'tutorial-tab',
-    },
-    {
-        name: t('Settings'),
-        url: '/settings',
-        icon: Settings,
-        dataTestId: 'settings-tab',
-    },
-];
+    };
+    const items = [
+        {
+            name: t('Home'),
+            url: '/',
+            icon: Home,
+            dataTestId: 'home-tab',
+        },
+        {
+            name: t('Meeting'),
+            url: '/meeting',
+            icon: Users,
+            dataTestId: 'meeting-tab',
+            experimental: true,
+        },
+        {
+            name: t('Corrections'),
+            url: '/corrections',
+            icon: SpellCheck,
+            dataTestId: 'corrections-tab',
+        },
+        tutorial,
+        {
+            name: t('Settings'),
+            url: '/settings',
+            icon: Settings,
+            dataTestId: 'settings-tab',
+        },
+    ];
+    return tutorialFirst ? [tutorial, ...items.filter((item) => item !== tutorial)] : items;
+};
 
 export const AppSidebar = () => {
     const { pathname, hash } = useLocation();
     const version = useGetVersion();
     const { isChecking, checkNow } = useCheckAppUpdateNow();
     const { t } = useTranslation();
-    const topLevelItems = getTopLevelItems(t);
+    const tutorialProgress = useTutorialProgress();
+    const topLevelItems = getTopLevelItems(t, tutorialProgress.completed === false);
     const isAboutActive = pathname === '/settings' && hash === 'about';
 
     return (
@@ -72,15 +84,6 @@ export const AppSidebar = () => {
             <SidebarContent className="bg-background">
                 <SidebarGroup>
                     <SidebarMenu>
-                        <SidebarMenuItem>
-                            <SidebarMenuButton asChild isActive={pathname === '/'} data-testid="home-tab">
-                                <Link to="/">
-                                    <Home />
-                                    <span>{t('Home')}</span>
-                                </Link>
-                            </SidebarMenuButton>
-                        </SidebarMenuItem>
-
                         {topLevelItems.map((item) => (
                             <SidebarMenuItem key={item.url}>
                                 <SidebarMenuButton
@@ -91,6 +94,14 @@ export const AppSidebar = () => {
                                     <Link to={item.url}>
                                         <item.icon />
                                         <span>{item.name}</span>
+                                        {item.url === '/tutorial' && (
+                                            <span
+                                                className={`ml-auto rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${tutorialProgress.done === tutorialProgress.total ? 'bg-emerald-500/20 text-emerald-400' : 'bg-violet-500/20 text-violet-300'}`}
+                                                data-testid="sidebar-tutorial-count"
+                                            >
+                                                {tutorialProgress.done}/{tutorialProgress.total}
+                                            </span>
+                                        )}
                                         {'experimental' in item && (
                                             <span className="ml-auto text-[10px] font-normal text-yellow-400">
                                                 {t('Experimental')}

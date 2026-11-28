@@ -1,13 +1,19 @@
 import { useSyncExternalStore } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import type { HistoryEntry } from '@/features/home/history/hooks/use-history-state';
-import { ALL_EXAMPLES, SpokenCommand } from './tutorial.data';
+import type { AppSettings } from '@/features/settings/settings.types';
+import { SpokenCommand, TUTORIAL_STEPS, TutorialStep } from './tutorial.data';
 
-// Plumed fork (written with Claude Code): which tutorial examples the user has
-// already dictated, so the tutorial can show the remaining ones in purple.
-// UI-only progress, kept in the webview's localStorage (never exported).
+// Plumed fork (written with Claude Code): the tutorial steps already done, in
+// order, plus whether the tutorial is finished, shared by the tutorial page
+// and the sidebar counter. The steps are UI-only progress, kept in the
+// webview's localStorage (never exported); "finished" is the
+// `tutorial_completed` setting.
 
 const STORAGE_KEY = 'plumed:tutorial-used';
-const CHANGED_EVENT = 'plumed:tutorial-used-changed';
+const CHANGED_EVENT = 'plumed:tutorial-changed';
+
+const notify = () => window.dispatchEvent(new Event(CHANGED_EVENT));
 
 /**
  * Lower case, no accents, words separated by single spaces and padded with
@@ -17,13 +23,10 @@ const CHANGED_EVENT = 'plumed:tutorial-used-changed';
 export const foldForMatch = (text: string): string =>
     ` ${text
         .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[̀-ͯ]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, ' ')
         .trim()} `;
-
-/** Identifies an example in the stored progress. */
-export const commandId = (command: SpokenCommand): string => command.say;
 
 /**
  * Whether a dictation used `command`: its spoken phrase (or `heard`, the part
@@ -32,6 +35,14 @@ export const commandId = (command: SpokenCommand): string => command.say;
  */
 export const isCommandUsed = (command: SpokenCommand, recognized: string): boolean =>
     foldForMatch(recognized).includes(foldForMatch(command.heard ?? command.say));
+
+/** A step is done when one dictation used all its commands (both halves of a pair). */
+export const isStepDone = (step: TutorialStep, recognized: string): boolean =>
+    step.commands.every((command) => isCommandUsed(command, recognized));
+
+/** What the model heard, before the rules replaced the spoken commands (the final text for older entries). */
+export const recognizedText = (entry: HistoryEntry): string =>
+    entry.steps?.find((step) => step.step_id === 'recognition')?.text_after ?? entry.text;
 
 const readUsed = (): string[] => {
     try {
@@ -42,38 +53,111 @@ const readUsed = (): string[] => {
     }
 };
 
-/** Adds `ids` to the used examples, telling the open tutorial when something changed. */
-export const markUsed = (ids: string[]) => {
-    const used = readUsed();
-    const added = ids.filter((id) => !used.includes(id));
-    if (added.length === 0) {
-        return;
-    }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...used, ...added]));
-    window.dispatchEvent(new Event(CHANGED_EVENT));
+const writeUsed = (ids: string[]) => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+    notify();
 };
+
+/** Index of the first step not done yet, `TUTORIAL_STEPS.length` once all are. */
+const currentIndex = (used: string[]): number => {
+    const index = TUTORIAL_STEPS.findIndex((step) => !used.includes(step.id));
+    return index === -1 ? TUTORIAL_STEPS.length : index;
+};
+
+/** Marks the current step done (dictated, or skipped). */
+export const completeCurrentStep = () => {
+    const used = readUsed();
+    const step = TUTORIAL_STEPS[currentIndex(used)];
+    if (step !== undefined) {
+        writeUsed([...used, step.id]);
+    }
+};
+
+export const resetTutorialSteps = () => writeUsed([]);
+
+// The last dictation, kept in memory to show it on the tutorial page.
+let lastDictation: HistoryEntry | null = null;
+// The newest entry when the app started, so an old dictation does not count.
+let seenId: number | null | undefined;
 
 /**
- * Marks the examples dictated in `entries` as used. Spoken commands are looked
- * for in the recognized text (before the rules replaced them), or in the final
- * text for entries without steps.
+ * Called with the history (newest first) at start and after each change: a new
+ * dictation that does the current step completes it. Only the current step can
+ * be done, so they come in order.
  */
-export const markDictatedExamples = (entries: HistoryEntry[]) => {
-    const recognized = entries.map(
-        (entry) => entry.steps?.find((step) => step.step_id === 'recognition')?.text_after ?? entry.text
-    );
-    markUsed(ALL_EXAMPLES.filter((command) => recognized.some((text) => isCommandUsed(command, text))).map(commandId));
+export const checkLatestDictation = (entries: HistoryEntry[]) => {
+    const latest = entries[0];
+    if (seenId === undefined) {
+        seenId = latest?.id ?? null;
+        return;
+    }
+    if (latest === undefined || latest.id === seenId) {
+        return;
+    }
+    seenId = latest.id;
+    lastDictation = latest;
+    const step = TUTORIAL_STEPS[currentIndex(readUsed())];
+    if (step !== undefined && isStepDone(step, recognizedText(latest))) {
+        completeCurrentStep();
+    } else {
+        notify();
+    }
 };
 
-// useSyncExternalStore needs a stable snapshot: the raw string, parsed by the hook.
-const snapshot = () => window.localStorage.getItem(STORAGE_KEY) ?? '[]';
+// null while loading
+let completed: boolean | null = null;
+let completedLoad: Promise<void> | null = null;
+
+const loadCompleted = () => {
+    completedLoad ??= invoke<AppSettings>('get_all_settings')
+        .then((settings) => {
+            completed = settings.tutorial_completed;
+            notify();
+        })
+        .catch((e: unknown) => console.error('Failed to load the tutorial state:', e));
+};
+
+/** Saves the tutorial as finished; throws when the setting cannot be saved. */
+export const markTutorialCompleted = async () => {
+    await invoke('set_tutorial_completed', { completed: true });
+    completed = true;
+    notify();
+};
+
 const subscribe = (onChange: () => void) => {
+    loadCompleted();
     window.addEventListener(CHANGED_EVENT, onChange);
     return () => window.removeEventListener(CHANGED_EVENT, onChange);
 };
 
-/** The ids of the examples already dictated, updated live. */
-export const useUsedCommands = (): Set<string> => {
-    const raw = useSyncExternalStore(subscribe, snapshot);
-    return new Set(raw === '[]' ? [] : readUsed());
+// useSyncExternalStore needs stable snapshots: primitives, parsed by the hook.
+const usedSnapshot = () => window.localStorage.getItem(STORAGE_KEY) ?? '[]';
+
+export interface TutorialProgress {
+    /** Steps done, also the index of the current one. */
+    done: number;
+    total: number;
+    /** The step to dictate now, undefined once all are done. */
+    current: TutorialStep | undefined;
+    /** Whether "I've finished the tutorial" was saved, null while loading. */
+    completed: boolean | null;
+    lastDictation: HistoryEntry | null;
+}
+
+/**
+ * The tutorial progress, updated live.
+ * Example after the first two line break steps: { done: 2, total: 21, current: the 'saut de ligne' step, ... }.
+ */
+export const useTutorialProgress = (): TutorialProgress => {
+    useSyncExternalStore(subscribe, usedSnapshot);
+    const isCompleted = useSyncExternalStore(subscribe, () => completed);
+    const last = useSyncExternalStore(subscribe, () => lastDictation);
+    const done = currentIndex(readUsed());
+    return {
+        done,
+        total: TUTORIAL_STEPS.length,
+        current: TUTORIAL_STEPS[done],
+        completed: isCompleted,
+        lastDictation: last,
+    };
 };

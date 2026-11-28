@@ -30,11 +30,20 @@ export const PUNCTUATION_COMMANDS: SpokenCommand[] = [
     { say: 'point virgule', writes: ';' },
     { say: "point d'exclamation", writes: '!' },
     { say: 'trois points', writes: '...' },
-    { say: 'ouvrez la parenthèse', writes: '(' },
-    { say: 'fermez la parenthèse', writes: ')' },
-    { say: 'ouvrez les guillemets', writes: '"' },
     { say: 'slash', writes: '/' },
     { say: "trait d'union", writes: '-' },
+];
+
+/** Commands that go in pairs, tried together in one dictation. */
+export const PAIRED_COMMANDS: SpokenCommand[][] = [
+    [
+        { say: 'ouvrez la parenthèse', writes: '(' },
+        { say: 'fermez la parenthèse', writes: ')' },
+    ],
+    [
+        { say: 'ouvrez les guillemets', writes: '"' },
+        { say: 'fermez les guillemets', writes: '"' },
+    ],
 ];
 
 export const SHORTHAND_COMMANDS: SpokenCommand[] = [
@@ -51,12 +60,36 @@ export const SHORTHAND_COMMANDS: SpokenCommand[] = [
  */
 export const TEMPLATE_EXAMPLE: SpokenCommand = { say: "Insère l'examen clinique normal.", writes: '' };
 
-/** Every example the tutorial asks to try once. */
-export const ALL_EXAMPLES: SpokenCommand[] = [
-    ...LAYOUT_COMMANDS,
-    ...PUNCTUATION_COMMANDS,
-    ...SHORTHAND_COMMANDS,
-    TEMPLATE_EXAMPLE,
+export type TutorialSection = 'layout' | 'punctuation' | 'shorthand' | 'template';
+
+/** One thing to dictate: a command, or a pair said in the same dictation. */
+export interface TutorialStep {
+    /** Identifies the step in the stored progress (the spoken phrase for a single command). */
+    id: string;
+    section: TutorialSection;
+    commands: SpokenCommand[];
+}
+
+const single = (section: TutorialSection) => (command: SpokenCommand) => ({
+    id: command.say,
+    section,
+    commands: [command],
+});
+
+/**
+ * The tutorial, in order: each step shows once the previous one is done.
+ * Example: TUTORIAL_STEPS[13] is { id: 'ouvrez la parenthèse + fermez la parenthèse', section: 'punctuation', commands: [open, close] }.
+ */
+export const TUTORIAL_STEPS: TutorialStep[] = [
+    ...LAYOUT_COMMANDS.map(single('layout')),
+    ...PUNCTUATION_COMMANDS.map(single('punctuation')),
+    ...PAIRED_COMMANDS.map((commands) => ({
+        id: commands.map((command) => command.say).join(' + '),
+        section: 'punctuation' as const,
+        commands,
+    })),
+    ...SHORTHAND_COMMANDS.map(single('shorthand')),
+    single('template')(TEMPLATE_EXAMPLE),
 ];
 
 /** A word alone is ambiguous for the model, a sentence gives it context. */
