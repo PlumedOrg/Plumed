@@ -6,6 +6,7 @@ import { usePhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-ph
 import { PhoneMicDialogs } from '@/features/extensions/remote-mic/phone-mic-dialogs/phone-mic-dialogs';
 import { NoMicrophonePrompt } from '@/features/extensions/remote-mic/no-microphone-prompt/no-microphone-prompt';
 import { useMeeting } from './hooks/use-meeting';
+import { AudioVisualizer } from '@/features/home/audio-visualizer/audio-visualizer';
 import { MeetingBackupSettings } from './meeting-backup-settings/meeting-backup-settings';
 import { MeetingControls } from './meeting-controls/meeting-controls';
 import { MeetingModelGate } from './meeting-model-gate/meeting-model-gate';
@@ -33,6 +34,13 @@ export const MeetingPage = () => {
             />
             <MeetingModelGate>
                 <MeetingControls meeting={meeting} phone={phone} />
+                {/* The microphone level, as on Dicter, to see that the recording hears something.
+                    A file has no live level. */}
+                {meeting.file === null && (
+                    <div className="rounded-md border border-border bg-background p-2">
+                        <AudioVisualizer className="h-24" />
+                    </div>
+                )}
                 <MeetingBackupSettings running={meeting.running} />
                 <MeetingTranscript lines={meeting.lines} anchors={meeting.anchors} />
                 <MeetingStatusBar meeting={meeting} />
