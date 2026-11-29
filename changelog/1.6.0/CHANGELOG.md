@@ -1,0 +1,23 @@
+# Plumed 1.6.0 (2026-11-29)
+
+- **Paramètres** :
+  - chaque réglage indique sa valeur par défaut à la fin de sa description ;
+  - un réglage qui dépend d'un autre n'est plus caché quand l'autre est désactivé : il reste visible, grisé ;
+  - un nouvel onglet **Audio** regroupe **De combien ralentir l'audio** et le **Contexte pour les dictées courtes**, auparavant dans **Avancé**.
+- **De combien ralentir l'audio** descend jusqu'à 25 %, et vaut 60 % par défaut au lieu de 75 %. Si vous aviez déjà réglé ce curseur, votre valeur est conservée.
+- **Indicateur** : pour une nouvelle installation, l'aperçu en temps réel est désactivé et le texte final s'affiche 2 secondes après chaque dictée. L'aperçu venait d'une transcription rapide supplémentaire, souvent bien moins juste que le texte final, ce qui prêtait à confusion. Il reste disponible, en dernier dans **Paramètres > Indicateur**. Vos réglages actuels ne changent pas.
+- **Tutoriel** :
+  - ce que Plumed a entendu s'affiche dans son propre cadre, comme les phrases à lire et à écrire ;
+  - l'étape « deux points » conseille de bien prononcer « deux » et non « de », avec une courte pause avant et après ;
+  - l'étape du texte type active elle-même le texte type d'exemple ;
+  - les étapes acceptent toutes les formes que leurs règles acceptent (« ouvrait la parenthèse », « ferré les guillemets », « sauts de lignes », « 3 petits points », « milligrammes par kilo par jour »...) ;
+  - l'étape du trait d'union est retirée, elle prêtait à confusion.
+- **Texte type d'exemple** : il se déclenche maintenant par « Texte type de l'examen clinique normal. », car le modèle entendait souvent « Insère » comme l'anglais « Insert ». S'il était activé, il le reste.
+- **Règles UltiMed v2.1.14** :
+  - mg/kg/j fonctionne aussi avec « milligrammes » et les nombres écrits en lettres ;
+  - pouls, saturation, tension et température fonctionnent avec les nombres écrits en lettres ;
+  - « très union » donne un trait d'union, « ferré les guillemets » ferme les guillemets ;
+  - « trois points d'exclamation » donne « !!! », et « deux points d'exclamation » ne donne plus « : ».
+- **Ponctuation** : l'espace avant « ! » et « ? » ne coupe plus une suite de signes (« !!! » ne devient plus « ! ! ! »).
+- **Barre latérale** : elle reste visible dans une fenêtre étroite, par exemple avec un gestionnaire de fenêtres en mosaïque.
+- **Règles médicales** : après une signature refusée, qui peut venir d'une publication en cours, Plumed vérifie à nouveau 10 secondes plus tard.
