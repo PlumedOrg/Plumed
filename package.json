@@ -16,7 +16,7 @@
         "clippy": "cd src-tauri && cargo clippy",
         "clippy:fix": "cd src-tauri && cargo clippy --fix",
         "fmt": "cd src-tauri && cargo fmt",
-        "test": "echo \"No tests configured\"",
+        "test": "vitest run",
         "eval:dictionary": "cd src-tauri && cargo test --release dictionary_eval -- --ignored --nocapture"
     },
     "dependencies": {
@@ -73,6 +73,7 @@
         "typescript": "~5.9.3",
         "typescript-eslint": "^8.56.1",
         "vite": "^7.3.8",
-        "vite-plugin-checker": "^0.12.0"
+        "vite-plugin-checker": "^0.12.0",
+        "vitest": "^5.1.2"
     }
 }

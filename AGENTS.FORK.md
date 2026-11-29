@@ -121,12 +121,14 @@ Frontend (React + TypeScript):
 - `interface` for object shapes and props (no `I` prefix), `type` for unions and derived types. `any` is forbidden; narrow `unknown` with guards.
 - Explicit conditions: `if (items.length > 0)`, `if (value != null)`, never `if (items.length)`.
 
+- Unit tests: vitest (`pnpm test`, config `vitest.config.ts`, node environment), files `<name>.test.ts` next to the code they test. Test helpers and stores (pure logic); no component rendering tests yet. Run by the pre-push hook.
+
 Backend (Rust):
 - Rust API naming (snake_case, PascalCase types, UPPER_SNAKE_CASE constants).
 - One feature = one directory: `mod.rs` only re-exports, entry file named after the directory (`audio/audio.rs`), helpers in `helpers.rs`, types in `types.rs`. `main.rs` minimal, setup in `lib.rs`.
 - Fallible functions return `Result<T, E>`; `panic!` only for bugs. Prefer `match` over `if let`/`else if` chains on enums.
 - `cargo fmt` and `cargo clippy` clean before committing; be sparing with new dependencies, run `cargo audit`.
-- Known vulnerabilities block pushes: `.githooks/pre-push` runs `cargo audit` (src-tauri, PhoneMic_server) and `pnpm audit --prod` (app, `website/`), about 4 s. Set it up once per clone with `git config core.hooksPath .githooks` (needs `cargo install cargo-audit`). An advisory that cannot be fixed yet goes in `src-tauri/.cargo/audit.toml` (or `pnpm.auditConfig.ignoreGhsas`) with why it does not reach Plumed and the date it was checked; remove it once a dependency update brings the fix. Unmaintained, unsound and yanked warnings are shown but do not block.
+- Known vulnerabilities and failing frontend tests block pushes: `.githooks/pre-push` runs `cargo audit` (src-tauri, PhoneMic_server), `pnpm audit --prod` (app, `website/`) and `pnpm test`, about 5 s. Set it up once per clone with `git config core.hooksPath .githooks` (needs `cargo install cargo-audit`). An advisory that cannot be fixed yet goes in `src-tauri/.cargo/audit.toml` (or `pnpm.auditConfig.ignoreGhsas`) with why it does not reach Plumed and the date it was checked; remove it once a dependency update brings the fix. Unmaintained, unsound and yanked warnings are shown but do not block.
 
 Development setup: install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), run `bash scripts/fetch-ultimed-model.sh` once (development builds use it while no model is downloaded), then `pnpm install` and `pnpm tauri dev`.
 

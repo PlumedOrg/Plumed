@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Refuses a push when a dependency has a known vulnerability (RustSec for
-# the Rust crates, the npm advisories for the production JS packages).
+# the Rust crates, the npm advisories for the production JS packages) or a
+# frontend unit test fails (`pnpm test`, under a second).
 # Set up once per clone: git config core.hooksPath .githooks
 # Ignored advisories, each with its reason and date: `.cargo/audit.toml` of
 # src-tauri (and of PhoneMic_server, to create when needed) for cargo audit,
@@ -26,8 +27,11 @@ for dir in . website; do
     (cd "$root/$dir" && pnpm audit --prod) || failed+=("pnpm audit ($dir)")
 done
 
+echo "pre-push: frontend tests"
+(cd "$root" && pnpm test --silent) || failed+=("pnpm test")
+
 if [ ${#failed[@]} -gt 0 ]; then
-    echo "pre-push: refused, known vulnerabilities: ${failed[*]}" >&2
-    echo "pre-push: update the dependency, or ignore the advisory with its reason and date (see the top of .githooks/pre-push)" >&2
+    echo "pre-push: refused, failed checks: ${failed[*]}" >&2
+    echo "pre-push: update the dependency, or ignore the advisory with its reason and date (see the top of .githooks/pre-push), or fix the failing test" >&2
     exit 1
 fi

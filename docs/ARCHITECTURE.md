@@ -18,7 +18,7 @@ Main flow of a dictation:
 
 Backend modules (`src-tauri/src/`), one directory per feature: `audio/` (recording, pipeline), `engine/` (Parakeet runtime, beam search, boosting, confusion pass), `model/` (catalog, download, store), `medical/` (medical lists, data updates), `grammar/`, `formatting_rules/`, `dictionary/`, `history/`, `clipboard/`, `shortcuts/` (per OS backends), `overlay/` (overlay window, tray), `settings/`, `remote_mic/` (PhoneMic), `telemetry/`, `stats/` (local usage stats on the home page), `utils/` (HTTP client, platform helpers, user text checks, Wayland injection), `commands/` (Tauri commands), `cli/`, plus `app_update.rs` (app updates). `lib.rs` builds the app (plugins, state, commands).
 
-Frontend (`src/`): `components/` shared UI primitives, `features/<feature>/` one folder per page or feature, `i18n/locales/` translations.
+Frontend (`src/`): `components/` shared UI primitives, `features/<feature>/` one folder per page or feature, `i18n/locales/` translations. Unit tests: vitest, `*.test.ts` next to the code (`pnpm test`, `vitest.config.ts`).
 
 Translations: i18next with English sentences as keys (punctuation matters, changing the sentence changes the key). Use `t('Check for updates')`, run `pnpm i18n:extract`, fill `src/i18n/locales/fr.json`. Interpolation: `{{variable}}` in both key and value. Keys stay flat (no nesting).
 
