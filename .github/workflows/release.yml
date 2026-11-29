@@ -48,9 +48,9 @@ jobs:
             APPLE_ID: ${{ secrets.APPLE_ID }}
             APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
             APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-    # TEMPORARY: while github.com/microsoft/onnxruntime is closed, this job
-    # builds ONNX Runtime from a pinned commit served by a third-party fork
-    # (see build-macos-intel.yml). TODO: remove the fork once the repo is back.
+    # While github.com/microsoft/onnxruntime is closed, this job builds ONNX
+    # Runtime from a pinned commit served by PlumedOrg/onnxruntime-backup
+    # (see build-macos-intel.yml).
     macos-intel:
         if: ${{ github.event.inputs.target == 'all' || github.event.inputs.target == 'macos-intel' }}
         uses: ./.github/workflows/build-macos-intel.yml
