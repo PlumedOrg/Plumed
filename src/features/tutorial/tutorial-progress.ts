@@ -177,7 +177,7 @@ export interface TutorialProgress {
 
 /**
  * The tutorial progress, updated live.
- * Example after the first two line break steps: { done: 2, total: 21, current: the 'saut de ligne' step, ... }.
+ * Example after the first two line break steps: { done: 2, total: 20, current: the 'saut de ligne' step, ... }.
  */
 export const useTutorialProgress = (): TutorialProgress => {
     useSyncExternalStore(subscribe, usedSnapshot);

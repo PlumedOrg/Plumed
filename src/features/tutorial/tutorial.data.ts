@@ -68,7 +68,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     ),
     step(
         'layout',
-        [{ say: 'saut de ligne' }],
+        [{ say: 'saut de ligne', heard: / (?:(?:sauts?|sots?|sceau) de|sous d une) lignes? / }],
         "Fin de l'examen saut de ligne conclusion",
         "Fin de l'examen\n\nconclusion"
     ),
@@ -119,21 +119,15 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     ),
     step(
         'punctuation',
-        [{ say: 'trois petits points' }],
+        [{ say: 'trois petits points', heard: / (?:trois|3) petits? points / }],
         'Le patient hésite trois petits points',
         'Le patient hésite...'
     ),
     step(
         'punctuation',
-        [{ say: "trait d'union" }],
-        "Contrôle post trait d'union opératoire",
-        'Contrôle post-opératoire'
-    ),
-    step(
-        'punctuation',
         [
             { say: 'ouvrez les guillemets', heard: / ouvr\w* (?:les? )?guill(?:em)?ets? / },
-            { say: 'fermez les guillemets', heard: / ferm\w* (?:les? )?guill(?:em)?ets? / },
+            { say: 'fermez les guillemets', heard: / (?:ferm\w*|ferre\w*) (?:les? )?guill(?:em)?ets? / },
         ],
         "Il dit ouvrez les guillemets j'ai mal fermez les guillemets depuis hier",
         'Il dit "j\'ai mal" depuis hier'
@@ -145,7 +139,12 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         'Attention allergie !'
     ),
     step('punctuation', [{ say: 'slash' }], 'Rapport bénéfice slash risque', 'Rapport bénéfice/risque'),
-    step('layout', [{ say: 'saute une ligne' }], 'Antécédents saute une ligne aucun', 'Antécédents\naucun'),
+    step(
+        'layout',
+        [{ say: 'saute une ligne', heard: / (?:sautes?|sceau) une lignes? / }],
+        'Antécédents saute une ligne aucun',
+        'Antécédents\naucun'
+    ),
     step('punctuation', [{ say: 'point final' }], 'Retour à domicile point final', 'Retour à domicile.'),
 ];
 
