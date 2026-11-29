@@ -1,0 +1,88 @@
+---
+title: Installation
+description: Télécharger et installer Plumed sous Windows, macOS et Linux.
+---
+
+import { Icon } from '@astrojs/starlight/components';
+
+Plumed vise à fonctionner partout : il est disponible sous **Windows**, **macOS** (processeurs Apple Silicon et Intel) et **Linux**. Vous aimeriez l'utiliser sur un autre système ? [Dites-le-moi](https://olicorne.org/fr/contact).
+
+Si l'installation vous pose problème, [ParakeetWeb](https://parakeetweb.olicorne.org/?mode=med) propose des fonctionnalités similaires sans rien installer, directement dans votre navigateur.
+
+Téléchargement direct de la dernière version stable :
+
+| Système | Fichier |
+| --- | --- |
+| <Icon name="seti:windows" class="plumed-os-icon" /> Windows (x64) | [Plumed_x64-setup.exe](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_x64-setup.exe) |
+| <Icon name="apple" class="plumed-os-icon" /> macOS Apple Silicon (M1 et suivants) | [Plumed_aarch64_darwin.dmg](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_aarch64_darwin.dmg) |
+| <Icon name="apple" class="plumed-os-icon" /> macOS Intel | [Plumed_x86_64_darwin.dmg](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_x86_64_darwin.dmg) |
+| <Icon name="linux" class="plumed-os-icon" /> Linux Debian, Ubuntu | [Plumed_amd64.deb](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_amd64.deb) |
+| <Icon name="linux" class="plumed-os-icon" /> Linux Fedora, openSUSE | [Plumed_amd64.rpm](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_amd64.rpm) |
+| <Icon name="linux" class="plumed-os-icon" /> Linux Arch | [Plumed_amd64.pkg.tar.zst](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_amd64.pkg.tar.zst) |
+| <Icon name="linux" class="plumed-os-icon" /> Linux (autres distributions) | [Plumed_amd64.AppImage](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_amd64.AppImage) |
+
+Les versions bêta sont sur la [page des releases](https://github.com/PlumedOrg/Plumed/releases), et Plumed peut aussi les proposer lui-même (canal bêta dans **Paramètres > En ligne**).
+
+## <Icon name="seti:windows" class="plumed-os-icon" /> Windows
+
+Téléchargez [Plumed_x64-setup.exe](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_x64-setup.exe) (dernière version stable), ou une version bêta sur la [page des releases](https://github.com/PlumedOrg/Plumed/releases).
+
+L'installateur s'installe sans droits d'administrateur.
+
+:::caution[Pas encore signé]
+L'installateur n'est pas encore signé : je suis encore en train d'obtenir un certificat de signature de code. D'ici là, Windows SmartScreen affiche un avertissement au lancement de l'installateur.
+:::
+
+Pour lancer quand même l'installateur, cliquez d'abord sur « Informations complémentaires » :
+
+![Avertissement de SmartScreen « Windows a protégé votre ordinateur », avec le lien « Informations complémentaires » encadré](/smartscreen-1.png)
+
+puis sur « Exécuter quand même » :
+
+![Seconde fenêtre de SmartScreen, avec une flèche vers le bouton « Exécuter quand même »](/smartscreen-2.png)
+
+## <Icon name="apple" class="plumed-os-icon" /> macOS
+
+Téléchargez la dernière version stable pour votre Mac : [Plumed_aarch64_darwin.dmg](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_aarch64_darwin.dmg) pour un Mac Apple Silicon (M1 et suivants), [Plumed_x86_64_darwin.dmg](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_x86_64_darwin.dmg) pour un Mac Intel. Les versions bêta sont sur la [page des releases](https://github.com/PlumedOrg/Plumed/releases). Pour savoir quel processeur a votre Mac : menu Pomme > **À propos de ce Mac** (« Puce Apple M… » ou « Processeur Intel »).
+
+macOS 13.4 ou plus récent.
+
+:::caution[Pas encore notarisé]
+Je suis en train d'obtenir la notarisation d'Apple, grâce au soutien d'[InterHop.org](https://interhop.org/). En attendant, l'application n'est pas notarisée : au premier lancement, [Gatekeeper](https://en.wikipedia.org/wiki/Gatekeeper_(macOS)), la protection de macOS, refuse de l'ouvrir car il ne connaît pas son développeur. C'est normal, et il suffit de l'autoriser une fois, comme expliqué ci-dessous.
+:::
+
+Pour ouvrir Plumed la première fois :
+
+1. Ouvrez le fichier `.dmg` téléchargé et faites glisser Plumed dans le dossier **Applications**.
+2. Lancez Plumed depuis le dossier Applications. macOS affiche qu'il n'a pas pu vérifier l'application : cliquez sur **Terminé** (ou **OK**), surtout pas sur « Placer dans la corbeille ».
+3. Ouvrez **Réglages Système > Confidentialité et sécurité** et descendez jusqu'à la section **Sécurité** : un message indique que Plumed a été bloqué. Cliquez sur **Ouvrir quand même**.
+4. Relancez Plumed, cliquez de nouveau sur **Ouvrir quand même** et saisissez le mot de passe de votre session si macOS le demande.
+
+C'est tout : les lancements suivants se font normalement, et les mises à jour installées depuis Plumed ne redemandent rien. Apple décrit la même démarche dans son aide : [Ouvrir une app d'un développeur non identifié](https://support.apple.com/fr-fr/guide/mac-help/mh40616/mac).
+
+Sous macOS 13 et 14, un raccourci existe aussi : Ctrl-clic (ou clic droit) sur Plumed dans le dossier Applications, puis **Ouvrir**, et de nouveau **Ouvrir** dans la fenêtre qui suit. macOS 15 a retiré ce raccourci : passez alors par les Réglages Système comme ci-dessus.
+
+Si macOS affiche que Plumed « est endommagé et ne peut pas être ouvert », l'application n'est pas abîmée : c'est la même protection, sous un autre message. Exécutez cette commande dans le Terminal, puis relancez Plumed :
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Plumed.app
+```
+
+## <Icon name="linux" class="plumed-os-icon" /> Linux
+
+Téléchargez la dernière version stable pour votre distribution : [Plumed_amd64.deb](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_amd64.deb) (Debian, Ubuntu), [Plumed_amd64.rpm](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_amd64.rpm) (Fedora, openSUSE), [Plumed_amd64.pkg.tar.zst](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_amd64.pkg.tar.zst) (Arch) ou [Plumed_amd64.AppImage](https://github.com/PlumedOrg/Plumed/releases/latest/download/Plumed_amd64.AppImage) (autres distributions). Les versions bêta sont sur la [page des releases](https://github.com/PlumedOrg/Plumed/releases).
+
+Avec Wayland, la saisie directe du texte demande une règle udev que l'application propose d'installer, et les raccourcis clavier se configurent dans votre système (voir [Dictée](/docs/fonctionnalites/dictee/#sous-linux-avec-wayland)).
+
+## Premier lancement
+
+Un assistant pose quelques questions, une par étape :
+
+1. **Le modèle de reconnaissance vocale** à télécharger (une seule fois, depuis Hugging Face ou à défaut depuis le relais de Plumed `models.plumed.fr`). Ensuite, Plumed fonctionne entièrement hors ligne.
+2. **Les statistiques d'utilisation anonymes** : désactivées sauf si vous répondez oui.
+3. **La vérification des mises à jour des règles médicales**.
+4. **Le canal de mise à jour** de l'application (stable ou bêta).
+
+Les deux vérifications de mises à jour, si vous les acceptez, se font à chaque démarrage, puis une fois par jour si Plumed reste ouvert. Rien n'est téléchargé sans votre accord.
+
+Toutes ces réponses se changent ensuite dans **Paramètres > En ligne**. Le **Tutoriel**, en tête de la barre latérale, fait ensuite essayer les commandes de dictée une par une. Une fois terminé, il disparaît de la barre latérale : **Paramètres > Général** le fait revenir.

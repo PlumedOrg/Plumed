@@ -250,3 +250,12 @@ site-search button[data-open-modal] > kbd {
 .plumed-timeline-future .plumed-timeline-date {
     color: var(--sl-color-white); /* no grey text, hard to read for many */
 }
+
+/* Operating system logos on the installation page (headings and the
+   download table), so each system is easy to spot. */
+/* Starlight shows content SVGs as blocks: keep these on the text line. */
+.sl-markdown-content .plumed-os-icon {
+    display: inline-block;
+    vertical-align: -0.125em;
+    margin-inline-end: 0.3em;
+}
