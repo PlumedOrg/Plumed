@@ -69,22 +69,28 @@ const highlight = (text: string, commands: SpokenCommand[]): ReactNode[] => {
 };
 
 /** What Plumed should write for `step`, and below it the sentence to read. */
+/** A small upper case label above a text, e.g. "TO WRITE" above the target sentence. */
+const Labeled = ({ label, children }: { label: string; children: ReactNode }) => (
+    <div>
+        <div className="text-sm uppercase tracking-wide text-muted-foreground">{label}</div>
+        {children}
+    </div>
+);
+
 const StepSentence = ({ step }: { step: TutorialStep }) => {
     const { t } = useTranslation();
     return (
         <div className="space-y-3">
-            <div>
-                <div className="text-sm uppercase tracking-wide text-muted-foreground">{t('To write')}</div>
+            <Labeled label={t('To write')}>
                 <p className="whitespace-pre-wrap text-2xl font-medium" data-testid="tutorial-target">
                     {step.section === 'template' ? t('A complete normal clinical exam') : step.target}
                 </p>
-            </div>
-            <div>
-                <div className="text-sm uppercase tracking-wide text-muted-foreground">{t('To read out loud')}</div>
+            </Labeled>
+            <Labeled label={t('To read out loud')}>
                 <p className="text-2xl" data-testid="tutorial-read">
                     « {highlight(step.read, step.commands)} »
                 </p>
-            </div>
+            </Labeled>
         </div>
     );
 };
@@ -237,10 +243,13 @@ const Practice = () => {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
                     >
-                        <Typography.Paragraph className="text-base" data-testid="tutorial-heard">
-                            <span className="text-red-400">{t('Not yet. Plumed heard:')}</span> «{' '}
-                            {recognizedText(lastDictation)} »
-                        </Typography.Paragraph>
+                        <div className="rounded-md border border-red-500/70 bg-red-500/5 p-4">
+                            <Labeled label={t('Not yet. Plumed heard:')}>
+                                <p className="text-2xl" data-testid="tutorial-heard">
+                                    « {recognizedText(lastDictation)} »
+                                </p>
+                            </Labeled>
+                        </div>
                     </motion.div>
                 )}
             </AnimatePresence>
