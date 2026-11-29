@@ -257,13 +257,14 @@ fn bundled_rules_split_devant_venlafaxine() {
     }
 }
 
-/// UltiMed v2.1.15 manual fixes heard in Plumed dictations.
+/// UltiMed v2.1.15 and v2.1.16 manual fixes heard in Plumed dictations.
 #[test]
 fn bundled_rules_fix_toux_and_aucun() {
     let r = bundled();
     for (heard, want) in [
         ("Pas de tout, pas de fièvre.", "Pas de toux, pas de fièvre."),
         ("auquain antécédent", "aucun antécédent"),
+        ("auqua antécédent", "aucun antécédent"),
         ("pas du tout", "pas du tout"),
     ] {
         assert_eq!(r.apply(heard), want, "input: {heard}");
