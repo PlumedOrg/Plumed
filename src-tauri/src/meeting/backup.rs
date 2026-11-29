@@ -8,12 +8,12 @@
 use super::transcript::Line;
 use anyhow::{Context, Result};
 use hound::{WavReader, WavSpec, WavWriter};
-use log::warn;
+use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 const AUDIO: &str = "audio.wav";
@@ -172,7 +172,47 @@ pub fn delete(app: &AppHandle) {
     }
 }
 
+/// Windows never empties `%TEMP%`: a temporary backup untouched for this
+/// long is deleted at startup, before the Resume/Delete prompt (author's
+/// choice, 2026-11-29). Never the persistent one.
+const MAX_TEMP_AGE: Duration = Duration::from_secs(24 * 3600);
+
+/// When anything in `path` (a file, or a folder and its files) was last written.
+fn last_written(path: &Path) -> Option<SystemTime> {
+    let own = std::fs::symlink_metadata(path).ok()?.modified().ok();
+    let files = std::fs::read_dir(path).into_iter().flatten().flatten();
+    files
+        .filter_map(|entry| entry.metadata().ok()?.modified().ok())
+        .chain(own)
+        .max()
+}
+
+/// Deletes the temporary backup folders and resumed audio of `roots` not
+/// written for more than `max_age` at `now`.
+fn remove_stale(roots: &[PathBuf], now: SystemTime, max_age: Duration) {
+    for path in roots
+        .iter()
+        .flat_map(|root| [root.join(DIR_NAME), root.join(RESUMED_AUDIO)])
+    {
+        let Some(written) = last_written(&path) else {
+            continue;
+        };
+        if now.duration_since(written).unwrap_or_default() <= max_age {
+            continue;
+        }
+        info!("Meeting backup: deleting {path:?}, untouched for over a day");
+        if path.is_dir() {
+            remove_dir(&path);
+        } else if let Err(e) = std::fs::remove_file(&path) {
+            warn!("Meeting backup: cannot delete {path:?}: {e}");
+        }
+    }
+}
+
 pub fn find(app: &AppHandle) -> Option<Found> {
+    if cfg!(windows) {
+        remove_stale(&temp_roots(), SystemTime::now(), MAX_TEMP_AGE);
+    }
     locations(app).into_iter().find_map(|dir| find_in(&dir))
 }
 
@@ -419,6 +459,50 @@ mod tests {
             std::fs::set_permissions(&ram, std::fs::Permissions::from_mode(0o700)).unwrap();
         }
         let _ = std::fs::remove_dir_all(&ram);
+    }
+
+    #[test]
+    fn only_stale_temporary_backups_are_removed() {
+        let day = Duration::from_secs(24 * 3600);
+        let fresh = scratch("stale-fresh");
+        let old = scratch("stale-old");
+        for root in [&fresh, &old] {
+            std::fs::create_dir_all(root.join(DIR_NAME)).unwrap();
+            std::fs::write(root.join(DIR_NAME).join(TEXT), "[]").unwrap();
+            std::fs::write(root.join(RESUMED_AUDIO), "x").unwrap();
+        }
+        let now = SystemTime::now();
+        // seen from two days later, only `old` is passed: `fresh` is checked
+        // with the real clock
+        remove_stale(std::slice::from_ref(&fresh), now, day);
+        remove_stale(std::slice::from_ref(&old), now + 2 * day, day);
+        assert!(fresh.join(DIR_NAME).join(TEXT).exists());
+        assert!(fresh.join(RESUMED_AUDIO).exists());
+        assert!(!old.join(DIR_NAME).exists());
+        assert!(!old.join(RESUMED_AUDIO).exists());
+        // the root itself (the system temp folder) is left alone
+        assert!(old.exists());
+        for root in [fresh, old] {
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+
+    #[test]
+    fn a_recent_file_keeps_an_old_folder() {
+        let root = scratch("stale-recent-file");
+        let dir = root.join(DIR_NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        let audio = File::create(dir.join(AUDIO)).unwrap();
+        let later = SystemTime::now() + Duration::from_secs(3 * 24 * 3600);
+        audio.set_modified(later).unwrap();
+        // the folder is days older than now + 2 days, its audio is not
+        remove_stale(
+            std::slice::from_ref(&root),
+            later,
+            Duration::from_secs(24 * 3600),
+        );
+        assert!(dir.join(AUDIO).exists());
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
