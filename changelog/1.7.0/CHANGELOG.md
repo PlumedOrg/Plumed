@@ -13,4 +13,5 @@
   - sous Windows, une sauvegarde temporaire non modifiée depuis plus de 24 heures est supprimée au démarrage (Windows ne vide jamais son dossier temporaire) ;
   - pendant une réunion, un raccourci de dictée refusé ne laisse plus l'enregistrement dans un état bloqué.
 - **Tutoriel** : seules les dictées faites sur la page du Tutoriel valident ses étapes ; une dictée faite ailleurs (Dicter, Réunion, une autre application) ne compte plus.
+- **Tutoriel** : les conseils de prononciation (par exemple « Prononcez bien « deux » et non « de » ») sont plus visibles, en noir et en gras plutôt qu'en gris.
 - **Sécurité** : mise à jour de plusieurs dépendances (dont `cookie`, `tokio` et `rustix`) qui corrige des failles connues.

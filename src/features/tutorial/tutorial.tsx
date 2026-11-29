@@ -69,7 +69,6 @@ const highlight = (text: string, commands: SpokenCommand[]): ReactNode[] => {
     );
 };
 
-/** What Plumed should write for `step`, and below it the sentence to read. */
 /** A small upper case label above a text, e.g. "TO WRITE" above the target sentence. */
 const Labeled = ({ label, children }: { label: string; children: ReactNode }) => (
     <div>
@@ -78,6 +77,7 @@ const Labeled = ({ label, children }: { label: string; children: ReactNode }) =>
     </div>
 );
 
+/** What Plumed should write for `step`, and below it the sentence to read. */
 const StepSentence = ({ step }: { step: TutorialStep }) => {
     const { t } = useTranslation();
     return (
@@ -93,9 +93,9 @@ const StepSentence = ({ step }: { step: TutorialStep }) => {
                 </p>
             </Labeled>
             {step.tip !== undefined && (
-                <Typography.Paragraph className="text-base" data-testid="tutorial-tip">
+                <p className="text-base font-medium tracking-wide" data-testid="tutorial-tip">
                     {t(step.tip)}
-                </Typography.Paragraph>
+                </p>
             )}
         </div>
     );
