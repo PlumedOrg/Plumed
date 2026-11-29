@@ -91,6 +91,11 @@ const StepSentence = ({ step }: { step: TutorialStep }) => {
                     « {highlight(step.read, step.commands)} »
                 </p>
             </Labeled>
+            {step.tip !== undefined && (
+                <Typography.Paragraph className="text-base" data-testid="tutorial-tip">
+                    {t(step.tip)}
+                </Typography.Paragraph>
+            )}
         </div>
     );
 };

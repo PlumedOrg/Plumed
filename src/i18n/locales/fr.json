@@ -807,5 +807,6 @@
     "To read out loud": "À lire à voix haute",
     "Dictate the sentence with your shortcut. If a command is missed, what Plumed wrote shows here.": "Dictez la phrase avec votre raccourci. Si une commande n'est pas reconnue, ce que Plumed a écrit s'affiche ici.",
     "Not yet. Plumed heard:": "Pas encore. Plumed a entendu :",
+    "Say a clear \"deux\", not \"de\", with a short pause before and after \"deux points\".": "Prononcez bien « deux » et non « de », avec une courte pause avant et après « deux points ».",
     "Read each sentence out loud with your shortcut: the next one appears once Plumed has heard its command.": "Lisez chaque phrase à voix haute avec votre raccourci : la suivante apparaît dès que Plumed a entendu sa commande."
 }

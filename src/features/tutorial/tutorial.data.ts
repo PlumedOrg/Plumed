@@ -31,14 +31,23 @@ export interface TutorialStep {
     read: string;
     /** What Plumed should write (`\n` is a line break), empty for the template. */
     target: string;
+    /** Advice shown under the sentence, an English key translated by the page. */
+    tip?: string;
 }
 
-const step = (section: TutorialSection, commands: SpokenCommand[], read: string, target: string): TutorialStep => ({
+const step = (
+    section: TutorialSection,
+    commands: SpokenCommand[],
+    read: string,
+    target: string,
+    tip?: string
+): TutorialStep => ({
     id: commands.map((command) => command.say).join(' + '),
     section,
     commands,
     read,
     target,
+    tip,
 });
 
 /**
@@ -61,7 +70,14 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
         "Fin de l'examen saut de ligne conclusion",
         "Fin de l'examen\n\nconclusion"
     ),
-    step('punctuation', [{ say: 'deux points' }], 'Traitement deux points paracétamol', 'Traitement : paracétamol'),
+    step(
+        'punctuation',
+        [{ say: 'deux points' }],
+        'Traitement deux points paracétamol',
+        'Traitement : paracétamol',
+        // The model often hears "de points", which must stay as it is ("pas de points de suture").
+        'Say a clear "deux", not "de", with a short pause before and after "deux points".'
+    ),
     step('layout', [{ say: 'nouveau tiret' }], 'Nouveau tiret paracétamol 1 g', '- paracétamol 1 g'),
     step(
         'shorthand',
