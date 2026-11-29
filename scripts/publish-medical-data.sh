@@ -102,7 +102,10 @@ if ! printf '%s' "$version" | grep -Eq '^[0-9]{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]
 fi
 
 model="$(sed -n 's/^pub const MODEL_ID: &str = "\(.*\)";$/\1/p' "$data_set/mod.rs")"
-app_version="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$root/package.json")"
+# PLUMED_MIN_APP_VERSION lowers min_app_version below package.json's version,
+# so already released apps get a set whose format they read (data-only change,
+# e.g. PLUMED_MIN_APP_VERSION=1.6.0 while package.json says 1.7.0-beta.2).
+app_version="${PLUMED_MIN_APP_VERSION:-$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$root/package.json")}"
 if [ -z "$model" ]; then
     echo "MODEL_ID not found in src-tauri/src/medical/data_set/mod.rs" >&2
     exit 1

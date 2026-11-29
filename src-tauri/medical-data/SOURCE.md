@@ -82,7 +82,7 @@ Everything is an asset of the GitHub release with the fixed tag `medical-data` o
 
 - `version`: `YYYY.MM.DD` or `YYYY.MM.DD.N`, compared numerically (`2026.11.21.10` is newer than `2026.11.21.9`). Only a version newer than the one in use is offered.
 - `model`: must equal the app's `MODEL_ID`, otherwise the whole manifest is refused (the rules fix the errors of one model).
-- `min_app_version`: semver; refused when above the app version.
+- `min_app_version`: semver; refused when above the app version. `scripts/publish-medical-data.sh` writes the `package.json` version, or `PLUMED_MIN_APP_VERSION` when set (a data-only change older apps can read).
 - `notes`: shown in the update dialog (2,000 characters at most).
 - `files`: only these names are accepted, any other name refuses the whole manifest: the seven rule files (`drug_fix_rules.jsonl`, `dictionary_fix_rules.jsonl`, `parhaf_fix_rules.jsonl`, `parrot_fix_rules.jsonl`, `acronyms_fix_rules.jsonl`, `manual_fix_rules.jsonl`, `plumed_fix_rules.jsonl`, all required), `confusion_groups.jsonl` and `french_medical.txt` (optional: missing means the bundled one is kept). Each file is at most 50 MB.
 
