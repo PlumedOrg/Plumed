@@ -297,4 +297,21 @@ mod tests {
         assert_eq!(out("température trente-huit virgule deux"), "T° 38,2");
         assert_eq!(out("pouls un peu filant"), "pouls un peu filant");
     }
+
+    #[test]
+    fn default_settings_handle_misheard_dashes_quotes_and_exclamations() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(out("post très union opératoire"), "post-opératoire");
+        assert_eq!(
+            out("Il dit ouvrez les guillemets j'ai mal ferré les guillemets depuis hier"),
+            "Il dit \"j'ai mal\" depuis hier"
+        );
+        assert_eq!(out("Attention trois points d'exclamation"), "Attention !!!");
+        // The colon rule must not eat "deux" of "deux points d'exclamation".
+        assert!(!out("Attention deux points d'exclamation").contains(':'));
+    }
 }
