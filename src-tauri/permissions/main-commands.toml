@@ -19,6 +19,7 @@ permissions = [
     "allow-meeting-stop",
     "allow-meeting-reset",
     "allow-meeting-snapshot",
+    "allow-meeting-is-running",
     "allow-meeting-backup-find",
     "allow-meeting-backup-resume",
     "allow-meeting-backup-delete",

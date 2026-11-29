@@ -470,6 +470,7 @@ pub fn run() {
             meeting_stop,
             meeting_reset,
             meeting_snapshot,
+            meeting_is_running,
             meeting_backup_find,
             meeting_backup_resume,
             meeting_backup_delete,

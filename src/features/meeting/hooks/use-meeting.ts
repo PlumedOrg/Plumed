@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { pickAudioFile } from '@/utils/pick-audio-file';
+import { setMeetingRunning, useMeetingRunning } from './use-meeting-running';
 import { ClockAnchor, IndexedLine, MeetingLine, MeetingSnapshot, MeetingSource } from '../meeting.types';
 
 const FAILED = Symbol('failed');
@@ -27,7 +28,7 @@ export const useMeeting = () => {
     const { t } = useTranslation();
     const [lines, setLines] = useState<MeetingLine[]>([]);
     const [processedSecs, setProcessedSecs] = useState(0);
-    const [running, setRunning] = useState(false);
+    const running = useMeetingRunning();
     const [starting, setStarting] = useState(false);
     const [stopping, setStopping] = useState(false);
     const [file, setFile] = useState<FileProgress | null>(null);
@@ -42,7 +43,7 @@ export const useMeeting = () => {
         invoke<MeetingSnapshot>('meeting_snapshot').then((snapshot) => {
             setLines(snapshot.lines);
             setProcessedSecs(snapshot.processed_secs);
-            setRunning(snapshot.running);
+            setMeetingRunning(snapshot.running);
         });
         const subscriptions = [
             listen<IndexedLine[]>('meeting-lines', (event) =>
@@ -57,10 +58,7 @@ export const useMeeting = () => {
             // voices were merged: past lines changed and joined
             listen<MeetingLine[]>('meeting-lines-reset', (event) => setLines(event.payload)),
             listen<number>('meeting-progress', (event) => setProcessedSecs(event.payload)),
-            listen('meeting-idle', () => {
-                setRunning(false);
-                setStopping(false);
-            }),
+            listen('meeting-idle', () => setStopping(false)),
         ];
         return () => {
             subscriptions.forEach((subscription) => void subscription.then((stop) => stop()));
@@ -71,7 +69,7 @@ export const useMeeting = () => {
         setStarting(true);
         try {
             const result = await invoke(command, args);
-            setRunning(true);
+            setMeetingRunning(true);
             return result;
         } catch (e) {
             toast.error(`${t('Could not start the meeting')}: ${String(e)}`);
@@ -115,7 +113,7 @@ export const useMeeting = () => {
         await invoke('meeting_reset');
         setLines([]);
         setProcessedSecs(0);
-        setRunning(false);
+        setMeetingRunning(false);
         setStopping(false);
         setFile(null);
         savedAnchors = [];

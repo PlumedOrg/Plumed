@@ -65,6 +65,12 @@ pub fn meeting_backup_delete(app: AppHandle) {
     crate::meeting::backup::delete(&app);
 }
 
+/// Cheap check for the sidebar (no transcript copied).
+#[command]
+pub fn meeting_is_running(app: AppHandle) -> bool {
+    app.state::<MeetingState>().is_running()
+}
+
 #[command]
 pub async fn meeting_snapshot(app: AppHandle) -> Result<MeetingSnapshot, String> {
     blocking(app, |app, state| Ok(state.snapshot(app))).await

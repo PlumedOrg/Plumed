@@ -34,6 +34,8 @@ pub const LINES_EVENT: &str = "meeting-lines";
 pub const LINES_RESET_EVENT: &str = "meeting-lines-reset";
 /// Seconds of meeting audio processed so far.
 pub const PROGRESS_EVENT: &str = "meeting-progress";
+/// A recording started (the sidebar locks Dicter and the Tutorial until idle).
+pub const RUNNING_EVENT: &str = "meeting-running";
 /// The recording ended and all its audio is transcribed.
 pub const IDLE_EVENT: &str = "meeting-idle";
 

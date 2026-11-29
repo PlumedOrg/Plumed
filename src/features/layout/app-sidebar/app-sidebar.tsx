@@ -22,6 +22,8 @@ import appIcon from '@/assets/app-icon.png';
 import { ExternalLink } from '@/components/external-link';
 import { AUTHOR_URL, INTERHOP_URL, PLUMED_NEW_ISSUE_URL } from '@/utils/plumed-links';
 import { useTutorialProgress } from '@/features/tutorial/tutorial-progress';
+import { useMeetingRunning } from '@/features/meeting/hooks/use-meeting-running';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/tooltip';
 
 // Plumed fork: every page is a direct entry. The Tutorial goes first, and
 // leaves the sidebar once finished (Settings > General brings it back).
@@ -33,6 +35,9 @@ interface PageItem {
     dataTestId: string;
     experimental?: boolean;
 }
+
+/** Pages using the model and the microphone, locked while a meeting runs. */
+const LOCKED_DURING_MEETING = new Set(['/', '/tutorial']);
 
 const getTopItems = (t: (key: string) => string, showTutorial: boolean): PageItem[] => [
     ...(showTutorial
@@ -51,12 +56,20 @@ const PageItems = ({ items }: { items: PageItem[] }) => {
     const { pathname } = useLocation();
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
+    const meetingRunning = useMeetingRunning();
     return (
         <SidebarMenu>
-            {items.map((item) => (
-                <SidebarMenuItem key={item.url}>
-                    <SidebarMenuButton asChild isActive={pathname === item.url} data-testid={item.dataTestId}>
-                        <Link to={item.url}>
+            {items.map((item) => {
+                const locked = meetingRunning && LOCKED_DURING_MEETING.has(item.url);
+                const button = (
+                    <SidebarMenuButton
+                        asChild
+                        isActive={pathname === item.url}
+                        data-testid={item.dataTestId}
+                        aria-disabled={locked}
+                        className={clsx(locked && 'opacity-50 cursor-not-allowed')}
+                    >
+                        <Link to={item.url} disabled={locked} onClick={(e) => locked && e.preventDefault()}>
                             <item.icon />
                             <span>{item.name}</span>
                             {item.url === '/tutorial' && (
@@ -74,8 +87,24 @@ const PageItems = ({ items }: { items: PageItem[] }) => {
                             )}
                         </Link>
                     </SidebarMenuButton>
-                </SidebarMenuItem>
-            ))}
+                );
+                return (
+                    <SidebarMenuItem key={item.url}>
+                        {locked ? (
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <span className="block">{button}</span>
+                                </TooltipTrigger>
+                                <TooltipContent side="right">
+                                    {t('Stop the meeting to use Dicter or the Tutorial again')}
+                                </TooltipContent>
+                            </Tooltip>
+                        ) : (
+                            button
+                        )}
+                    </SidebarMenuItem>
+                );
+            })}
         </SidebarMenu>
     );
 };

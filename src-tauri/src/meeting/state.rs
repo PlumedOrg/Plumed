@@ -19,7 +19,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 /// A file or PhoneMic source is read at most this far ahead of the
 /// transcription, so a 4 h file is never held in memory.
@@ -150,6 +150,7 @@ impl MeetingState {
             cancel,
             worker,
         });
+        let _ = app.emit(worker::RUNNING_EVENT, ());
         Ok(())
     }
 
