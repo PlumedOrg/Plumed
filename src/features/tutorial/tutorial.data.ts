@@ -8,9 +8,11 @@ export interface SpokenCommand {
     say: string;
     /**
      * The words that show the command was dictated, when `say` has numbers the
-     * model may write differently ("trois" or "3"). Defaults to `say`.
+     * model may write differently ("trois" or "3"), or a pattern tested on the
+     * folded text (see foldForMatch) when the rule accepts several forms
+     * ("ouvrait la parenthese" opens one too). Defaults to `say`.
      */
-    heard?: string;
+    heard?: string | RegExp;
 }
 
 /**
@@ -102,7 +104,10 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     step('template', [TEMPLATE_EXAMPLE], TEMPLATE_EXAMPLE.say, ''),
     step(
         'punctuation',
-        [{ say: 'ouvrez la parenthèse' }, { say: 'fermez la parenthèse' }],
+        [
+            { say: 'ouvrez la parenthèse', heard: / ouvr\w* (?:la |les )?parentheses? / },
+            { say: 'fermez la parenthèse', heard: / ferm\w* (?:la |les )?parentheses? / },
+        ],
         'Le patient ouvrez la parenthèse 45 ans fermez la parenthèse est arrivé',
         'Le patient (45 ans) est arrivé'
     ),
@@ -126,7 +131,10 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     ),
     step(
         'punctuation',
-        [{ say: 'ouvrez les guillemets' }, { say: 'fermez les guillemets' }],
+        [
+            { say: 'ouvrez les guillemets', heard: / ouvr\w* (?:les? )?guill(?:em)?ets? / },
+            { say: 'fermez les guillemets', heard: / ferm\w* (?:les? )?guill(?:em)?ets? / },
+        ],
         "Il dit ouvrez les guillemets j'ai mal fermez les guillemets depuis hier",
         'Il dit "j\'ai mal" depuis hier'
     ),

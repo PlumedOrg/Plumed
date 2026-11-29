@@ -30,11 +30,15 @@ export const foldForMatch = (text: string): string =>
 
 /**
  * Whether a dictation used `command`: its spoken phrase (or `heard`, the part
- * without numbers) is in the recognized text, as whole words.
- * Example: { say: 'virgule' } is used by "Le patient virgule calme", not by "virgules".
+ * without numbers or a pattern) is in the recognized text, as whole words.
+ * Example: { say: 'virgule' } is used by "Le patient virgule calme", not by "virgules";
+ * heard / ouvr\w* la parenthese / is used by "Le patient ouvrait la parenthèse".
  */
-export const isCommandUsed = (command: SpokenCommand, recognized: string): boolean =>
-    foldForMatch(recognized).includes(foldForMatch(command.heard ?? command.say));
+export const isCommandUsed = (command: SpokenCommand, recognized: string): boolean => {
+    const folded = foldForMatch(recognized);
+    const heard = command.heard ?? command.say;
+    return typeof heard === 'string' ? folded.includes(foldForMatch(heard)) : heard.test(folded);
+};
 
 /** A step is done when one dictation used all its commands (both halves of a pair). */
 export const isStepDone = (step: TutorialStep, recognized: string): boolean =>
