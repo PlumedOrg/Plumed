@@ -418,24 +418,23 @@ impl Pairing {
     }
 }
 
+/// A fake phone, shared by these tests and the hostile relay ones.
 #[cfg(test)]
-mod tests {
+pub(crate) mod test_phone {
     use super::*;
-    use crate::remote_mic::incoming::test_audio::{opus_tone, start};
-    use plumed_relay_protocol::codec;
 
     /// A fake phone that scanned the QR code.
-    struct Phone {
-        public_b64: String,
-        desktop_b64: String,
-        inbox: String,
-        proof: String,
-        key: SessionKeys,
-        seq: u64,
+    pub(crate) struct Phone {
+        pub(crate) public_b64: String,
+        pub(crate) desktop_b64: String,
+        pub(crate) inbox: String,
+        pub(crate) proof: String,
+        pub(crate) key: SessionKeys,
+        pub(crate) seq: u64,
     }
 
     impl Phone {
-        fn scan(p: &Pairing) -> Self {
+        pub(crate) fn scan(p: &Pairing) -> Self {
             let link = p.link_key();
             let (desktop, secret) = link.split_once('.').unwrap();
             let (desktop_raw, secret) = (
@@ -457,7 +456,7 @@ mod tests {
             }
         }
 
-        fn hello(&self) -> Frame {
+        pub(crate) fn hello(&self) -> Frame {
             let hello = serde_json::json!({
                 "type": "hello", "key": self.public_b64, "to": self.desktop_b64, "inbox": self.inbox,
                 "proof": self.proof,
@@ -465,18 +464,18 @@ mod tests {
             Frame::Text(hello.to_string())
         }
 
-        fn op(&mut self, code: u8, payload: &[u8]) -> Frame {
+        pub(crate) fn op(&mut self, code: u8, payload: &[u8]) -> Frame {
             self.seq += 1;
             Frame::Binary(self.key.seal(&seal_inner(self.seq, code, payload)).unwrap())
         }
 
         /// -> (seq, op) of a desktop frame, `None` if not for this phone.
-        fn open(&self, out: &Outgoing) -> Option<(u64, u8)> {
+        pub(crate) fn open(&self, out: &Outgoing) -> Option<(u64, u8)> {
             self.open_full(out).map(|(seq, code, _)| (seq, code))
         }
 
         /// -> (seq, op, payload) of a desktop frame.
-        fn open_full(&self, out: &Outgoing) -> Option<(u64, u8, Vec<u8>)> {
+        pub(crate) fn open_full(&self, out: &Outgoing) -> Option<(u64, u8, Vec<u8>)> {
             let Frame::Binary(packet) = &out.frame else {
                 return None;
             };
@@ -487,6 +486,14 @@ mod tests {
             open_inner(&plain).map(|(seq, code, payload)| (seq, code, payload.to_vec()))
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_phone::Phone;
+    use super::*;
+    use crate::remote_mic::incoming::test_audio::{opus_tone, start};
+    use plumed_relay_protocol::codec;
 
     /// What the session would send as the private room of a bound phone.
     const ROOM: &str = "R00M.S3CRET";

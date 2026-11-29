@@ -4,6 +4,8 @@ pub mod log_watchdog;
 pub mod platform;
 pub mod private_dir;
 pub mod resources;
+#[cfg(test)]
+pub(crate) mod test_server;
 pub mod user_text;
 pub mod verified_file;
 #[cfg(target_os = "linux")]

@@ -11,6 +11,9 @@ pub mod protocol;
 pub mod qr;
 pub mod session;
 
+#[cfg(test)]
+mod hostile_relay_tests;
+
 /// End-to-end check against a running relay, with a simulated phone:
 /// `cargo run -p plumed-relay` in `PhoneMic_server/`, then
 /// `PLUMED_RELAY_E2E_URL=http://127.0.0.1:5174 cargo test --lib relay_e2e -- --ignored`

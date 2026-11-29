@@ -154,6 +154,7 @@ pub struct Room {
 pub struct RelayClient {
     http: Client,
     origin: String,
+    timeout: Duration,
 }
 
 /// `https://turn.plumed.fr/` -> `https://turn.plumed.fr`. Plain http is only
@@ -201,15 +202,24 @@ async fn check(resp: Response) -> Result<Response, ClientError> {
 
 impl RelayClient {
     pub fn new(origin: String) -> Result<Self, ClientError> {
-        let http = Self::builder(&origin).build()?;
-        Ok(Self { http, origin })
+        Self::with_timeout(origin, REQUEST_TIMEOUT)
+    }
+
+    /// `new` with another request timeout (tests of a stalling relay).
+    pub(super) fn with_timeout(origin: String, timeout: Duration) -> Result<Self, ClientError> {
+        let http = Self::builder(&origin, timeout).build()?;
+        Ok(Self {
+            http,
+            origin,
+            timeout,
+        })
     }
 
     /// Redirects are refused: the room secret header would follow them to
     /// whatever host the relay (or a captive portal) points at.
-    fn builder(origin: &str) -> reqwest::ClientBuilder {
+    fn builder(origin: &str, timeout: Duration) -> reqwest::ClientBuilder {
         Client::builder()
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(timeout)
             .https_only(origin.starts_with("https://"))
             .redirect(reqwest::redirect::Policy::none())
     }
@@ -222,7 +232,7 @@ impl RelayClient {
     /// connection, phone headers, no room secret) and compares it with the
     /// page embedded in Plumed.
     pub async fn check_page(&self) -> Result<(), ClientError> {
-        let http = Self::builder(&self.origin)
+        let http = Self::builder(&self.origin, self.timeout)
             .user_agent(PHONE_USER_AGENT)
             .build()?;
         for asset in PAGE {
@@ -318,6 +328,7 @@ impl RelayClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::test_server::{ok_answer, one_shot};
 
     #[test]
     fn a_missing_page_tells_which_side_is_out_of_date() {
@@ -421,7 +432,7 @@ mod tests {
     #[tokio::test]
     async fn redirects_are_not_followed() {
         let answer = "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:1/api/rooms\r\nContent-Length: 0\r\n\r\n";
-        let addr = one_shot_server(answer.as_bytes().to_vec()).await;
+        let addr = one_shot(answer.as_bytes().to_vec(), Duration::ZERO).await;
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = RelayClient::new(format!("http://{addr}")).unwrap();
         // Followed, the redirect would fail with a network error on port 1
@@ -431,27 +442,10 @@ mod tests {
         ));
     }
 
-    /// Serves `answer` to the first request on a local port.
-    async fn one_shot_server(answer: Vec<u8>) -> std::net::SocketAddr {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            let (mut sock, _) = listener.accept().await.unwrap();
-            let mut buf = [0u8; 2048];
-            let _ = sock.read(&mut buf).await;
-            let _ = sock.write_all(&answer).await;
-        });
-        addr
-    }
-
     #[tokio::test]
     async fn oversized_poll_answers_are_refused() {
         let body = vec![0u8; MAX_BODY + 1];
-        let mut answer =
-            format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len()).into_bytes();
-        answer.extend(body);
-        let addr = one_shot_server(answer).await;
+        let addr = one_shot(ok_answer(body.len(), &body), Duration::ZERO).await;
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = RelayClient::new(format!("http://{addr}")).unwrap();
         assert!(matches!(
@@ -472,7 +466,7 @@ mod tests {
         )
         .into_bytes();
         answer.extend(body.into_bytes());
-        let addr = one_shot_server(answer).await;
+        let addr = one_shot(answer, Duration::ZERO).await;
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = RelayClient::new(format!("http://{addr}")).unwrap();
         assert!(matches!(

@@ -855,6 +855,36 @@ mod tests {
         assert_eq!((result, attempts), (Err("offline".to_string()), 1));
     }
 
+    /// `fetch_small` from a host answering `answer` once.
+    async fn fetched(answer: Vec<u8>, max: u64) -> Result<Vec<u8>, String> {
+        use crate::utils::test_server::one_shot;
+        let addr = one_shot(answer, Duration::ZERO).await;
+        let url = format!("http://{addr}/manifest.json");
+        let client = crate::utils::http::client(&url, CHECK_TIMEOUT, USER_AGENT, 0).unwrap();
+        fetch_small(&client, &url, max).await
+    }
+
+    #[tokio::test]
+    async fn a_host_sending_more_than_the_cap_is_refused() {
+        use crate::utils::test_server::{chunked_answer, ok_answer};
+        let body = vec![b'x'; 100];
+        assert_eq!(fetched(ok_answer(100, &body), 100).await, Ok(body.clone()));
+        assert_eq!(fetched(chunked_answer(&body), 100).await, Ok(body.clone()));
+        // Announced too big: refused before reading the body
+        assert!(
+            fetched(ok_answer(101, &[body.as_slice(), b"x"].concat()), 100)
+                .await
+                .unwrap_err()
+                .contains("larger than announced")
+        );
+        // Too big without announcing it: refused while streaming
+        let big = vec![b'x'; 10_000];
+        assert!(fetched(chunked_answer(&big), 100)
+            .await
+            .unwrap_err()
+            .contains("larger than announced"));
+    }
+
     #[test]
     fn no_check_before_the_user_answered() {
         let fresh = AppSettings::default();
