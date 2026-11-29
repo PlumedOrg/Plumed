@@ -135,4 +135,30 @@ mod tests {
             "audio rooms in the last 24 h: 12 (likely Opus: 11, likely PCM: 1)"
         );
     }
+
+    #[test]
+    fn the_thresholds_are_inclusive() {
+        assert_eq!(guess(&tally(&[PCM_MIN_PACKET - 1; 100])), Guess::Opus);
+        assert_eq!(guess(&tally(&[PCM_MIN_PACKET; 100])), Guess::Pcm);
+        let t = Tally::default();
+        t.add(AUDIO_MIN_BYTES - 1, 437);
+        assert_eq!(guess(&t), Guess::NoAudio);
+        t.add(1, 437);
+        assert_eq!(guess(&t), Guess::Opus);
+    }
+
+    #[test]
+    fn one_pcm_recording_makes_the_room_pcm() {
+        // A phone that fell back to PCM (encoder failure) after Opus recordings
+        let mut packets = vec![437; 1000];
+        packets.push(2767);
+        assert_eq!(guess(&tally(&packets)), Guess::Pcm);
+    }
+
+    #[test]
+    fn the_largest_opus_message_is_not_pcm() {
+        // The phone caps an Opus AUDIO at 1200 bytes (MAX_AUDIO_BYTES in
+        // static/encoder.js), plus 37 bytes of IV, seq, op and tag
+        assert_eq!(guess(&tally(&[1200 + 37; 100])), Guess::Opus);
+    }
 }

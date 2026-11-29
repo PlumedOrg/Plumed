@@ -466,4 +466,24 @@ mod tests {
         assert!(!valid_inbox_tag(&"a".repeat(44)));
         assert!(!valid_inbox_tag("AAAAAAAAAAAAAAAAAAAAA/"));
     }
+
+    #[test]
+    fn largest_binary_frame_ignores_text_and_stops_at_garbage() {
+        let env = encode(&[
+            Frame::Text("x".repeat(5000)),
+            Frame::Binary(vec![0; 300]),
+            Frame::Binary(vec![0; 1237]),
+            Frame::Binary(vec![0; 40]),
+        ]);
+        assert_eq!(largest_binary_frame(&env), 1237);
+        assert_eq!(
+            largest_binary_frame(&encode(&[Frame::Text("hi".into())])),
+            0
+        );
+        assert_eq!(largest_binary_frame(&[]), 0);
+        // A truncated tail does not count, the frames before it do
+        let mut cut = encode(&[Frame::Binary(vec![0; 100])]);
+        cut.extend_from_slice(&encode(&[Frame::Binary(vec![0; 2000])])[..50]);
+        assert_eq!(largest_binary_frame(&cut), 100);
+    }
 }

@@ -55,3 +55,12 @@ test('START and Opus AUDIO payloads match Rust parsing', () => {
     const opus = vectors.opus_audio;
     assert.equal(toHex(packOpus(opus.packets.map(hex))), opus.encoded);
 });
+
+test('a PCM START carries codec 0, packOpus prefixes each packet with its u16 BE length', () => {
+    assert.deepEqual([...startPayload(48000, CODEC.PCM)], [0, 0, 0xbb, 0x80, 0]);
+    assert.deepEqual([...packOpus([])], []);
+    const big = new Uint8Array(300).fill(9);
+    const packed = packOpus([new Uint8Array(0), big]);
+    assert.deepEqual([...packed.slice(0, 4)], [0, 0, 0x01, 0x2c]);
+    assert.equal(packed.length, 2 + 2 + 300);
+});
