@@ -133,7 +133,11 @@ AI-assisted contributions are welcome, but the contributor answers for every lin
 
 ## 8. Other
 
-- Backlog and tasks: organize them in `TODO.local.md` (gitignored), not in ad-hoc note files: add queued requests there, remove items once done.
+- Backlog and tasks: `TODO.local.md` (gitignored, imported through `AGENTS.local.md`) is the single backlog, no ad-hoc note files. It goes stale fast, so:
+  - Planning: when asked what to do next, or before starting a multi-step task, plan from its "Next" section and say which items the work covers.
+  - Trust but verify: an item may already be done or obsolete. Check it against the code and `git log` before working on it or reporting it as open.
+  - Upkeep, in the same session as the work: tick or remove an item once done (with what was done and the date), add every request the author queues or defers (date, harness, the author's decisions and reasons, enough context for a fresh session to start without this conversation), and record a decision that changes or cancels an item.
+  - When a session ends with open follow-ups (a TODO left in code, a test to do on a device, a release step for the author), add them there too.
 - Docs stay in sync with code: every code change updates the related documentation in the same commit, so nothing goes stale. This matters most for the PhoneMic protocol (`PhoneMic_server/protocol_details.md`, `PhoneMic_server/README.md`, `PhoneMic_server/protocol/`): any change to the wire format, handshake, crypto or relay routes must update them.
 - Language: Plumed targets French users, so user-facing documentation (README, user docs, in-app text, PhoneMic server docs) is written in French. Code, code comments and markdown aimed at developers or coding agents (AGENTS*.md, docs/, changelog) stay in English.
 - Machine-specific notes (testable OSes): `AGENTS.local.md` (gitignored), read it if present.
