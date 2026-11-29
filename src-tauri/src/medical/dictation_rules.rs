@@ -314,4 +314,18 @@ mod tests {
         // The colon rule must not eat "deux" of "deux points d'exclamation".
         assert!(!out("Attention deux points d'exclamation").contains(':'));
     }
+
+    #[test]
+    fn default_settings_handle_misheard_dash_pouls_parenthesis_and_line() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(out("Nouveau tirai paracétamol"), "- paracétamol");
+        assert_eq!(out("Au repos pou soixante-quinze"), "Au repos FC 75 bpm");
+        assert_eq!(out("Au repos poux 80"), "Au repos FC 80 bpm");
+        assert!(out("Ouvait la parenthèse").starts_with('('));
+        assert_eq!(out("a sous du ligne b"), "a\nb");
+    }
 }

@@ -257,6 +257,19 @@ fn bundled_rules_split_devant_venlafaxine() {
     }
 }
 
+/// UltiMed v2.1.15 manual fixes heard in Plumed dictations.
+#[test]
+fn bundled_rules_fix_toux_and_aucun() {
+    let r = bundled();
+    for (heard, want) in [
+        ("Pas de tout, pas de fièvre.", "Pas de toux, pas de fièvre."),
+        ("auquain antécédent", "aucun antécédent"),
+        ("pas du tout", "pas du tout"),
+    ] {
+        assert_eq!(r.apply(heard), want, "input: {heard}");
+    }
+}
+
 /// A "before vowel" rule (version 2) eats the whitespace up to a word starting
 /// with a vowel or h, and does not fire before any other word. Expected outputs
 /// are those of the regex repo's Python engine on the same rules.
