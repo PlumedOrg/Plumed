@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { Home, Settings, Info, Bug, SpellCheck, GraduationCap, Users, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
@@ -19,7 +20,7 @@ import { Separator } from '@/components/separator';
 import { useTranslation } from '@/i18n';
 import appIcon from '@/assets/app-icon.png';
 import { ExternalLink } from '@/components/external-link';
-import { AUTHOR_URL, PLUMED_NEW_ISSUE_URL } from '@/utils/plumed-links';
+import { AUTHOR_URL, INTERHOP_URL, PLUMED_NEW_ISSUE_URL } from '@/utils/plumed-links';
 import { useTutorialProgress } from '@/features/tutorial/tutorial-progress';
 
 // Plumed fork: every page is a direct entry. The Tutorial goes first, and
@@ -79,6 +80,9 @@ const PageItems = ({ items }: { items: PageItem[] }) => {
     );
 };
 
+/** The author and InterHop lines under the logo. */
+const HEADER_LINK_CLASS = 'text-xs font-medium text-violet-400 no-underline hover:text-violet-300 hover:underline';
+
 export const AppSidebar = () => {
     const version = useGetVersion();
     const { isChecking, checkNow, medicalOffer, closeMedicalOffer } = useCheckAppUpdateNow({ alsoMedicalData: true });
@@ -93,10 +97,13 @@ export const AppSidebar = () => {
                 <ExternalLink
                     href={AUTHOR_URL}
                     withIcon={false}
-                    className="text-xs font-medium text-violet-400 no-underline hover:text-violet-300 hover:underline"
+                    className={HEADER_LINK_CLASS}
                     data-testid="author-link"
                 >
                     {t('by Olivier Cornelis')}
+                </ExternalLink>
+                <ExternalLink href={INTERHOP_URL} withIcon={false} className={clsx('-mt-1', HEADER_LINK_CLASS)}>
+                    {t('at InterHop.org')}
                 </ExternalLink>
             </SidebarHeader>
             <SidebarContent className="bg-background">

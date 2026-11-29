@@ -1,5 +1,6 @@
 import { ExternalLink } from '@/components/external-link';
 import { useTranslation } from '@/i18n';
+import { INTERHOP_URL } from '@/utils/plumed-links';
 
 // Plumed fork credits (written with Claude Code). The text lives here in
 // both languages rather than in fr.json, so upstream locale files stay
@@ -18,6 +19,7 @@ const GRAMMALECTE_SOURCE = 'https://grammalecte.net/zip/Grammalecte-fr-v2.3.0.zi
 
 interface CreditsText {
     intro: [string, string, string];
+    support: string;
     dataTitle: string;
     drugRules: [string, string];
     dictationRules: string;
@@ -32,6 +34,7 @@ const TEXT: Record<'fr' | 'en', CreditsText> = {
             ', psychiatrist and developer. It adds the medical mode of ',
             '.',
         ],
+        support: 'Supported by ',
         dataTitle: 'Bundled medical rules:',
         drugRules: [
             'Drug and medical term fix rules: ',
@@ -52,6 +55,7 @@ const TEXT: Record<'fr' | 'en', CreditsText> = {
             ', psychiatre et développeur. Il reprend le mode médical de ',
             '.',
         ],
+        support: "Avec le soutien d'",
         dataTitle: 'Règles médicales incluses :',
         drugRules: [
             'Règles de correction des médicaments et termes médicaux : ',
@@ -86,6 +90,13 @@ export const ForkCredits = () => {
                     ParakeetWeb
                 </ExternalLink>
                 {text.intro[2]}
+            </p>
+            <p>
+                {text.support}
+                <ExternalLink href={INTERHOP_URL} withIcon={false}>
+                    InterHop.org
+                </ExternalLink>
+                .
             </p>
             <div>
                 <p>{text.dataTitle}</p>

@@ -16,6 +16,8 @@ export const PLUMED_RELAY_URL = 'https://turn.plumed.fr';
  * the site the visit came from Plumed.
  */
 export const AUTHOR_URL = 'https://olicorne.org/fr?ref=plumed';
+/** InterHop.org, the association that supports the author's work on Plumed. */
+export const INTERHOP_URL = 'https://interhop.org/';
 
 /** French health agency page explaining HDS (certified health data hosting). */
 export const HDS_INFO_URL = 'https://esante.gouv.fr/produits-services/hds';
