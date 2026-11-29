@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { HistoryEntry } from '@/features/home/history/hooks/use-history-state';
 import type { AppSettings } from '@/features/settings/settings.types';
-import { SpokenCommand, TUTORIAL_STEPS, TutorialStep } from './tutorial.data';
+import { TUTORIAL_STEPS, TutorialStep } from './tutorial.data';
 
 // Plumed fork (written with Claude Code): the tutorial steps already done, in
 // order, plus whether the tutorial is finished, shared by the tutorial page
@@ -16,33 +16,44 @@ const CHANGED_EVENT = 'plumed:tutorial-changed';
 const notify = () => window.dispatchEvent(new Event(CHANGED_EVENT));
 
 /**
- * Lower case, no accents, words separated by single spaces and padded with
- * one, so a phrase is found as whole words:
- * foldForMatch("Point-virgule, à la ligne.") gives " point virgule a la ligne ".
+ * Lower case, curly apostrophes made straight, spaces (no-break ones included)
+ * collapsed, line breaks kept. Same as `normalize` in the Rust test
+ * `medical::tutorial_tests`.
+ * Example: normalizeWritten("  Traitement\u00a0:  paracétamol ") gives "traitement : paracétamol".
  */
-export const foldForMatch = (text: string): string =>
-    ` ${text
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim()} `;
+const normalizeWritten = (text: string): string =>
+    text
+        .replace(/[\u2018\u2019]/g, "'")
+        .split('\n')
+        .map((line) =>
+            line
+                .split(/\s+/)
+                .filter((word) => word.length > 0)
+                .join(' ')
+        )
+        .join('\n')
+        .trim()
+        .toLowerCase();
 
 /**
- * Whether a dictation used `command`: its spoken phrase (or `heard`, the part
- * without numbers or a pattern) is in the recognized text, as whole words.
- * Example: { say: 'virgule' } is used by "Le patient virgule calme", not by "virgules";
- * heard / ouvr\w* la parenthese / is used by "Le patient ouvrait la parenthèse".
+ * Whether Plumed wrote `target`: the final text of the dictation, after every
+ * correction, contains it (case and spaces aside).
+ * Example: "Le patient est calme, il dort." writes "Le patient est calme, il dort";
+ * "Le patient est calme virgule il dort" does not.
  */
-export const isCommandUsed = (command: SpokenCommand, recognized: string): boolean => {
-    const folded = foldForMatch(recognized);
-    const heard = command.heard ?? command.say;
-    return typeof heard === 'string' ? folded.includes(foldForMatch(heard)) : heard.test(folded);
+export const writesTarget = (written: string, target: string): boolean =>
+    normalizeWritten(written).includes(normalizeWritten(target));
+
+/** Whether a text template replaced something in this dictation (its last step changed the text). */
+const expandedTemplate = (entry: HistoryEntry): boolean => {
+    const steps = entry.steps ?? [];
+    const index = steps.findIndex((step) => step.step_id === 'templates');
+    return index > 0 && steps[index].text_after !== steps[index - 1].text_after;
 };
 
-/** A step is done when one dictation used all its commands (both halves of a pair). */
-export const isStepDone = (step: TutorialStep, recognized: string): boolean =>
-    step.commands.every((command) => isCommandUsed(command, recognized));
+/** A step is done when the dictation's final text is the step's target (a template expanded, for the template step). */
+export const isStepDone = (step: TutorialStep, entry: HistoryEntry): boolean =>
+    step.section === 'template' ? expandedTemplate(entry) : writesTarget(entry.text, step.target);
 
 /** What the model heard, before the rules replaced the spoken commands (the final text for older entries). */
 export const recognizedText = (entry: HistoryEntry): string =>
@@ -128,7 +139,7 @@ export const checkLatestDictation = (entries: HistoryEntry[]) => {
     }
     seenId = latest.id;
     const step = TUTORIAL_STEPS[currentIndex(readUsed())];
-    if (step !== undefined && isStepDone(step, recognizedText(latest))) {
+    if (step !== undefined && isStepDone(step, latest)) {
         dictatedSuccesses += 1;
         completeCurrentStep();
     } else {

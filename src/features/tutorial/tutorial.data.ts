@@ -1,25 +1,9 @@
+import steps from './tutorial-steps.json';
+
 // Plumed fork (written with Claude Code): the spoken commands the tutorial
-// asks for. Every command is a real default rule, checked against the example pairs
-// of src-tauri/medical-data/regex-fixes/dictation_rules.csv (the UltiMed
-// dictation rules seeded in the formatting rules). They are spoken French, so they are not translated.
-
-export interface SpokenCommand {
-    /** What to say. */
-    say: string;
-    /**
-     * The words that show the command was dictated, when `say` has numbers the
-     * model may write differently ("trois" or "3"), or a pattern tested on the
-     * folded text (see foldForMatch) when the rule accepts several forms
-     * ("ouvrait la parenthese" opens one too). Defaults to `say`.
-     */
-    heard?: string | RegExp;
-}
-
-/**
- * The bundled text template (src-tauri/medical-data/text-templates/templates.jsonl).
- * What it writes is translated, so the tutorial shows its own description.
- */
-export const TEMPLATE_EXAMPLE: SpokenCommand = { say: "Texte type de l'examen clinique normal." };
+// asks for. Every command is a real default rule of
+// src-tauri/medical-data/regex-fixes/dictation_rules.csv (the UltiMed
+// dictation rules seeded in the formatting rules), checked by `medical::tutorial_tests`. They are spoken French, so they are not translated.
 
 export type TutorialSection = 'layout' | 'punctuation' | 'shorthand' | 'template';
 
@@ -28,125 +12,43 @@ export interface TutorialStep {
     /** Identifies the step in the stored progress: the spoken phrases joined by " + ". */
     id: string;
     section: TutorialSection;
-    commands: SpokenCommand[];
+    /** The spoken commands, highlighted in `read`. */
+    commands: string[];
     /** The sentence to read out loud. */
     read: string;
-    /** What Plumed should write (`\n` is a line break), empty for the template. */
+    /**
+     * What Plumed should write (`\n` is a line break), empty for the template.
+     * The step is done when the final text of a dictation contains it.
+     */
     target: string;
     /** Advice shown under the sentence, an English key translated by the page. */
     tip?: string;
 }
 
-const step = (
-    section: TutorialSection,
-    commands: SpokenCommand[],
-    read: string,
-    target: string,
-    tip?: string
-): TutorialStep => ({
-    id: commands.map((command) => command.say).join(' + '),
-    section,
-    commands,
-    read,
-    target,
-    tip,
-});
+const SECTIONS: TutorialSection[] = ['layout', 'punctuation', 'shorthand', 'template'];
+
+const isSection = (value: string): value is TutorialSection => (SECTIONS as string[]).includes(value);
 
 /**
  * The tutorial, in order: each step shows once the previous one is done.
  * From the most used commands to the rarest, so stopping early still teaches the useful ones.
+ * The sentences live in tutorial-steps.json, shared with the Rust test
+ * `medical::tutorial_tests`, which runs each `read` through the default
+ * corrections and checks it gives `target`.
  * Example: TUTORIAL_STEPS[0] is { id: 'virgule', read: 'Le patient est calme virgule il dort', target: 'Le patient est calme, il dort', ... }.
  */
-export const TUTORIAL_STEPS: TutorialStep[] = [
-    step('punctuation', [{ say: 'virgule' }], 'Le patient est calme virgule il dort', 'Le patient est calme, il dort'),
-    step('punctuation', [{ say: 'point' }], 'Le patient est calme point il dort', 'Le patient est calme. Il dort'),
-    step(
-        'layout',
-        [{ say: 'à la ligne' }],
-        'Le patient va bien à la ligne pas de fièvre',
-        'Le patient va bien\npas de fièvre'
-    ),
-    step(
-        'layout',
-        [{ say: 'saut de ligne', heard: / (?:(?:sauts?|sots?|sceau) de|sous d une) lignes? / }],
-        "Fin de l'examen saut de ligne conclusion",
-        "Fin de l'examen\n\nconclusion"
-    ),
-    step(
-        'punctuation',
-        [{ say: 'deux points' }],
-        'Traitement deux points paracétamol',
-        'Traitement : paracétamol',
-        // The model often hears "de points", which must stay as it is ("pas de points de suture").
-        'Say a clear "deux", not "de", with a short pause before and after "deux points".'
-    ),
-    step('layout', [{ say: 'nouveau tiret' }], 'Nouveau tiret paracétamol 1 g', '- paracétamol 1 g'),
-    step(
-        'shorthand',
-        [{ say: '15 mg par kilo par jour', heard: 'par kilo par jour' }],
-        'Amoxicilline 15 mg par kilo par jour',
-        'Amoxicilline 15 mg/kg/j'
-    ),
-    step(
-        'shorthand',
-        [{ say: 'tension 120 80', heard: 'tension' }],
-        "À l'entrée tension 120 80",
-        "À l'entrée TA : 120/80"
-    ),
-    step('shorthand', [{ say: 'saturation 98', heard: 'saturation' }], 'Au repos saturation 98', 'Au repos SpO2 98%'),
-    step('shorthand', [{ say: 'pouls 75', heard: 'pouls' }], 'Au repos pouls 75', 'Au repos FC 75 bpm'),
-    step(
-        'shorthand',
-        [{ say: '3 fois par jour', heard: 'fois par jour' }],
-        'Paracétamol 1 g 3 fois par jour',
-        'Paracétamol 1 g 3/j'
-    ),
-    step('template', [TEMPLATE_EXAMPLE], TEMPLATE_EXAMPLE.say, ''),
-    step(
-        'punctuation',
-        [
-            { say: 'ouvrez la parenthèse', heard: / ouvr\w* (?:la |les )?parentheses? / },
-            { say: 'fermez la parenthèse', heard: / ferm\w* (?:la |les )?parentheses? / },
-        ],
-        'Le patient ouvrez la parenthèse 45 ans fermez la parenthèse est arrivé',
-        'Le patient (45 ans) est arrivé'
-    ),
-    step(
-        'punctuation',
-        [{ say: 'point virgule' }],
-        'Pas de fièvre point virgule pas de toux',
-        'Pas de fièvre ; pas de toux'
-    ),
-    step(
-        'punctuation',
-        [{ say: 'trois petits points', heard: / (?:trois|3) petits? points / }],
-        'Le patient hésite trois petits points',
-        'Le patient hésite...'
-    ),
-    step(
-        'punctuation',
-        [
-            { say: 'ouvrez les guillemets', heard: / ouvr\w* (?:les? )?guill(?:em)?ets? / },
-            { say: 'fermez les guillemets', heard: / (?:ferm\w*|ferre\w*) (?:les? )?guill(?:em)?ets? / },
-        ],
-        "Il dit ouvrez les guillemets j'ai mal fermez les guillemets depuis hier",
-        'Il dit "j\'ai mal" depuis hier'
-    ),
-    step(
-        'punctuation',
-        [{ say: "point d'exclamation" }],
-        "Attention allergie point d'exclamation",
-        'Attention allergie !'
-    ),
-    step('punctuation', [{ say: 'slash' }], 'Rapport bénéfice slash risque', 'Rapport bénéfice/risque'),
-    step(
-        'layout',
-        [{ say: 'saute une ligne', heard: / (?:sautes?|sceau) une lignes? / }],
-        'Antécédents saute une ligne aucun',
-        'Antécédents\naucun'
-    ),
-    step('punctuation', [{ say: 'point final' }], 'Retour à domicile point final', 'Retour à domicile.'),
-];
+export const TUTORIAL_STEPS: TutorialStep[] = steps.map((step) => {
+    if (!isSection(step.section)) {
+        throw new Error(`Unknown tutorial section: ${step.section}`);
+    }
+    return { ...step, id: step.commands.join(' + '), section: step.section };
+});
+
+/**
+ * The trigger of the bundled text template (src-tauri/medical-data/text-templates/templates.jsonl),
+ * said by the template step. What it writes is translated, so the tutorial shows its own description.
+ */
+export const TEMPLATE_TRIGGER = TUTORIAL_STEPS.find((step) => step.section === 'template')?.read ?? '';
 
 /** A word alone is ambiguous for the model, a sentence gives it context. */
 export const CONTEXT_EXAMPLE = {

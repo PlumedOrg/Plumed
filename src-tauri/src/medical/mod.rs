@@ -16,6 +16,8 @@ pub mod engine_lists;
 pub mod list_overlay;
 pub(crate) mod store;
 pub mod text_templates;
+#[cfg(test)]
+mod tutorial_tests;
 
 pub use changes::MedicalChanges;
 pub use dictation_rules::default_rules as default_formatting_rules;

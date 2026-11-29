@@ -7,7 +7,7 @@ import { Page } from '@/components/page';
 import { Textarea } from '@/components/textarea';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
-import { CONTEXT_EXAMPLE, SpokenCommand, TUTORIAL_STEPS, TutorialSection, TutorialStep } from './tutorial.data';
+import { CONTEXT_EXAMPLE, TUTORIAL_STEPS, TutorialSection, TutorialStep } from './tutorial.data';
 import {
     completeCurrentStep,
     goBackOneStep,
@@ -53,10 +53,10 @@ const useSectionTexts = (): Record<TutorialSection, { title: string; intro?: str
 
 /**
  * `text` with the spoken commands of `commands` highlighted.
- * Example: highlight("Le patient virgule il dort", [{ say: 'virgule' }]) shows "virgule" in violet.
+ * Example: highlight("Le patient virgule il dort", ['virgule']) shows "virgule" in violet.
  */
-const highlight = (text: string, commands: SpokenCommand[]): ReactNode[] => {
-    const escaped = commands.map((command) => command.say.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+const highlight = (text: string, commands: string[]): ReactNode[] => {
+    const escaped = commands.map((command) => command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     return text.split(new RegExp(`(${escaped.join('|')})`, 'i')).map((part, index) =>
         // split with a capturing group: the odd parts are the commands
         index % 2 === 1 ? (
@@ -338,7 +338,7 @@ export const Tutorial = () => {
                     </Typography.Paragraph>
                     <Typography.Paragraph>
                         {t(
-                            'Read each sentence out loud with your shortcut: the next one appears once Plumed has heard its command.'
+                            'Read each sentence out loud with your shortcut: the next one appears once Plumed writes the expected text.'
                         )}
                     </Typography.Paragraph>
                 </Page.Header>

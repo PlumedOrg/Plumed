@@ -14,5 +14,6 @@
   - pendant une réunion, un raccourci de dictée refusé ne laisse plus l'enregistrement dans un état bloqué.
 - **Tutoriel** : seules les dictées faites sur la page du Tutoriel valident ses étapes ; une dictée faite ailleurs (Dicter, Réunion, une autre application) ne compte plus.
 - **Tutoriel** : les conseils de prononciation (par exemple « Prononcez bien « deux » et non « de » ») sont plus visibles, en noir et en gras plutôt qu'en gris.
+- **Tutoriel** : une étape est validée quand le texte final écrit par Plumed, après toutes les corrections, contient le texte attendu, et non plus quand la commande a été reconnue : une commande entendue mais mal mise en forme ne valide plus l'étape.
 - **Lisibilité** : plus de texte gris dans l'application ni sur plumed.fr (descriptions des réglages, lignes « Défaut : ... », historique, pied de page du site) : tout est écrit dans la couleur normale du texte, plus facile à lire. Seuls les réglages désactivés, les textes d'exemple des champs vides et les mots encore provisoires restent grisés.
 - **Sécurité** : mise à jour de plusieurs dépendances (dont `cookie`, `tokio` et `rustix`) qui corrige des failles connues.

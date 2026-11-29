@@ -5,7 +5,7 @@ import { ListOverlay, ListPage, TextTemplate } from '@/features/corrections/corr
 import { useListOverlay } from '@/features/corrections/hooks/use-list-overlay';
 import { setEntryEnabled } from '@/features/corrections/overlay-list/overlay-list.helpers';
 import { useDebouncedInvoke } from '@/features/personalize/medical-rules/hooks/use-debounced-invoke';
-import { TEMPLATE_EXAMPLE } from './tutorial.data';
+import { TEMPLATE_TRIGGER } from './tutorial.data';
 
 const EMPTY_PAGE: ListPage<TextTemplate> = { total: 0, entries: [] };
 
@@ -24,12 +24,12 @@ export const TutorialTemplate = ({ children }: { children: ReactNode }) => {
     // Refreshed with the overlay, so it shows as on once it is turned on.
     const page = useDebouncedInvoke(
         'search_text_templates',
-        { query: TEMPLATE_EXAMPLE.say, offset: 0, limit: 10 },
+        { query: TEMPLATE_TRIGGER, offset: 0, limit: 10 },
         EMPTY_PAGE,
         overlay
     );
     const bundled = page.entries.find((view) => view.origin === 'bundled');
-    const isOn = page.entries.some((view) => view.enabled && view.entry.trigger === TEMPLATE_EXAMPLE.say);
+    const isOn = page.entries.some((view) => view.enabled && view.entry.trigger === TEMPLATE_TRIGGER);
     const [turnedOn, setTurnedOn] = useState(false);
     const tried = useRef(false);
 

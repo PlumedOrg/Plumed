@@ -1,0 +1,123 @@
+[
+    {
+        "section": "punctuation",
+        "commands": ["virgule"],
+        "read": "Le patient est calme virgule il dort",
+        "target": "Le patient est calme, il dort"
+    },
+    {
+        "section": "punctuation",
+        "commands": ["point"],
+        "read": "Le patient est calme point il dort",
+        "target": "Le patient est calme. Il dort"
+    },
+    {
+        "section": "layout",
+        "commands": ["à la ligne"],
+        "read": "Le patient va bien à la ligne pas de fièvre",
+        "target": "Le patient va bien\npas de fièvre"
+    },
+    {
+        "section": "layout",
+        "commands": ["saut de ligne"],
+        "read": "Fin de l'examen saut de ligne conclusion",
+        "target": "Fin de l'examen\n\nconclusion"
+    },
+    {
+        "section": "punctuation",
+        "commands": ["deux points"],
+        "read": "Traitement deux points paracétamol",
+        "target": "Traitement : paracétamol",
+        "tip": "Say a clear \"deux\", not \"de\", with a short pause before and after \"deux points\"."
+    },
+    {
+        "section": "layout",
+        "commands": ["nouveau tiret"],
+        "read": "Nouveau tiret paracétamol 1 g",
+        "target": "- paracétamol 1 g"
+    },
+    {
+        "section": "shorthand",
+        "commands": ["15 mg par kilo par jour"],
+        "read": "Amoxicilline 15 mg par kilo par jour",
+        "target": "Amoxicilline 15 mg/kg/j"
+    },
+    {
+        "section": "shorthand",
+        "commands": ["tension 120 80"],
+        "read": "À l'entrée tension 120 80",
+        "target": "À l'entrée TA : 120/80"
+    },
+    {
+        "section": "shorthand",
+        "commands": ["saturation 98"],
+        "read": "Au repos saturation 98",
+        "target": "Au repos SpO2 98%"
+    },
+    {
+        "section": "shorthand",
+        "commands": ["pouls 75"],
+        "read": "Au repos pouls 75",
+        "target": "Au repos FC 75 bpm"
+    },
+    {
+        "section": "shorthand",
+        "commands": ["3 fois par jour"],
+        "read": "Paracétamol 1 g 3 fois par jour",
+        "target": "Paracétamol 1 g 3/j"
+    },
+    {
+        "section": "template",
+        "commands": ["Texte type de l'examen clinique normal."],
+        "read": "Texte type de l'examen clinique normal.",
+        "target": ""
+    },
+    {
+        "section": "punctuation",
+        "commands": ["ouvrez la parenthèse", "fermez la parenthèse"],
+        "read": "Le patient ouvrez la parenthèse 45 ans fermez la parenthèse est arrivé",
+        "target": "Le patient (45 ans) est arrivé"
+    },
+    {
+        "section": "punctuation",
+        "commands": ["point virgule"],
+        "read": "Pas de fièvre point virgule pas de toux",
+        "target": "Pas de fièvre ; pas de toux"
+    },
+    {
+        "section": "punctuation",
+        "commands": ["trois petits points"],
+        "read": "Le patient hésite trois petits points",
+        "target": "Le patient hésite..."
+    },
+    {
+        "section": "punctuation",
+        "commands": ["ouvrez les guillemets", "fermez les guillemets"],
+        "read": "Il dit ouvrez les guillemets j'ai mal fermez les guillemets depuis hier",
+        "target": "Il dit \"j'ai mal\" depuis hier"
+    },
+    {
+        "section": "punctuation",
+        "commands": ["point d'exclamation"],
+        "read": "Attention allergie point d'exclamation",
+        "target": "Attention allergie !"
+    },
+    {
+        "section": "punctuation",
+        "commands": ["slash"],
+        "read": "Rapport bénéfice slash risque",
+        "target": "Rapport bénéfice/risque"
+    },
+    {
+        "section": "layout",
+        "commands": ["saute une ligne"],
+        "read": "Antécédents saute une ligne aucun",
+        "target": "Antécédents\naucun"
+    },
+    {
+        "section": "punctuation",
+        "commands": ["point final"],
+        "read": "Retour à domicile point final",
+        "target": "Retour à domicile."
+    }
+]
