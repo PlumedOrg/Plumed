@@ -3,7 +3,7 @@ title: Remerciements et licences
 description: D'où vient Plumed, et sous quelles licences.
 ---
 
-Plumed est initialement un fork de [Murmure](https://github.com/Kieirra/murmure) qui intègre les fonctionnalités du mode médical de [ParakeetWeb](http://parakeetweb.olicorne.org/?mode=med) et les modèles [UltiMed](https://github.com/UltiMed-Org). UltiMed et ParakeetWeb sont du même auteur que Plumed.
+Plumed est initialement un fork de [Murmure](https://github.com/Kieirra/murmure) qui intègre les fonctionnalités du mode médical de [ParakeetWeb](http://parakeetweb.olicorne.org/?mode=med) et les modèles [UltiMed](https://github.com/UltiMed-Org). UltiMed et ParakeetWeb sont du même auteur que Plumed. Plumed est développé avec le soutien d'[InterHop.org](https://interhop.org/).
 
 Plumed est un logiciel libre sous licence [GNU AGPL v3](https://github.com/PlumedOrg/Plumed/blob/medmain/LICENSE), comme Murmure.
 

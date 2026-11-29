@@ -2,7 +2,7 @@
 
 # Plumed
 
-Dictée vocale médicale en français, gratuite, sans compte et hors ligne, dans n'importe quelle application. Réalisée par [Olivier Cornelis](https://olicorne.org/fr), interne en psychiatrie.
+Dictée vocale médicale en français, gratuite, sans compte et hors ligne, dans n'importe quelle application. Réalisée par [Olivier Cornelis](https://olicorne.org/fr), interne en psychiatrie, avec le soutien d'[InterHop.org](https://interhop.org/).
 
 **Présentation et documentation : [plumed.fr](https://plumed.fr)**
 
