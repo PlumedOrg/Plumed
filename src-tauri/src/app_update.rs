@@ -160,8 +160,8 @@ async fn manifest(
     }
 }
 
-async fn check_on(
-    app: &AppHandle,
+async fn check_on<R: tauri::Runtime>(
+    app: &AppHandle<R>,
     channel: UpdateChannel,
     route: Route,
     relay: &str,
@@ -455,5 +455,133 @@ mod tests {
         assert_eq!(percent(0, 200), 0);
         assert_eq!(percent(199, 200), 99);
         assert_eq!(percent(300, 200), 100);
+    }
+
+    /// The real updater (mock app, `tauri::test`) against a local relay:
+    /// the installer must carry a valid signature from the app's key.
+    /// Fixtures: a throwaway minisign key pair (secret key discarded),
+    /// base64 encoded as `tauri signer` and `latest.json` expect.
+    mod signature {
+        use super::*;
+        use axum::{routing::get, Router};
+
+        const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/updater/");
+        const ASSET: &str = "Plumed_setup.bin";
+
+        fn fixture(name: &str) -> String {
+            std::fs::read_to_string(format!("{FIXTURES}{name}"))
+                .unwrap()
+                .trim()
+                .to_owned()
+        }
+
+        fn installer() -> Vec<u8> {
+            std::fs::read(format!("{FIXTURES}installer.bin")).unwrap()
+        }
+
+        fn mock_app(pubkey: &str) -> tauri::App<tauri::test::MockRuntime> {
+            let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+            context
+                .config_mut()
+                .plugins
+                .0
+                .insert("updater".into(), serde_json::json!({ "pubkey": pubkey }));
+            tauri::test::mock_builder()
+                .plugin(tauri_plugin_updater::Builder::new().build())
+                .build(context)
+                .unwrap()
+        }
+
+        /// Serves `latest.json` announcing `version` (the mock app is 0.1.0)
+        /// and `served` as its installer; returns the relay base URL.
+        async fn relay(version: &str, served: Vec<u8>) -> String {
+            let target = tauri_plugin_updater::target().unwrap();
+            // the manifest names the GitHub URL: the check must rewrite it
+            let manifest = serde_json::json!({
+                "version": version,
+                "platforms": { target: {
+                    "url": format!("{GITHUB_URL}{}", ReleaseFile::Asset {
+                        tag: version.to_owned(),
+                        asset: ASSET.to_owned(),
+                    }.github_path()),
+                    "signature": fixture("installer.sig.b64"),
+                }},
+            })
+            .to_string();
+            let installer_path = ReleaseFile::Asset {
+                tag: version.to_owned(),
+                asset: ASSET.to_owned(),
+            }
+            .path();
+            let app = Router::new()
+                .route(
+                    &ReleaseFile::LatestJson.path(),
+                    get(move || async move { manifest }),
+                )
+                .route(&installer_path, get(move || async move { served }));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            base
+        }
+
+        async fn check(pubkey: &str, version: &str, served: Vec<u8>) -> Option<Update> {
+            let relay = relay(version, served).await;
+            let app = mock_app(pubkey);
+            let update = check_on(app.handle(), UpdateChannel::Stable, Route::Relay, &relay)
+                .await
+                .unwrap();
+            if let Some(found) = &update {
+                assert!(
+                    found.download_url.as_str().starts_with(&relay),
+                    "installer not fetched through the relay: {}",
+                    found.download_url
+                );
+            }
+            update
+        }
+
+        #[tokio::test]
+        async fn an_installer_signed_with_our_key_downloads() {
+            let update = check(&fixture("key.pub.b64"), "9.9.9", installer())
+                .await
+                .expect("a newer version is offered");
+            assert_eq!(update.version, "9.9.9");
+            let bytes = download(&update, &|_| {}).await.unwrap();
+            assert_eq!(bytes, installer());
+        }
+
+        #[tokio::test]
+        async fn a_tampered_installer_is_refused() {
+            let mut tampered = installer();
+            tampered[0] ^= 1;
+            let update = check(&fixture("key.pub.b64"), "9.9.9", tampered)
+                .await
+                .unwrap();
+            assert!(matches!(
+                download(&update, &|_| {}).await,
+                Err(tauri_plugin_updater::Error::Minisign(_))
+            ));
+        }
+
+        #[tokio::test]
+        async fn an_installer_signed_with_another_key_is_refused() {
+            let update = check(&fixture("other-key.pub.b64"), "9.9.9", installer())
+                .await
+                .unwrap();
+            assert!(matches!(
+                download(&update, &|_| {}).await,
+                Err(tauri_plugin_updater::Error::Minisign(_))
+            ));
+        }
+
+        #[tokio::test]
+        async fn an_older_or_equal_version_is_no_update() {
+            for version in ["0.0.9", "0.1.0"] {
+                assert!(check(&fixture("key.pub.b64"), version, installer())
+                    .await
+                    .is_none());
+            }
+        }
     }
 }

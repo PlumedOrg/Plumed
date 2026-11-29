@@ -144,6 +144,8 @@ libc = "0.2"
 tokio = { version = "1", features = ["net", "io-util"] }
 # Plumed fork: drives the local API router in tests (`ServiceExt::oneshot`).
 tower = { version = "0.5", features = ["util"] }
+# Plumed fork: mock app (`tauri::test`) running the real updater against a local relay.
+tauri = { version = "2", features = ["test"] }
 
 # panic = "abort" deliberately omitted, changes thread-panic behaviour.
 [profile.release]
