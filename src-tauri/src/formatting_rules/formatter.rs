@@ -123,7 +123,8 @@ fn convert_text_numbers(text: &str, language: &str, threshold: f64) -> String {
     replace_numbers_in_text(text, &lang, threshold)
 }
 
-/// Add a space before ? and ! if they are preceded by a non-space character
+/// Add a space before ? and ! if they are preceded by a non-space character.
+/// A run of marks stays together (Plumed): "Attention!!!" gives "Attention !!!", not "! ! !".
 fn add_space_before_punctuation(text: &str) -> String {
     let mut result = String::with_capacity(text.len() + 10);
     let chars: Vec<char> = text.chars().collect();
@@ -132,7 +133,7 @@ fn add_space_before_punctuation(text: &str) -> String {
         if (*c == '?' || *c == '!') && i > 0 {
             let prev = chars[i - 1];
             // Only add space if previous character is not already a space or newline
-            if prev != ' ' && prev != '\n' && prev != '\t' {
+            if !matches!(prev, ' ' | '\n' | '\t' | '?' | '!') {
                 result.push(' ');
             }
         }
@@ -239,6 +240,13 @@ mod tests {
             &settings,
         );
         assert_eq!(out, "Il a un frère et 2 soeurs, 23 ans ! Vraiment ? ");
+    }
+
+    #[test]
+    fn space_before_punctuation_keeps_a_run_of_marks_together() {
+        assert_eq!(add_space_before_punctuation("Attention!!!"), "Attention !!!");
+        assert_eq!(add_space_before_punctuation("Quoi?!"), "Quoi ?!");
+        assert_eq!(add_space_before_punctuation("Oui !"), "Oui !");
     }
 
     // Tests for apply_short_text_correction (pure transformation, no threshold guard)
