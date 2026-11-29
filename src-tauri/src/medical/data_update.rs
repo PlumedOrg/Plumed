@@ -843,7 +843,9 @@ mod tests {
         assert_eq!(retried(vec![Err(bad_signature()), Ok(7)]).await, (Ok(7), 2));
         let (twice, attempts) = retried(vec![Err(bad_signature()), Err(bad_signature())]).await;
         assert_eq!(attempts, 2);
-        assert!(twice.unwrap_err().ends_with(&format!("({PUBLISHING_HINT})")));
+        assert!(twice
+            .unwrap_err()
+            .ends_with(&format!("({PUBLISHING_HINT})")));
     }
 
     #[tokio::test]

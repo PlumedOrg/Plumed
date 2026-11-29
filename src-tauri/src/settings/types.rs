@@ -312,7 +312,8 @@ mod tests {
         assert_eq!(fresh.result_panel_duration_secs, 2);
         // a saved choice is kept
         let saved: AppSettings =
-            serde_json::from_str(r#"{"streaming_preview":true,"result_panel_mode":"off"}"#).unwrap();
+            serde_json::from_str(r#"{"streaming_preview":true,"result_panel_mode":"off"}"#)
+                .unwrap();
         assert!(saved.streaming_preview);
         assert_eq!(saved.result_panel_mode, "off");
     }

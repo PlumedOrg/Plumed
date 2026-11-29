@@ -244,7 +244,10 @@ mod tests {
 
     #[test]
     fn space_before_punctuation_keeps_a_run_of_marks_together() {
-        assert_eq!(add_space_before_punctuation("Attention!!!"), "Attention !!!");
+        assert_eq!(
+            add_space_before_punctuation("Attention!!!"),
+            "Attention !!!"
+        );
         assert_eq!(add_space_before_punctuation("Quoi?!"), "Quoi ?!");
         assert_eq!(add_space_before_punctuation("Oui !"), "Oui !");
     }
