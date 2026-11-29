@@ -750,20 +750,35 @@ pub async fn reset(app: &AppHandle) -> Result<DataChange, String> {
 /// Switches what reads the `changed` sets to them: the drug rules and the
 /// engine lists, the seeded dictation rules.
 fn reactivate(app: &AppHandle, changed: &[SetKind]) -> DataChange {
-    let orphaned_edits = match changed.contains(&SetKind::Medical) {
-        true => super::reactivate(app),
-        false => 0,
-    };
-    if changed.contains(&SetKind::Dictation) {
-        if let Err(e) = crate::formatting_rules::update_default_rules(app) {
-            warn!("Dictation rules not updated: {e}");
-        }
-    }
+    let orphaned_edits = switch_sets(
+        changed,
+        || super::reactivate(app),
+        || crate::formatting_rules::update_default_rules(app),
+    );
     DataChange {
         version: SetKind::Medical.active_version(),
         dictation_version: SetKind::Dictation.active_version(),
         orphaned_edits,
     }
+}
+
+/// Runs the switch of each changed set only (`medical` returns the orphaned
+/// edits); a failed dictation switch is logged and keeps the medical count.
+fn switch_sets(
+    changed: &[SetKind],
+    medical: impl FnOnce() -> usize,
+    dictation: impl FnOnce() -> Result<(), String>,
+) -> usize {
+    let orphaned_edits = match changed.contains(&SetKind::Medical) {
+        true => medical(),
+        false => 0,
+    };
+    if changed.contains(&SetKind::Dictation) {
+        if let Err(e) = dictation() {
+            warn!("Dictation rules not updated: {e}");
+        }
+    }
+    orphaned_edits
 }
 
 /// What the settings show about the downloadable sets.
@@ -1012,5 +1027,39 @@ mod tests {
         let mut history = CheckHistory::default();
         history.record(report(CheckOutcome::UpToDate), true);
         assert_eq!(history.take_failure_notice(), None);
+    }
+
+    #[test]
+    fn the_live_switch_only_touches_the_changed_sets() {
+        use std::cell::Cell;
+        let (medical, dictation) = (Cell::new(0), Cell::new(0));
+        let run = |changed: &[SetKind], fail: bool| {
+            switch_sets(
+                changed,
+                || {
+                    medical.set(medical.get() + 1);
+                    3
+                },
+                || {
+                    dictation.set(dictation.get() + 1);
+                    match fail {
+                        true => Err("disk full".to_string()),
+                        false => Ok(()),
+                    }
+                },
+            )
+        };
+        // only the medical set: its orphaned edits are reported
+        assert_eq!(run(&[SetKind::Medical], false), 3);
+        assert_eq!((medical.get(), dictation.get()), (1, 0));
+        // only the dictation set: no medical reload, no orphaned edits
+        assert_eq!(run(&[SetKind::Dictation], false), 0);
+        assert_eq!((medical.get(), dictation.get()), (1, 1));
+        // both, the dictation switch failing: the medical count survives
+        assert_eq!(run(&[SetKind::Medical, SetKind::Dictation], true), 3);
+        assert_eq!((medical.get(), dictation.get()), (2, 2));
+        // nothing changed: nothing reloads
+        assert_eq!(run(&[], false), 0);
+        assert_eq!((medical.get(), dictation.get()), (2, 2));
     }
 }
