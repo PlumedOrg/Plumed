@@ -9,6 +9,7 @@ import { Button } from '@/components/button';
 import { Input } from '@/components/input';
 import { useTranslation } from '@/i18n';
 import clsx from 'clsx';
+import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
 
 interface LocalApiStatus {
     enabled: boolean;
@@ -17,12 +18,10 @@ interface LocalApiStatus {
     token: string;
 }
 
-// The Rust default of `local_api_port`.
-const DEFAULT_LOCAL_API_PORT = 4800;
-
 /** Plumed fork: the OpenAI-compatible transcription API on 127.0.0.1 (off by default). */
 export const LocalApiSettings = () => {
     const { t } = useTranslation();
+    const defaults = useSettingDefaults();
     const [status, setStatus] = useState<LocalApiStatus | null>(null);
     const [port, setPort] = useState('');
 
@@ -102,7 +101,7 @@ export const LocalApiSettings = () => {
                             ? t('Stopped')
                             : t('Listening on http://127.0.0.1:{{port}}/v1', { port: status.running_port })}
                     </span>
-                    <SettingsUI.Default value={String(DEFAULT_LOCAL_API_PORT)} />
+                    {defaults && <SettingsUI.Default value={String(defaults.local_api_port)} />}
                 </div>
                 <div className="flex items-center gap-2">
                     <span className="w-24 text-muted-foreground">{t('API key')}</span>

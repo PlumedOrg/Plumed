@@ -17,8 +17,8 @@ interface SectionProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 interface DescriptionProps extends React.HTMLAttributes<HTMLDivElement> {
-    /** Human label of the factory value, shown last as "Default: ...". */
-    factoryDefault?: string;
+    /** Human label of the factory value, shown last as "Default: ..." (nothing while `null`, e.g. still loading). */
+    factoryDefault?: string | null;
 }
 
 // Plumed fork (written with Claude Code): every setting ends its description

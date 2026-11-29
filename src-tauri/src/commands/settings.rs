@@ -8,6 +8,13 @@ pub fn get_all_settings(app: AppHandle) -> Result<AppSettings, String> {
     Ok(crate::settings::load_settings(&app))
 }
 
+/// Plumed fork: the factory settings, so the settings pages show the real
+/// defaults in their "Default: ..." lines instead of copies that drift.
+#[command]
+pub fn get_setting_defaults() -> AppSettings {
+    AppSettings::default()
+}
+
 #[command]
 pub fn get_current_language(app: AppHandle) -> Result<String, String> {
     let s = crate::settings::load_settings(&app);

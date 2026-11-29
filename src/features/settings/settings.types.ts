@@ -55,4 +55,8 @@ export interface ShortcutSettings {
     cancel_shortcut: string;
 }
 
-export interface AppSettings extends SystemSettings, ShortcutSettings {}
+export interface AppSettings extends SystemSettings, ShortcutSettings {
+    // Plumed fork: never exported, so not in SystemSettings (the token is left out on purpose)
+    local_api_enabled: boolean;
+    local_api_port: number;
+}

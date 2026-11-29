@@ -7,13 +7,12 @@ import { Volume1, Volume2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { UNSUPPORTED_REASONS } from './lower-output-settings.helpers';
 import { useLowerOutputState } from './hooks/use-lower-output-state';
-
-// Plumed fork: the Rust default of `output_volume_while_recording`.
-const DEFAULT_OUTPUT_VOLUME = 50;
+import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
 
 export const LowerOutputSettings = () => {
     const { t } = useTranslation();
     const { lowerOutput, volumePercent, unsupportedReason, handleToggle, handleVolumeChange } = useLowerOutputState();
+    const defaults = useSettingDefaults();
 
     const isSupported = unsupportedReason === null;
     const volumeEnabled = lowerOutput && isSupported;
@@ -47,7 +46,7 @@ export const LowerOutputSettings = () => {
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item className={clsx(!volumeEnabled && 'opacity-50')}>
-                <SettingsUI.Description factoryDefault={formatVolume(DEFAULT_OUTPUT_VOLUME)}>
+                <SettingsUI.Description factoryDefault={defaults && formatVolume(defaults.output_volume_while_recording)}>
                     <Typography.Title className="flex items-center gap-2">
                         <Volume2 className="w-4 h-4 text-muted-foreground" />
                         {t('Volume while recording')}

@@ -479,6 +479,7 @@ pub fn run() {
             read_murmure_file,
             write_murmure_file,
             get_all_settings,
+            get_setting_defaults,
             set_show_in_dock,
             get_linux_session_type,
             get_linux_distro_info,

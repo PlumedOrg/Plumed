@@ -6,14 +6,14 @@ import { Typography } from '@/components/typography';
 import { Music, Music2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useSoundSettingsState } from './hooks/use-sound-settings-state';
+import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
 
-// Plumed fork: the factory volume, the Rust default of `sound_volume`.
-const DEFAULT_SOUND_VOLUME = 50;
 const formatPercent = (percent: number) => `${percent}%`;
 
 export const SoundSettings = () => {
     const { t } = useTranslation();
     const { soundEnabled, soundVolume, handleToggle, handleVolumeChange } = useSoundSettingsState();
+    const defaults = useSettingDefaults();
 
     return (
         <>
@@ -29,7 +29,7 @@ export const SoundSettings = () => {
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item className={clsx(!soundEnabled && 'opacity-50')}>
-                <SettingsUI.Description factoryDefault={formatPercent(DEFAULT_SOUND_VOLUME)}>
+                <SettingsUI.Description factoryDefault={defaults && formatPercent(defaults.sound_volume)}>
                     <Typography.Title className="flex items-center gap-2">
                         <Music2 className="w-4 h-4 text-muted-foreground" />
                         {t('Sound effects volume')}

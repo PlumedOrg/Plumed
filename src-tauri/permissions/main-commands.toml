@@ -28,6 +28,7 @@ permissions = [
     "allow-read-murmure-file",
     "allow-write-murmure-file",
     "allow-get-all-settings",
+    "allow-get-setting-defaults",
     "allow-set-show-in-dock",
     "allow-get-linux-session-type",
     "allow-get-linux-distro-info",
