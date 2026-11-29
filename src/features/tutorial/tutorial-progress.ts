@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { HistoryEntry } from '@/features/home/history/hooks/use-history-state';
 import type { AppSettings } from '@/features/settings/settings.types';
+import { escapeRegExp } from '@/utils/escape-reg-exp';
 import { TUTORIAL_STEPS, TutorialStep } from './tutorial.data';
 
 // Plumed fork (written with Claude Code): the tutorial steps already done, in
@@ -18,7 +19,8 @@ const notify = () => window.dispatchEvent(new Event(CHANGED_EVENT));
 /**
  * Lower case, curly apostrophes made straight, spaces (no-break ones included)
  * collapsed, line breaks kept. Same as `normalize` in the Rust test
- * `medical::tutorial_tests`.
+ * `medical::tutorial_tests` (which matches strictly: the rules alone add no
+ * punctuation).
  * Example: normalizeWritten("  Traitement\u00a0:  paracétamol ") gives "traitement : paracétamol".
  */
 const normalizeWritten = (text: string): string =>
@@ -35,14 +37,22 @@ const normalizeWritten = (text: string): string =>
         .trim()
         .toLowerCase();
 
+/** Punctuation the model adds on its own (a comma after "À l'entrée"), with an optional space before it. */
+const EXTRA_PUNCTUATION = '(?: ?[,.;:!?])*';
+
 /**
  * Whether Plumed wrote `target`: the final text of the dictation, after every
- * correction, contains it (case and spaces aside).
- * Example: "Le patient est calme, il dort." writes "Le patient est calme, il dort";
- * "Le patient est calme virgule il dort" does not.
+ * correction, contains it (case and spaces aside). The text may hold extra
+ * punctuation the target lacks, since the model punctuates by itself, but
+ * every character of the target, its punctuation included, is required.
+ * Example: "À l'entrée, TA : 120/80." and "Attention, allergie !" write
+ * "À l'entrée TA : 120/80" and "Attention allergie !";
+ * "Le patient est calme virgule il dort" does not write "Le patient est calme, il dort".
  */
-export const writesTarget = (written: string, target: string): boolean =>
-    normalizeWritten(written).includes(normalizeWritten(target));
+export const writesTarget = (written: string, target: string): boolean => {
+    const pattern = Array.from(normalizeWritten(target)).map(escapeRegExp).join(EXTRA_PUNCTUATION);
+    return new RegExp(pattern).test(normalizeWritten(written));
+};
 
 /** Whether a text template replaced something in this dictation (its last step changed the text). */
 const expandedTemplate = (entry: HistoryEntry): boolean => {

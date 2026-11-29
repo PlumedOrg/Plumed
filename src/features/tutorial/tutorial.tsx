@@ -7,6 +7,7 @@ import { Page } from '@/components/page';
 import { Textarea } from '@/components/textarea';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
+import { escapeRegExp } from '@/utils/escape-reg-exp';
 import { CONTEXT_EXAMPLE, TUTORIAL_STEPS, TutorialSection, TutorialStep } from './tutorial.data';
 import {
     completeCurrentStep,
@@ -56,7 +57,7 @@ const useSectionTexts = (): Record<TutorialSection, { title: string; intro?: str
  * Example: highlight("Le patient virgule il dort", ['virgule']) shows "virgule" in violet.
  */
 const highlight = (text: string, commands: string[]): ReactNode[] => {
-    const escaped = commands.map((command) => command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const escaped = commands.map(escapeRegExp);
     return text.split(new RegExp(`(${escaped.join('|')})`, 'i')).map((part, index) =>
         // split with a capturing group: the odd parts are the commands
         index % 2 === 1 ? (

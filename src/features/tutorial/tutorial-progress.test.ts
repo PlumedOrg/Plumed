@@ -15,6 +15,20 @@ describe('writesTarget', () => {
         expect(writesTarget('Le patient est calme virgule il dort', 'Le patient est calme, il dort')).toBe(false);
     });
 
+    it('accepts punctuation the model added on its own', () => {
+        expect(writesTarget("À l'entrée, TA : 120/80.", "À l'entrée TA : 120/80")).toBe(true);
+        expect(writesTarget('Au repos, SpO2 98%.', 'Au repos SpO2 98%')).toBe(true);
+        expect(writesTarget('Au repos , FC 75 bpm', 'Au repos FC 75 bpm')).toBe(true);
+        expect(writesTarget('Attention, allergie !', 'Attention allergie !')).toBe(true);
+    });
+
+    it('still needs the punctuation of the target', () => {
+        expect(writesTarget('Le patient est calme il dort', 'Le patient est calme, il dort')).toBe(false);
+        expect(writesTarget('Le patient est calme, il dort', 'Le patient est calme. Il dort')).toBe(false);
+        expect(writesTarget('Retour à domicile', 'Retour à domicile.')).toBe(false);
+        expect(writesTarget('Le patient (45 ans) est arrivé', 'Le patient (45 ans) est arrivé')).toBe(true);
+    });
+
     it('keeps line breaks meaningful', () => {
         expect(writesTarget('Bilan\nNormal', 'Bilan\nnormal')).toBe(true);
         expect(writesTarget('Bilan normal', 'Bilan\nnormal')).toBe(false);
