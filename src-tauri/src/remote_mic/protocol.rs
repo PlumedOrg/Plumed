@@ -421,6 +421,8 @@ impl Pairing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remote_mic::incoming::test_audio::{opus_tone, start};
+    use plumed_relay_protocol::codec;
 
     /// A fake phone that scanned the QR code.
     struct Phone {
@@ -622,10 +624,9 @@ mod tests {
     #[test]
     fn an_opus_recording_is_decoded() {
         let (mut p, mut phone) = bound();
-        let mut start = 16000u32.to_be_bytes().to_vec();
-        start.push(plumed_relay_protocol::codec::OPUS);
-        p.on_frame(phone.op(op::START, &start)).unwrap();
-        let (_, payloads) = crate::remote_mic::incoming::test_audio::opus_tone(16000);
+        p.on_frame(phone.op(op::START, &start(16000, codec::OPUS)))
+            .unwrap();
+        let (_, payloads) = opus_tone(16000);
         p.on_frame(phone.op(op::AUDIO, &payloads[0])).unwrap();
         let step = p.on_frame(phone.op(op::END, &[])).unwrap();
         match step.event {
@@ -634,6 +635,56 @@ mod tests {
             }
             _ => panic!("expected a recording"),
         }
+    }
+
+    #[test]
+    fn the_codec_can_change_from_one_recording_to_the_next() {
+        let (mut p, mut phone) = bound();
+        let (_, payloads) = opus_tone(16000);
+        p.on_frame(phone.op(op::START, &start(16000, codec::OPUS)))
+            .unwrap();
+        p.on_frame(phone.op(op::AUDIO, &payloads[0])).unwrap();
+        // The phone fell back to PCM (encoder failure): the new START drops
+        // the unfinished Opus recording
+        p.on_frame(phone.op(op::START, &start(16000, codec::PCM)))
+            .unwrap();
+        p.on_frame(phone.op(op::AUDIO, &[1, 0])).unwrap();
+        let step = p.on_frame(phone.op(op::END, &[])).unwrap();
+        assert_eq!(
+            step.event,
+            Some(Event::Recording {
+                pcm: vec![1],
+                sample_rate: 16000
+            })
+        );
+        p.on_frame(phone.op(op::START, &start(16000, codec::OPUS)))
+            .unwrap();
+        p.on_frame(phone.op(op::AUDIO, &payloads[1])).unwrap();
+        let step = p.on_frame(phone.op(op::END, &[])).unwrap();
+        match step.event {
+            Some(Event::Recording { pcm, .. }) => assert_eq!(pcm.len(), 5 * 320),
+            _ => panic!("expected a recording"),
+        }
+    }
+
+    #[test]
+    fn a_recording_the_desktop_cannot_decode_is_ignored() {
+        let (mut p, mut phone) = bound();
+        // Unknown codec, then Opus at a rate it cannot decode
+        for refused in [start(16000, 2), start(44100, codec::OPUS)] {
+            p.on_frame(phone.op(op::START, &refused)).unwrap();
+            p.on_frame(phone.op(op::AUDIO, &[1, 0])).unwrap();
+            let step = p.on_frame(phone.op(op::END, &[])).unwrap();
+            assert!(step.event.is_none());
+            assert_eq!(step.send.len(), 1);
+            assert_eq!(phone.open(&step.send[0]).unwrap().1, op::ACK);
+        }
+        // The next valid START works
+        p.on_frame(phone.op(op::START, &start(16000, codec::PCM)))
+            .unwrap();
+        p.on_frame(phone.op(op::AUDIO, &[1, 0])).unwrap();
+        let step = p.on_frame(phone.op(op::END, &[])).unwrap();
+        assert!(step.event.is_some());
     }
 
     #[test]

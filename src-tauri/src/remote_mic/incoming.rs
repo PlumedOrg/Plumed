@@ -21,6 +21,11 @@ struct Opus {
     out: Vec<f32>,
 }
 
+/// Decoder output (nominally -1.0..=1.0) to a pcm-s16 sample, clamped.
+fn to_i16(sample: f32) -> i16 {
+    (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16
+}
+
 impl Incoming {
     /// From a START payload; `None` for a bad rate or an unknown codec
     /// (the recording is then ignored up to the next START).
@@ -60,9 +65,7 @@ impl Incoming {
             }
             match opus.decoder.decode(packet, opus.out.len(), &mut opus.out) {
                 Ok(n) => {
-                    let samples = opus.out[..n]
-                        .iter()
-                        .map(|s| (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16);
+                    let samples = opus.out[..n].iter().map(|&s| to_i16(s));
                     if !accumulate_samples(&mut self.pcm, samples) {
                         return;
                     }
@@ -77,6 +80,13 @@ impl Incoming {
 #[cfg(test)]
 pub(crate) mod test_audio {
     use rusty_opus::{Application, OpusEncoder};
+
+    /// START payload with a codec byte.
+    pub(crate) fn start(rate: u32, codec: u8) -> Vec<u8> {
+        let mut payload = rate.to_be_bytes().to_vec();
+        payload.push(codec);
+        payload
+    }
 
     /// 1 s of a 440 Hz tone at `rate`, as `len(u16 BE) || packet` AUDIO payloads of 5 packets.
     pub(crate) fn opus_tone(rate: u32) -> (Vec<f32>, Vec<Vec<u8>>) {
@@ -113,14 +123,9 @@ pub(crate) mod test_audio {
 
 #[cfg(test)]
 mod tests {
-    use super::test_audio::opus_tone;
+    use super::test_audio::{opus_tone, start};
     use super::*;
-
-    fn start(rate: u32, codec: u8) -> Vec<u8> {
-        let mut payload = rate.to_be_bytes().to_vec();
-        payload.push(codec);
-        payload
-    }
+    use crate::remote_mic::audio::MAX_SAMPLES;
 
     #[test]
     fn a_start_without_codec_byte_is_pcm() {
@@ -159,6 +164,16 @@ mod tests {
                 "{rate} Hz: energy ratio {}",
                 got / sent
             );
+            // and the same pitch: 440 Hz crosses zero 880 times a second
+            let crossings = rec.pcm[skip..]
+                .windows(2)
+                .filter(|w| (w[0] < 0) != (w[1] < 0))
+                .count() as f32;
+            let expected = 880.0 * 0.9;
+            assert!(
+                (crossings / expected - 1.0).abs() < 0.02,
+                "{rate} Hz: {crossings} zero crossings"
+            );
         }
     }
 
@@ -172,5 +187,83 @@ mod tests {
         assert!(rec.pcm.is_empty());
         rec.push(&payloads[0]);
         assert_eq!(rec.pcm.len(), 5 * 320);
+    }
+
+    #[test]
+    fn pcm_drops_a_trailing_odd_byte() {
+        let mut rec = Incoming::start(&start(16000, codec::PCM)).unwrap();
+        rec.push(&[0x01, 0x00, 0x02]);
+        assert_eq!(rec.pcm, vec![1]);
+    }
+
+    #[test]
+    fn empty_opus_packets_are_skipped() {
+        let (_, payloads) = opus_tone(16000);
+        let mut rec = Incoming::start(&start(16000, codec::OPUS)).unwrap();
+        rec.push(&[0x00, 0x00]);
+        rec.push(&[]);
+        assert!(rec.pcm.is_empty());
+        let mut with_empty = vec![0x00, 0x00];
+        with_empty.extend_from_slice(&payloads[0]);
+        rec.push(&with_empty);
+        assert_eq!(rec.pcm.len(), 5 * 320);
+    }
+
+    #[test]
+    fn both_codecs_stop_growing_at_the_sample_cap() {
+        let mut pcm = Incoming::start(&start(16000, codec::PCM)).unwrap();
+        pcm.pcm = vec![0; MAX_SAMPLES - 1];
+        // Two samples would pass the cap: the whole payload is dropped
+        pcm.push(&[1, 0, 2, 0]);
+        assert_eq!(pcm.pcm.len(), MAX_SAMPLES - 1);
+        pcm.push(&[1, 0]);
+        assert_eq!(pcm.pcm.len(), MAX_SAMPLES);
+
+        let (_, payloads) = opus_tone(16000);
+        let mut opus = Incoming::start(&start(16000, codec::OPUS)).unwrap();
+        // Room for one 20 ms packet (320 samples) and a bit
+        opus.pcm = vec![0; MAX_SAMPLES - 400];
+        opus.push(&payloads[0]);
+        assert_eq!(opus.pcm.len(), MAX_SAMPLES - 80);
+        opus.push(&payloads[1]);
+        assert_eq!(opus.pcm.len(), MAX_SAMPLES - 80);
+    }
+
+    #[test]
+    fn random_payloads_neither_panic_nor_break_the_decoder() {
+        // Deterministic xorshift, no dependency
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let (_, payloads) = opus_tone(48000);
+        let mut rec = Incoming::start(&start(48000, codec::OPUS)).unwrap();
+        for i in 0..2000 {
+            let len = (next() % 1300) as usize;
+            let mut payload: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+            // Half of them well framed, so the decoder sees garbage packets
+            if i % 2 == 0 && len >= 2 {
+                let inner = (len - 2) as u16;
+                payload[..2].copy_from_slice(&inner.to_be_bytes());
+            }
+            rec.push(&payload);
+        }
+        // At most one 120 ms packet per 3 bytes of payload
+        assert!(rec.pcm.len() <= 2000 * 1300 / 3 * MAX_PACKET_SAMPLES);
+        let before = rec.pcm.len();
+        rec.push(&payloads[0]);
+        assert_eq!(rec.pcm.len() - before, 5 * 960);
+    }
+
+    #[test]
+    fn decoded_samples_are_clamped() {
+        assert_eq!(to_i16(0.0), 0);
+        assert_eq!(to_i16(1.0), i16::MAX);
+        assert_eq!(to_i16(3.0), i16::MAX);
+        assert_eq!(to_i16(-3.0), -i16::MAX);
+        assert_eq!(to_i16(f32::NAN), 0);
     }
 }

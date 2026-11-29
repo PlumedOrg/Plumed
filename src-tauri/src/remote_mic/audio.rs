@@ -5,7 +5,7 @@ use crate::audio::pipeline::{record_dictation, DictationAudio};
 use crate::history::StepTrace;
 
 const CHUNK_SAMPLES: usize = 960_000;
-const MAX_SAMPLES: usize = 19_200_000;
+pub(crate) const MAX_SAMPLES: usize = 19_200_000;
 
 /// Accumulate raw PCM bytes (Int16 LE) into the buffer.
 /// Returns `true` if samples were added, `false` if the buffer is full.
