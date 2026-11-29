@@ -25,10 +25,20 @@ pub fn is_dictation_recording() -> bool {
     !is_recording_idle()
 }
 
+/// Error of `transcribe_audio_file` during a meeting, matched by the frontend.
+pub const MEETING_BUSY: &str = "meeting-busy";
+
 /// Transcribes an audio file like a dictation (corrections, history) and
 /// copies the text. Returns the text.
 #[command]
 pub async fn transcribe_audio_file(app: AppHandle, path: PathBuf) -> Result<String, String> {
+    // Plumed fork (written with Claude Code): the meeting holds the model
+    if app
+        .state::<crate::meeting::state::MeetingState>()
+        .refuses(&app, "File transcription")
+    {
+        return Err(MEETING_BUSY.to_string());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let text = crate::audio::pipeline::transcribe_file_as_dictation(&app, &path)
             .map_err(|e| format!("{e:#}"))?;

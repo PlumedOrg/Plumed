@@ -811,5 +811,6 @@
     "Read each sentence out loud with your shortcut: the next one appears once Plumed writes the expected text.": "Lisez chaque phrase à voix haute avec votre raccourci : la suivante apparaît dès que Plumed a écrit le texte attendu.",
     "Default: {{value}}.": "Défaut : {{value}}.",
     "{{value}}, on Wayland: {{wayland}}": "{{value}}, sous Wayland : {{wayland}}",
-    "{{value}}, on Wayland outside KDE, Hyprland and sway: {{wayland}}": "{{value}}, sous Wayland hors KDE, Hyprland et sway : {{wayland}}"
+    "{{value}}, on Wayland outside KDE, Hyprland and sway: {{wayland}}": "{{value}}, sous Wayland hors KDE, Hyprland et sway : {{wayland}}",
+    "Stop the meeting to use Dicter or the Tutorial again": "Arrêtez la réunion pour utiliser à nouveau Dicter ou le tutoriel"
 }

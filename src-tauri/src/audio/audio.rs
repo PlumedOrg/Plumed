@@ -31,10 +31,8 @@ pub fn record_audio_with(app: &AppHandle, copy_only: bool) {
     // and the microphone, a dictation would compete with it.
     if app
         .state::<crate::meeting::state::MeetingState>()
-        .is_running()
+        .refuses(app, "Recording")
     {
-        warn!("Recording refused: a meeting is being transcribed");
-        show_recording_notification(app, "meeting-busy", String::new());
         return;
     }
     let state = app.state::<AudioState>();

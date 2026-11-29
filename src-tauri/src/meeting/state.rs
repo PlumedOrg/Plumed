@@ -207,6 +207,17 @@ impl MeetingState {
         }
     }
 
+    /// Refuses a dictation while a meeting runs (the model and microphone are
+    /// taken): logs `what` and shows the overlay error. True when refused.
+    pub fn refuses(&self, app: &AppHandle, what: &str) -> bool {
+        if !self.is_running() {
+            return false;
+        }
+        warn!("{what} refused: a meeting is being transcribed");
+        crate::audio::show_recording_notification(app, "meeting-busy", String::new());
+        true
+    }
+
     /// A recording is running or its last chunks are still transcribed.
     pub fn is_running(&self) -> bool {
         self.recording
@@ -303,4 +314,46 @@ fn spawn_feeder(
         }
         chunker.flush_remaining();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MeetingState, Recording};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{mpsc, Arc};
+
+    fn with_worker(worker: std::thread::JoinHandle<()>) -> MeetingState {
+        let state = MeetingState::default();
+        *state.recording.lock() = Some(Recording {
+            recorder: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+            worker,
+        });
+        state
+    }
+
+    #[test]
+    fn running_only_while_the_worker_transcribes() {
+        assert!(!MeetingState::default().is_running());
+        let (tx, rx) = mpsc::channel::<()>();
+        let state = with_worker(std::thread::spawn(move || {
+            let _ = rx.recv();
+        }));
+        assert!(state.is_running());
+        drop(tx);
+        let worker = state.recording.lock().take().unwrap().worker;
+        worker.join().unwrap();
+        let state = with_worker(std::thread::spawn(|| {}));
+        while !state
+            .recording
+            .lock()
+            .as_ref()
+            .unwrap()
+            .worker
+            .is_finished()
+        {
+            std::thread::yield_now();
+        }
+        assert!(!state.is_running());
+    }
 }

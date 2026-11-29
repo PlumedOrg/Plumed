@@ -184,15 +184,8 @@ pub(crate) fn toggle_recording_action<F>(
 /// model and the microphone are taken, so no recording starts and the
 /// overlay says why.
 fn meeting_busy(app: &AppHandle) -> bool {
-    if !app
-        .state::<crate::meeting::state::MeetingState>()
-        .is_running()
-    {
-        return false;
-    }
-    warn!("Recording refused: a meeting is being transcribed");
-    crate::audio::show_recording_notification(app, "meeting-busy", String::new());
-    true
+    app.state::<crate::meeting::state::MeetingState>()
+        .refuses(app, "Recording")
 }
 
 /// Starts a recording unless `busy` refuses it; then the source stays idle so

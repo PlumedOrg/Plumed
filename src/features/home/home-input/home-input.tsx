@@ -64,6 +64,11 @@ const FileButton = () => {
                 toast.success(t('Text copied to the clipboard'));
             }
         } catch (e) {
+            // the Rust MEETING_BUSY error of transcribe_audio_file
+            if (e === 'meeting-busy') {
+                toast.error(t('Stop the meeting to use Dicter or the Tutorial again'));
+                return;
+            }
             toast.error(`${t('Could not transcribe the file')}: ${String(e)}`);
         } finally {
             setBusy(false);
