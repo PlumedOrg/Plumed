@@ -35,7 +35,7 @@ const isSection = (value: string): value is TutorialSection => (SECTIONS as stri
  * The sentences live in tutorial-steps.json, shared with the Rust test
  * `medical::tutorial_tests`, which runs each `read` through the default
  * corrections and checks it gives `target`.
- * Example: TUTORIAL_STEPS[0] is { id: 'virgule', read: 'Le patient est calme virgule il dort', target: 'Le patient est calme, il dort', ... }.
+ * Example: TUTORIAL_STEPS[0] is { id: 'virgule', read: 'Le patient est calme ce matin virgule il dort bien depuis hier soir', target: 'Le patient est calme ce matin, il dort bien depuis hier soir', ... }.
  */
 export const TUTORIAL_STEPS: TutorialStep[] = steps.map((step) => {
     if (!isSection(step.section)) {
