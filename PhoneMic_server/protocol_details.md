@@ -101,7 +101,7 @@ Le téléphone renvoie ses POST jusqu'à obtenir un `204`, mais un paquet peut e
 
 - L'ordinateur n'accepte que des paquets contigus (`seq == dernier + 1`). Un paquet qui suit un trou est ignoré : un enregistrement n'est donc jamais transcrit amputé (un « pas » manquant inverse le sens d'une phrase).
 - Il envoie ACK(dernier `seq` reçu dans l'ordre) tous les 16 paquets, à chaque END, et au premier paquet ignoré pour un trou.
-- Le téléphone garde chaque paquet envoyé jusqu'à son acquittement. Si le plus ancien n'est pas acquitté au bout de 4 s (et que sa propre file d'envoi est vide), il renvoie tous ceux qui restent, dans l'ordre. Au-delà de 8 Mio en attente (environ 4 minutes d'audio), il les abandonne.
+- Le téléphone garde chaque paquet envoyé jusqu'à son acquittement. Si le plus ancien n'est pas acquitté au bout de 4 s (et que sa propre file d'envoi est vide), il renvoie tous ceux qui restent, dans l'ordre. Au-delà de 8 Mio en attente (environ 4 minutes d'audio en PCM, plus de 30 minutes en Opus), il les abandonne.
 - Seul un START peut sauter un trou : il abandonne l'enregistrement inachevé. Le téléphone peut ainsi toujours repartir, y compris après un rechargement qui fait sauter sa numérotation (ci-dessous).
 
 Le téléphone conserve sa session dans IndexedDB ; il y enregistre une borne `seq` en avance de 2^20 sur le dernier numéro envoyé, pour qu'après un rechargement il ne réutilise jamais un numéro déjà émis.
@@ -110,8 +110,8 @@ Le téléphone conserve sa session dans IndexedDB ; il y enregistre une borne `s
 
 | op | Sens | Payload | Signification |
 | --- | --- | --- | --- |
-| `0x01` START | téléphone -> ordinateur | `sample_rate(u32 BE)`, 8000 à 96000 | Début d'un enregistrement. Un START sans END préalable abandonne l'enregistrement précédent |
-| `0x02` AUDIO | téléphone -> ordinateur | PCM mono s16le | Échantillons de l'enregistrement en cours |
+| `0x01` START | téléphone -> ordinateur | `sample_rate(u32 BE)`, 8000 à 96000, puis `codec(u8)` facultatif (voir « Codecs audio ») | Début d'un enregistrement. Un START sans END préalable abandonne l'enregistrement précédent |
+| `0x02` AUDIO | téléphone -> ordinateur | PCM mono s16le, ou paquets Opus selon le codec du START | Audio de l'enregistrement en cours |
 | `0x03` END | téléphone -> ordinateur | vide | Enregistrement terminé : à transcrire |
 | `0x04` CANCEL | téléphone -> ordinateur | vide | Abandonner l'enregistrement en cours |
 | `0x10` BOUND | ordinateur -> téléphone | `{room}.{secret du téléphone}` (ASCII) | Appairage confirmé ; désigne le salon privé où le téléphone doit se déplacer |
@@ -119,6 +119,16 @@ Le téléphone conserve sa session dans IndexedDB ; il y enregistre une borne `s
 | `0x12` DENIED | ordinateur -> téléphone | vide | Appairage refusé (ou laissé expirer) |
 | `0x13` REPLACED | ordinateur -> téléphone | vide | Un autre téléphone a été appairé à la place |
 | `0x14` ACK | ordinateur -> téléphone | `seq(u64 BE)` | Dernier paquet du téléphone reçu sans trou avant lui (voir ci-dessus) |
+
+### Codecs audio
+
+Le dernier octet du START donne le codec de l'enregistrement : `0` PCM mono s16le (aussi lorsque l'octet est absent, comme avec les pages antérieures à Opus), `1` Opus. Le relais ne voit pas ce choix, il est chiffré.
+
+- Opus : la page encode avec WebCodecs (`AudioEncoder`, environ 32 kbit/s, trames de 20 ms) au débit du START, qui doit être 8000, 12000, 16000, 24000 ou 48000 Hz. Chaque AUDIO contient une suite de `len(u16 BE) || paquet Opus`, au plus 100 ms et 1200 octets. L'ordinateur décode au fil de l'eau vers le même tampon PCM que pour le PCM brut.
+- PCM : utilisé quand le navigateur n'a pas WebCodecs ou refuse cette configuration (`AudioEncoder.isConfigSupported`), ou pour les débits non pris en charge par Opus. Après une erreur de l'encodeur, l'enregistrement en cours est annulé (CANCEL) et les suivants partent en PCM.
+- Le téléphone n'envoie END qu'après avoir vidé l'encodeur (`flush`), et un nouvel enregistrement ne commence qu'une fois le précédent entièrement envoyé.
+- Ce n'est pas un changement de `PROTOCOL_VERSION` : le relais ignore le contenu des paquets, et seule la page de la version que l'application désigne (`PAGE_VERSION`) envoie l'octet de codec, donc une application ne reçoit jamais un codec qu'elle ne connaît pas.
+- Statistiques : le relais devine le codec de chaque salon d'après la taille des paquets (un paquet de 1500 octets ou plus signifie PCM) et journalise une fois par jour le nombre de salons de chaque type, pour savoir un jour si le PCM peut être abandonné (`server/src/codec_stats.rs`). Le téléphone n'annonce pas son codec en clair : si le PCM devenait rare, cela permettrait de repérer ses utilisateurs.
 
 ## 6. Messages texte (non chiffrés)
 

@@ -6,6 +6,15 @@
     "binary": "010203",
     "encoded": "00000000107b2274797065223a227374616c65227d0100000003010203"
   },
+  "start": {
+    "sample_rate": 16000,
+    "codec": 1,
+    "encoded": "00003e8001"
+  },
+  "opus_audio": {
+    "packets": ["aabbcc", "dd"],
+    "encoded": "0003aabbcc0001dd"
+  },
   "inner": {
     "seq": 258,
     "op": 2,

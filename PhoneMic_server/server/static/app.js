@@ -6,11 +6,12 @@
 // then every frame is AES-GCM encrypted:
 // IV || AES-GCM(seq || op || payload). The relay never sees the key.
 
-import { OP, sealInner, openInner, u32be, parseRoom, parseAck } from './wire.js';
+import { OP, sealInner, openInner, parseRoom, parseAck } from './wire.js';
 import { Outbox } from './outbox.js';
 import * as crypto from './crypto.js';
 import { Relay } from './relay.js';
-import { Capture, decodeFile, FileTooLarge, toPcm16, TARGET_RATE } from './audio.js';
+import { Capture, decodeFile, FileTooLarge, TARGET_RATE } from './audio.js';
+import { Recording } from './encoder.js';
 import { Vad } from './vad.js';
 import * as store from './store.js';
 import { t, setLang, applyStatic } from './i18n.js';
@@ -58,6 +59,9 @@ const rec = {
     active: false,
     paused: false,
     vad: null,
+    // The recording being sent (encoder.js), and what the last one has left to send
+    recording: null,
+    tail: Promise.resolve(),
     samples: 0,
     sendingFile: false,
     pressedAt: 0,
@@ -311,15 +315,31 @@ async function start() {
 
 // --------------------------------------------------------------- recording
 
+/** The promise lets a file wait for the encoder. */
 function sendAudio(samples) {
-    if (samples.length === 0) return;
+    if (rec.recording === null) return Promise.resolve();
     rec.samples += samples.length;
-    sendOp(OP.AUDIO, toPcm16(samples));
+    return rec.recording.push(samples);
 }
 
 function beginUtterance(rate) {
     rec.samples = 0;
-    sendOp(OP.START, u32be(rate));
+    // An unfinished recording is dropped by the desktop when this one starts
+    endUtterance('abandon');
+    rec.recording = new Recording(rate, {
+        send: sendOp,
+        after: rec.tail,
+        onError: (e) => notice('encoder_error', { error: e instanceof Error ? e.message : String(e) }),
+    });
+}
+
+/** how: 'finish' (END), 'cancel' (CANCEL) or 'abandon' (nothing sent). */
+function endUtterance(how) {
+    if (rec.recording !== null) {
+        rec.tail = rec.recording[how]();
+        rec.recording = null;
+    }
+    return rec.tail;
 }
 
 function onChunk(samples) {
@@ -346,11 +366,11 @@ function onVadEvent(event) {
             sendAudio(event.samples);
             break;
         case 'end':
-            sendOp(OP.END);
+            endUtterance('finish');
             setState('state_listening');
             break;
         case 'cancel':
-            sendOp(OP.CANCEL);
+            endUtterance('cancel');
             setState('state_listening');
             break;
         default:
@@ -396,7 +416,7 @@ async function startManual() {
 
 function stopManual() {
     if (!rec.active) return;
-    sendOp(OP.END);
+    endUtterance('finish');
     stopMic();
     setState('state_idle');
 }
@@ -469,9 +489,9 @@ async function sendFile(file) {
         const samples = await decodeFile(file, MAX_UTTERANCE_SECONDS);
         beginUtterance(TARGET_RATE);
         for (let at = 0; at < samples.length; at += FILE_CHUNK_SAMPLES) {
-            sendAudio(samples.subarray(at, at + FILE_CHUNK_SAMPLES));
+            await sendAudio(samples.subarray(at, at + FILE_CHUNK_SAMPLES));
         }
-        await sendOp(OP.END);
+        await endUtterance('finish');
         setState('state_idle');
     } catch (e) {
         setState('state_idle');

@@ -84,10 +84,27 @@ export function openInner(plain) {
     };
 }
 
-/** Payload of OP.START. */
-export function u32be(n) {
-    const out = new Uint8Array(4);
-    new DataView(out.buffer).setUint32(0, n);
+/** Audio codec of a recording, the last byte of the OP.START payload. */
+export const CODEC = Object.freeze({ PCM: 0, OPUS: 1 });
+
+/** Payload of OP.START: sample_rate(u32 BE) || codec(u8). */
+export function startPayload(rate, codec) {
+    const out = new Uint8Array(5);
+    new DataView(out.buffer).setUint32(0, rate);
+    out[4] = codec;
+    return out;
+}
+
+/** Payload of an Opus OP.AUDIO: each packet as len(u16 BE) || packet. */
+export function packOpus(packets) {
+    const out = new Uint8Array(packets.reduce((n, p) => n + 2 + p.length, 0));
+    const view = new DataView(out.buffer);
+    let at = 0;
+    for (const p of packets) {
+        view.setUint16(at, p.length);
+        out.set(p, at + 2);
+        at += 2 + p.length;
+    }
     return out;
 }
 

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PROTOCOL_VERSION, encode, decode, sealInner, openInner, parseRoom, parseAck } from '../static/wire.js';
+import { PROTOCOL_VERSION, encode, decode, sealInner, openInner, parseRoom, parseAck, CODEC, startPayload, packOpus } from '../static/wire.js';
 
 const vectors = JSON.parse(readFileSync(new URL('../../protocol/test-vectors.json', import.meta.url)));
 const hex = (s) => Uint8Array.from(Buffer.from(s, 'hex'));
@@ -46,4 +46,12 @@ test('protocol version matches the shared vector', () => {
 test('ACK payload is a u64 BE sequence number', () => {
     assert.equal(parseAck(Uint8Array.from([0, 0, 0, 0, 0, 0, 1, 2])), 258);
     assert.equal(parseAck(Uint8Array.from([1, 2])), null);
+});
+
+test('START and Opus AUDIO payloads match Rust parsing', () => {
+    const start = vectors.start;
+    assert.equal(start.codec, CODEC.OPUS);
+    assert.equal(toHex(startPayload(start.sample_rate, start.codec)), start.encoded);
+    const opus = vectors.opus_audio;
+    assert.equal(toHex(packOpus(opus.packets.map(hex))), opus.encoded);
 });

@@ -58,6 +58,7 @@ pub const PAGE: &[Asset] = &[
     asset!("/app.js", "app.js", JS),
     asset!("/audio.js", "audio.js", JS),
     asset!("/crypto.js", "crypto.js", JS),
+    asset!("/encoder.js", "encoder.js", JS),
     asset!("/i18n.js", "i18n.js", JS),
     asset!("/outbox.js", "outbox.js", JS),
     asset!("/relay.js", "relay.js", JS),
@@ -93,7 +94,7 @@ mod tests {
     fn the_page_changes_only_with_its_version() {
         assert_eq!(
             (PAGE_VERSION, page_checksum().as_str()),
-            (2, "c851a8ab3c8e32fc"),
+            (2, "0acdf55699bd29ad"),
             "the phone page changed: archive the old one, bump PAGE_VERSION, update this pin"
         );
     }

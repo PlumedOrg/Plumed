@@ -250,9 +250,11 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Frame>, EnvelopeError> {
 
 /// Operations inside an encrypted frame.
 pub mod op {
-    /// phone -> desktop: a recording starts, payload `sample_rate(u32 BE)`.
+    /// phone -> desktop: a recording starts, payload
+    /// `sample_rate(u32 BE) [|| codec(u8)]`, see [`super::codec`] (no byte: PCM).
     pub const START: u8 = 1;
-    /// phone -> desktop: mono pcm-s16le samples of the current recording.
+    /// phone -> desktop: audio of the current recording, mono pcm-s16le
+    /// samples or Opus packets ([`super::split_opus`]) per the START codec.
     pub const AUDIO: u8 = 2;
     /// phone -> desktop: the recording is complete, transcribe it.
     pub const END: u8 = 3;
@@ -271,6 +273,47 @@ pub mod op {
     /// with no gap before it. The phone forgets the packets up to it and
     /// resends the others (a lower value than what it sent means a gap).
     pub const ACK: u8 = 0x14;
+}
+
+/// Audio codecs of a recording, the optional last byte of [`op::START`].
+pub mod codec {
+    /// Mono pcm-s16le samples, also when START has no codec byte.
+    pub const PCM: u8 = 0;
+    /// Opus packets, each AUDIO payload framed as [`super::split_opus`] reads
+    /// it. The phone sends at most 100 ms per AUDIO so the relay can tell it
+    /// from PCM by packet size (server/src/codec_stats.rs).
+    pub const OPUS: u8 = 1;
+}
+
+/// `(sample_rate, codec)` of an [`op::START`] payload, `None` when malformed
+/// or the rate is outside [`SAMPLE_RATES`]. The codec is not checked here.
+pub fn parse_start(payload: &[u8]) -> Option<(u32, u8)> {
+    let (rate, codec) = match payload {
+        [a, b, c, d] => ([*a, *b, *c, *d], codec::PCM),
+        [a, b, c, d, codec] => ([*a, *b, *c, *d], *codec),
+        _ => return None,
+    };
+    let rate = u32::from_be_bytes(rate);
+    SAMPLE_RATES.contains(&rate).then_some((rate, codec))
+}
+
+/// Opus packets of an AUDIO payload: a sequence of `len(u16 BE) || packet`.
+/// `None` when a length runs past the end.
+pub fn split_opus(mut payload: &[u8]) -> Option<Vec<&[u8]>> {
+    let mut packets = Vec::new();
+    while !payload.is_empty() {
+        let [hi, lo, rest @ ..] = payload else {
+            return None;
+        };
+        let len = usize::from(u16::from_be_bytes([*hi, *lo]));
+        if rest.len() < len {
+            return None;
+        }
+        let (packet, rest) = rest.split_at(len);
+        packets.push(packet);
+        payload = rest;
+    }
+    Some(packets)
 }
 
 const SEQ_LEN: usize = 8;
@@ -309,6 +352,39 @@ mod tests {
 
     fn vectors() -> serde_json::Value {
         serde_json::from_str(include_str!("../test-vectors.json")).unwrap()
+    }
+
+    #[test]
+    fn start_and_opus_framing_match_the_shared_vectors() {
+        let v = &vectors();
+        let start = &v["start"];
+        assert_eq!(
+            parse_start(&unhex(start["encoded"].as_str().unwrap())),
+            Some((
+                start["sample_rate"].as_u64().unwrap() as u32,
+                start["codec"].as_u64().unwrap() as u8
+            ))
+        );
+        // Without the codec byte (pages before Opus): PCM
+        assert_eq!(
+            parse_start(&16000u32.to_be_bytes()),
+            Some((16000, codec::PCM))
+        );
+        assert_eq!(parse_start(&1u32.to_be_bytes()), None);
+        assert_eq!(parse_start(&[0, 0, 0x3e, 0x80, 1, 0]), None);
+
+        let opus = &v["opus_audio"];
+        let encoded = unhex(opus["encoded"].as_str().unwrap());
+        let expected: Vec<Vec<u8>> = opus["packets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| unhex(p.as_str().unwrap()))
+            .collect();
+        assert_eq!(split_opus(&encoded).unwrap(), expected);
+        assert_eq!(split_opus(&[]), Some(vec![]));
+        assert_eq!(split_opus(&encoded[..encoded.len() - 1]), None);
+        assert_eq!(split_opus(&[0]), None);
     }
 
     #[test]
