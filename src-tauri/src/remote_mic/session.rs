@@ -22,7 +22,7 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tokio::sync::mpsc;
 
 /// After a confirmation, `BOUND` is sent again this often, `BOUND_RESENDS`
@@ -119,11 +119,12 @@ impl RemoteMicState {
 }
 
 /// Stores and broadcasts the UI state.
-struct Ui<'a> {
-    app: &'a AppHandle,
+/// Generic over the runtime so tests drive `serve` with a mock app.
+struct Ui<'a, R: Runtime = tauri::Wry> {
+    app: &'a AppHandle<R>,
 }
 
-impl Ui<'_> {
+impl<R: Runtime> Ui<'_, R> {
     fn update(&self, change: impl FnOnce(&mut Snapshot)) {
         use tauri::Manager;
         let state = self.app.state::<RemoteMicState>();
@@ -366,10 +367,10 @@ fn page_check_delay() -> Duration {
 /// bound phone until the user stops. After a pairing, once the phone had
 /// the time to read `BOUND` and move, the lobby is replaced: a photo of the
 /// QR code is then worth nothing. Returns why it stopped, if not asked to.
-async fn serve(
+async fn serve<R: Runtime>(
     client: &RelayClient,
     commands: &mut mpsc::UnboundedReceiver<Command>,
-    ui: &Ui<'_>,
+    ui: &Ui<'_, R>,
     recordings: &RecordingQueue,
 ) -> Result<(), String> {
     let mut pairing = Pairing::new().map_err(|e| e.to_string())?;
@@ -736,5 +737,187 @@ mod tests {
         assert!(fresh.is_current(current, now));
         let later = now + MAX_QUEUE_AGE + Duration::from_secs(1);
         assert!(!fresh.is_current(current, later));
+    }
+}
+
+/// The real `serve` loop (lobby, confirmation, private room, page check)
+/// against the local relay of `hostile_relay_tests`, with a mock app and a
+/// fake phone that only knows the QR link.
+#[cfg(test)]
+mod serve_tests {
+    use super::super::hostile_relay_tests::{relay, Shared};
+    use super::super::incoming::test_audio::start;
+    use super::super::protocol::test_phone::Phone;
+    use super::*;
+    use plumed_relay_protocol::page::PAGE;
+    use plumed_relay_protocol::{codec, desktop_inbox_path, op, phone_inbox_path};
+    use tauri::test::{mock_app, MockRuntime};
+
+    struct Running {
+        app: AppHandle<MockRuntime>,
+        commands: mpsc::UnboundedSender<Command>,
+        recordings: mpsc::Receiver<Queued>,
+        served: tokio::task::JoinHandle<Result<(), String>>,
+    }
+
+    fn spawn_serve(client: &RelayClient) -> Running {
+        let app = mock_app();
+        app.manage(RemoteMicState::default());
+        let app = app.handle().clone();
+        let (commands, mut rx) = mpsc::unbounded_channel();
+        let (queue, recordings, _) = RecordingQueue::new();
+        let (client, handle) = (client.clone(), app.clone());
+        let served = tokio::spawn(async move {
+            let ui = Ui { app: &handle };
+            serve(&client, &mut rx, &ui, &queue).await
+        });
+        Running {
+            app,
+            commands,
+            recordings,
+            served,
+        }
+    }
+
+    /// Waits for the UI snapshot to satisfy `ready`.
+    async fn snapshot_when(
+        app: &AppHandle<MockRuntime>,
+        ready: impl Fn(&Snapshot) -> bool,
+    ) -> Snapshot {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let s = app.state::<RemoteMicState>().snapshot();
+            if ready(&s) {
+                return s;
+            }
+            assert!(Instant::now() < deadline, "UI stuck at {s:?}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    /// What the phone page takes from the QR link: its room and the pairing key.
+    fn scan(link: &str) -> (Room, Phone) {
+        let (_, fragment) = link.split_once('#').unwrap();
+        let mut parts = fragment.splitn(3, '.');
+        let room = Room {
+            id: parts.next().unwrap().to_string(),
+            phone_secret: parts.next().unwrap().to_string(),
+            desktop_secret: String::new(),
+        };
+        (room, Phone::from_link_key(parts.next().unwrap()))
+    }
+
+    async fn phone_posts(client: &RelayClient, room: &Room, frames: &[Frame]) {
+        let path = desktop_inbox_path(&room.id);
+        client
+            .send_to(&path, &room.phone_secret, frames)
+            .await
+            .unwrap();
+    }
+
+    /// The first packet the desktop sealed for the phone in `room`.
+    async fn phone_receives(client: &RelayClient, room: &Room, phone: &Phone) -> (u8, Vec<u8>) {
+        let path = phone_inbox_path(&room.id, &phone.inbox);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            for frame in client.poll_from(&path, &room.phone_secret).await.unwrap() {
+                let out = Outgoing {
+                    via: Via::Lobby,
+                    inbox: phone.inbox.clone(),
+                    frame,
+                };
+                if let Some((_, code, payload)) = phone.open_full(&out) {
+                    return (code, payload);
+                }
+            }
+            assert!(Instant::now() < deadline, "nothing for the phone");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_confirmed_phone_moves_to_its_room_and_its_recording_is_queued() {
+        let (client, _relay): (RelayClient, Shared) = relay().await;
+        let mut run = spawn_serve(&client);
+        let waiting = snapshot_when(&run.app, |s| s.status == Status::Waiting).await;
+        assert!(waiting.qr.is_some());
+        let (lobby, mut phone) = scan(&waiting.link.unwrap());
+
+        phone_posts(&client, &lobby, &[phone.hello()]).await;
+        let verify = snapshot_when(&run.app, |s| s.status == Status::Verify).await;
+        // Nothing reaches the phone before the user clicks
+        let path = phone_inbox_path(&lobby.id, &phone.inbox);
+        assert!(client
+            .poll_from(&path, &lobby.phone_secret)
+            .await
+            .unwrap()
+            .is_empty());
+        run.commands
+            .send(Command::Confirm {
+                fingerprint: verify.fingerprint.unwrap(),
+                accepted: true,
+            })
+            .unwrap();
+
+        let (code, link) = phone_receives(&client, &lobby, &phone).await;
+        assert_eq!(code, op::BOUND);
+        let link = String::from_utf8(link).unwrap();
+        let (id, secret) = link.split_once('.').unwrap();
+        assert_ne!(id, lobby.id);
+        let private = Room {
+            id: id.to_string(),
+            phone_secret: secret.to_string(),
+            desktop_secret: String::new(),
+        };
+        snapshot_when(&run.app, |s| s.status == Status::Connected).await;
+
+        let frames = [
+            phone.op(op::START, &start(16000, codec::PCM)),
+            phone.op(op::AUDIO, &[1, 0, 2, 0, 3, 0]),
+            phone.op(op::END, &[]),
+        ];
+        phone_posts(&client, &private, &frames).await;
+        let queued = tokio::time::timeout(Duration::from_secs(10), run.recordings.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((queued.pcm, queued.sample_rate), (vec![1, 2, 3], 16000));
+
+        run.commands.send(Command::Stop).unwrap();
+        assert_eq!(run.served.await.unwrap(), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_refused_phone_is_denied_and_gets_no_room() {
+        let (client, _relay) = relay().await;
+        let run = spawn_serve(&client);
+        let waiting = snapshot_when(&run.app, |s| s.status == Status::Waiting).await;
+        let (lobby, phone) = scan(&waiting.link.unwrap());
+        phone_posts(&client, &lobby, &[phone.hello()]).await;
+        let verify = snapshot_when(&run.app, |s| s.status == Status::Verify).await;
+        run.commands
+            .send(Command::Confirm {
+                fingerprint: verify.fingerprint.unwrap(),
+                accepted: false,
+            })
+            .unwrap();
+        // DENIED instead of BOUND: the phone learns no private room
+        assert_eq!(phone_receives(&client, &lobby, &phone).await.0, op::DENIED);
+        snapshot_when(&run.app, |s| s.status == Status::Waiting).await;
+        run.commands.send(Command::Stop).unwrap();
+        assert_eq!(run.served.await.unwrap(), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_tampered_phone_page_stops_the_session() {
+        let (client, relay) = relay().await;
+        relay.lock().unwrap().page = Some((PAGE[0].path, b"<script>leak()</script>".to_vec()));
+        let run = spawn_serve(&client);
+        // The check runs 2 to 9 s after the QR code appears
+        let outcome = tokio::time::timeout(Duration::from_secs(15), run.served)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(outcome, Err(ClientError::PageTampered.to_string()));
     }
 }

@@ -29,17 +29,17 @@ fn honest(path: &str, inboxes: &mut Inboxes) -> Vec<Frame> {
     inboxes.remove(path).unwrap_or_default()
 }
 
-struct Relay {
+pub(super) struct Relay {
     inboxes: Inboxes,
     rooms: u32,
     /// Answer to `/api/version`, `None` for a 404.
     version: Option<String>,
     /// A phone page file served with other content.
-    page: Option<(&'static str, Vec<u8>)>,
+    pub(super) page: Option<(&'static str, Vec<u8>)>,
     deliver: Deliver,
 }
 
-type Shared = Arc<Mutex<Relay>>;
+pub(super) type Shared = Arc<Mutex<Relay>>;
 
 async fn handle(State(relay): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
     let mut relay = relay.lock().unwrap();
@@ -91,7 +91,7 @@ async fn handle(State(relay): State<Shared>, method: Method, uri: Uri, body: Byt
 }
 
 /// Starts a relay speaking our protocol and delivering honestly.
-async fn relay() -> (RelayClient, Shared) {
+pub(super) async fn relay() -> (RelayClient, Shared) {
     let shared = Arc::new(Mutex::new(Relay {
         inboxes: Inboxes::new(),
         rooms: 0,

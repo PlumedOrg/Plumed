@@ -435,7 +435,11 @@ pub(crate) mod test_phone {
 
     impl Phone {
         pub(crate) fn scan(p: &Pairing) -> Self {
-            let link = p.link_key();
+            Self::from_link_key(&p.link_key())
+        }
+
+        /// From the `<desktop public key>.<pairing secret>` end of the QR link.
+        pub(crate) fn from_link_key(link: &str) -> Self {
             let (desktop, secret) = link.split_once('.').unwrap();
             let (desktop_raw, secret) = (
                 B64URL.decode(desktop).unwrap(),
