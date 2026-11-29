@@ -344,11 +344,22 @@ fn write_downloads(
     manifest: &Manifest,
     files: &[(String, String)],
 ) -> Vec<PathBuf> {
+    write_downloads_of(SPEC, downloads, key, manifest, files)
+}
+
+/// [`write_downloads`] for the set described by `spec` (its manifest names).
+fn write_downloads_of(
+    spec: &Spec,
+    downloads: &Path,
+    key: &TestKey,
+    manifest: &Manifest,
+    files: &[(String, String)],
+) -> Vec<PathBuf> {
     let bytes = serde_json::to_vec(manifest).unwrap();
     let mut written = vec![
-        (SPEC.manifest_file.to_string(), bytes.clone()),
+        (spec.manifest_file.to_string(), bytes.clone()),
         (
-            SPEC.signature_file.to_string(),
+            spec.signature_file.to_string(),
             key.sign(&bytes).into_bytes(),
         ),
         ("holiday.jpg".to_string(), b"not a data file".to_vec()),
@@ -588,4 +599,132 @@ fn truncated_phrase_lists_and_confusion_files_are_refused() {
 fn the_bundled_rules_pass_their_own_canary() {
     let bundled = Arc::new(Bundled::from_jsonl(&BUNDLED_RULES));
     assert!(check_canary(&bundled).is_ok());
+}
+
+/// The online check: an older or equal set (than the bundled one or the
+/// downloaded one in use) is ignored without an error, a newer one offered.
+#[test]
+fn the_online_check_offers_only_newer_sets() {
+    let key = TestKey::new(9);
+    let files = rule_files();
+    let newer = |version: &str, active: &str| {
+        let bytes = serde_json::to_vec(&manifest_for(version, &files)).unwrap();
+        checked_manifest(
+            SPEC,
+            &key.public(),
+            &bytes,
+            &key.sign(&bytes),
+            &app_version(),
+            active,
+        )
+        .map(|(_, newer)| newer)
+    };
+    assert_eq!(newer("2020.01.01", BUNDLED_VERSION), Ok(false));
+    assert_eq!(newer(BUNDLED_VERSION, BUNDLED_VERSION), Ok(false));
+    assert_eq!(newer("2099.01.01", BUNDLED_VERSION), Ok(true));
+    assert_eq!(newer("2099.01.01", "2099.01.01.1"), Ok(false));
+    assert_eq!(newer("2099.01.01.2", "2099.01.01.1"), Ok(true));
+}
+
+/// The online check refuses a set for another model and a bad signature
+/// (the signature one is retried once by `data_update`).
+#[test]
+fn the_online_check_refuses_other_models_and_bad_signatures() {
+    let key = TestKey::new(10);
+    let other_model = Manifest {
+        model: "ultimed-v3".to_string(),
+        ..manifest_for("2099.01.01", &rule_files())
+    };
+    let bytes = serde_json::to_vec(&other_model).unwrap();
+    let check = |signature: &str| {
+        checked_manifest(
+            SPEC,
+            &key.public(),
+            &bytes,
+            signature,
+            &app_version(),
+            BUNDLED_VERSION,
+        )
+        .map(|(_, newer)| newer)
+    };
+    assert_eq!(
+        check(&key.sign(&bytes)),
+        Err(SetError::WrongModel {
+            model: "ultimed-v3".to_string(),
+            expected: MODEL_ID.to_string(),
+        })
+    );
+    let stranger = TestKey::new(13);
+    assert!(matches!(
+        check(&stranger.sign(&bytes)),
+        Err(SetError::BadSignature { .. })
+    ));
+}
+
+/// "Return to the bundled data" deletes every downloaded set, so the next
+/// start uses the bundled one too.
+#[test]
+fn returning_to_the_bundled_data_deletes_every_set() {
+    let dir = temp_dir();
+    let key = TestKey::new(11);
+    let files = rule_files();
+    write_active_set(&dir, &key, &manifest_for("2098.01.01", &files), &files);
+    write_active_set(&dir, &key, &manifest_for("2099.01.01", &files), &files);
+    let data = reset_in::<ActiveData>(&dir).unwrap();
+    assert_eq!(data.downloaded, None);
+    assert_eq!(data.version(), BUNDLED_VERSION);
+    assert_eq!(disk::read_active(&dir).unwrap(), None);
+    assert!(!dir.join("2098.01.01").exists() && !dir.join("2099.01.01").exists());
+    let loaded = load_or_bundled::<ActiveData>(&dir, &key.public(), &app_version());
+    assert_eq!(loaded.downloaded, None);
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// The dictation rules go through the same code: a signed set installs, one
+/// for another model or not newer is refused, medical files are not enough.
+#[test]
+fn dictation_sets_are_checked_like_medical_ones() {
+    let key = TestKey::new(12);
+    let spec = DictationData::SPEC;
+    let files = vec![(
+        dictation::DICTATION_FILE.to_string(),
+        crate::medical::dictation_rules::BUNDLED_CSV.to_string(),
+    )];
+    let install = |manifest: &Manifest, files: &[(String, String)], picked_spec: &Spec| {
+        let (dir, downloads) = (temp_dir(), temp_dir());
+        let paths = write_downloads_of(picked_spec, &downloads, &key, manifest, files);
+        let result = install_picked_in::<DictationData>(
+            &dir,
+            &key.public(),
+            &app_version(),
+            spec.bundled_version,
+            &paths,
+        )
+        .map(|data| data.version().to_string());
+        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(downloads).unwrap();
+        result
+    };
+    assert_eq!(
+        install(&manifest_for("2099.01.01", &files), &files, spec).as_deref(),
+        Ok("2099.01.01")
+    );
+    let other_model = Manifest {
+        model: "ultimed-v3".to_string(),
+        ..manifest_for("2099.01.01", &files)
+    };
+    assert!(matches!(
+        install(&other_model, &files, spec),
+        Err(SetError::WrongModel { .. })
+    ));
+    assert!(matches!(
+        install(&manifest_for("2020.01.01", &files), &files, spec),
+        Err(SetError::NotNewer { .. })
+    ));
+    // A medical set picked instead: its manifest has the other name
+    let medical = rule_files();
+    assert!(matches!(
+        install(&manifest_for("2099.01.01", &medical), &medical, SPEC),
+        Err(SetError::MissingFile { .. })
+    ));
 }

@@ -573,8 +573,12 @@ fn install_picked_in<K: Kind>(
 /// Deletes every downloaded set of kind `K` and goes back to the bundled one.
 pub fn reset<K: Kind>() -> Result<Arc<K>, String> {
     let (context, _) = context()?;
-    disk::remove_all(&context.dir::<K>())?;
-    let data = Arc::new(K::bundled());
+    let data = Arc::new(reset_in::<K>(&context.dir::<K>())?);
     set_active(data.clone());
     Ok(data)
+}
+
+fn reset_in<K: Kind>(dir: &Path) -> Result<K, String> {
+    disk::remove_all(dir)?;
+    Ok(K::bundled())
 }
