@@ -213,6 +213,15 @@ fn local_only(url: &reqwest::Url) -> bool {
 }
 
 async fn relay(fake: &Fake, token: Option<&str>, streams_per_ip: usize) -> String {
+    relay_serving(fake, token, streams_per_ip, true).await
+}
+
+async fn relay_serving(
+    fake: &Fake,
+    token: Option<&str>,
+    streams_per_ip: usize,
+    serve_models: bool,
+) -> String {
     let router = app(Config {
         allowlist: Allowlist::parse(&format!("{REPO}@{REVISION}")).expect("allowlist"),
         token: token.map(str::to_owned),
@@ -221,6 +230,7 @@ async fn relay(fake: &Fake, token: Option<&str>, streams_per_ip: usize) -> Strin
         github: format!("http://{}", fake.github),
         github_api: format!("http://{}", fake.github),
         github_redirect: local_only,
+        serve_models,
         max_streams: 16,
         streams_per_ip,
         trust_proxy: false,
@@ -539,4 +549,19 @@ async fn the_release_listing_is_fetched_once_then_cached() {
         assert_eq!(resp.text().await.expect("body"), LISTING);
     }
     assert_eq!(fake.seen.api.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn with_models_off_only_releases_are_relayed() {
+    let fake = fake_hub().await;
+    let relay = relay_serving(&fake, None, 8, false).await;
+    let resp = client().get(file_url(&relay, "int8/encoder.onnx")).send().await.expect("send");
+    assert_eq!(resp.status(), 404);
+    assert_eq!(fake.seen.hub.load(Ordering::SeqCst), 0);
+    let resp = client()
+        .get(format!("{relay}/releases/latest/download/latest.json"))
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(resp.status(), 200);
 }

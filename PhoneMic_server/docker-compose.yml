@@ -61,6 +61,7 @@ services:
       - PLUMED_MODELS_TRUST_PROXY=true
       # Empty: the repositories and pinned revisions the app downloads
       - PLUMED_MODELS_REPOS=${PLUMED_MODELS_REPOS:-}
+      - PLUMED_MODELS_SERVE_MODELS=${PLUMED_MODELS_SERVE_MODELS:-true}
       - PLUMED_MODELS_MAX_STREAMS=${PLUMED_MODELS_MAX_STREAMS:-32}
       - PLUMED_MODELS_STREAMS_PER_IP=${PLUMED_MODELS_STREAMS_PER_IP:-8}
       - HF_TOKEN=${HF_TOKEN:-}

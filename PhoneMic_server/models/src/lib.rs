@@ -132,6 +132,9 @@ pub struct Config {
     pub github_api: String,
     /// Where a release redirect may land besides `github` itself.
     pub github_redirect: fn(&reqwest::Url) -> bool,
+    /// Relay model files. Off, `/models/` is a 404 (models are the bulk of
+    /// the traffic) while app releases are still relayed.
+    pub serve_models: bool,
     pub max_streams: usize,
     pub streams_per_ip: usize,
     /// Take the client IP from `X-Forwarded-For` (behind Caddy).
@@ -212,9 +215,12 @@ pub fn app(config: Config) -> Result<Router, String> {
         per_client: InFlight::new(config.streams_per_ip),
         trust_proxy: config.trust_proxy,
     });
-    Ok(Router::new()
-        .route("/healthz", get(|| async { "ok" }))
-        .route(&format!("{MODELS_PATH}/{{*file}}"), get(serve).head(serve))
+    let router = Router::new().route("/healthz", get(|| async { "ok" }));
+    let router = match config.serve_models {
+        true => router.route(&format!("{MODELS_PATH}/{{*file}}"), get(serve).head(serve)),
+        false => router,
+    };
+    Ok(router
         .route(RELAY_LISTING_PATH, get(releases::listing))
         .route(&format!("{RELEASES_PATH}/{{*file}}"), get(releases::serve))
         .layer(middleware::map_response(security_headers))

@@ -82,6 +82,7 @@ La liste autorisée vaut par défaut `MODEL_REPOS` dans `protocol/src/models.rs`
 | `PLUMED_MODELS_BIND` | `0.0.0.0:5175` | Adresse d'écoute (définie par `docker-compose.yml`) |
 | `PLUMED_MODELS_TRUST_PROXY` | `false` | Identique à `PLUMED_RELAY_TRUST_PROXY`, `docker-compose.yml` la met à `true` |
 | `PLUMED_MODELS_REPOS` | les dépôts de l'application | Paires `owner/name@revision` servies, séparées par des virgules ; une entrée mal formée empêche le démarrage |
+| `PLUMED_MODELS_SERVE_MODELS` | `true` | Relayer les modèles. À `false`, `/models/` répond `404` sans contacter Hugging Face (l'application réessaie quelques fois puis affiche l'erreur) et seules les versions de l'application restent relayées : utile si la bande passante est comptée, un modèle pesant environ 650 Mo |
 | `PLUMED_MODELS_MAX_STREAMS` | `32` | Flux de fichiers simultanés |
 | `PLUMED_MODELS_STREAMS_PER_IP` | `8` | Flux de fichiers simultanés par IP cliente (IPv6 : par /64) |
 | `HF_TOKEN` | vide | Jeton Hugging Face, nécessaire uniquement si le hub limite le débit du serveur |

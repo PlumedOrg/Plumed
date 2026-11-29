@@ -21,6 +21,7 @@ fn config() -> Result<(SocketAddr, Config), String> {
         github: DEFAULT_GITHUB.to_owned(),
         github_api: DEFAULT_GITHUB_API.to_owned(),
         github_redirect,
+        serve_models: env_or("PLUMED_MODELS_SERVE_MODELS", true)?,
         max_streams: env_or("PLUMED_MODELS_MAX_STREAMS", 32)?,
         streams_per_ip: env_or("PLUMED_MODELS_STREAMS_PER_IP", 8)?,
         trust_proxy: env_or("PLUMED_MODELS_TRUST_PROXY", false)?,
