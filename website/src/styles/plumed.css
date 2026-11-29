@@ -80,7 +80,7 @@
     margin-top: 0.75rem;
     font-size: var(--sl-text-sm);
     font-style: italic;
-    color: var(--sl-color-gray-3);
+    color: var(--sl-color-white); /* no grey text, hard to read for many */
 }
 
 /* Home page buttons, one below the other and all as wide as the widest:
@@ -194,7 +194,7 @@ site-search button[data-open-modal] > kbd {
 .plumed-site-version {
     margin-top: 1.5rem;
     font-size: var(--sl-text-xs);
-    color: var(--sl-color-gray-3);
+    color: var(--sl-color-white); /* no grey text, hard to read for many */
     text-align: center;
 }
 
@@ -248,5 +248,5 @@ site-search button[data-open-modal] > kbd {
     color: var(--sl-color-accent-high);
 }
 .plumed-timeline-future .plumed-timeline-date {
-    color: var(--sl-color-gray-3);
+    color: var(--sl-color-white); /* no grey text, hard to read for many */
 }
