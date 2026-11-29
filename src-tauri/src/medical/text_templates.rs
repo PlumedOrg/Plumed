@@ -1,6 +1,6 @@
 //! Text templates (Plumed fork only, written with Claude Code): a spoken
 //! trigger phrase replaced by a longer, possibly multi-line text, for example
-//! "insère l'examen clinique normal" and a whole normal examination.
+//! "texte type de l'examen clinique normal" and a whole normal examination.
 //!
 //! A template is an entry of an overlay list like the phrase list (`list_overlay`):
 //! bundled examples that can be turned off, and templates of the user, saved in
@@ -33,6 +33,11 @@ pub struct TextTemplate {
 impl OverlayEntry for TextTemplate {
     const LIST: MedicalList = MedicalList::Templates;
     const OFF_BY_DEFAULT: bool = true;
+    // The model often heard "Insère" as the English "Insert".
+    const RENAMED_KEYS: &'static [(&'static str, &'static str)] = &[(
+        "insere l'examen clinique normal.",
+        "texte type de l'examen clinique normal.",
+    )];
 
     /// Accent, case and edge space insensitive: "Insère" and "insere " are the same trigger.
     fn key(&self) -> String {
@@ -228,7 +233,7 @@ mod tests {
         assert_eq!(bundled.len(), 1);
         let example = &bundled[0];
         assert_eq!(example.validate(), Ok(()));
-        assert_eq!(example.trigger, "Insère l'examen clinique normal.");
+        assert_eq!(example.trigger, "Texte type de l'examen clinique normal.");
         assert!(example
             .text
             .starts_with("Examen clinique :\nÉtat général :"));
@@ -252,7 +257,10 @@ mod tests {
     #[test]
     fn the_bundled_example_starts_turned_off() {
         let initial = initial_overlay();
-        assert_eq!(initial.disabled, vec!["insere l'examen clinique normal."]);
+        assert_eq!(
+            initial.disabled,
+            vec!["texte type de l'examen clinique normal."]
+        );
         assert!(enabled(&initial).is_empty());
         let on: ListOverlay<TextTemplate> = ListOverlay::default();
         assert_eq!(enabled(&on).len(), 1);
@@ -263,10 +271,28 @@ mod tests {
         let on: ListOverlay<TextTemplate> = ListOverlay::default();
         let out = expand(
             &enabled(&on),
-            "Insère l'examen clinique normal.".to_string(),
+            "Texte type de l'examen clinique normal.".to_string(),
         );
         assert!(out.starts_with("Examen clinique :\n"));
         assert!(out.contains("Bruits du cœur réguliers"));
+    }
+
+    #[test]
+    fn the_example_keeps_its_state_across_its_rename() {
+        // Saved off before the rename: stays off.
+        let off: ListOverlay<TextTemplate> = ListOverlay {
+            disabled: vec!["insere l'examen clinique normal.".to_string()],
+            added: Vec::new(),
+        };
+        let migrated = off.with_renamed_keys();
+        assert_eq!(
+            migrated.disabled,
+            vec!["texte type de l'examen clinique normal."]
+        );
+        assert!(enabled(&migrated).is_empty());
+        // Saved on (old key not disabled): stays on.
+        let on: ListOverlay<TextTemplate> = ListOverlay::default();
+        assert_eq!(enabled(&on.with_renamed_keys()).len(), 1);
     }
 
     #[test]

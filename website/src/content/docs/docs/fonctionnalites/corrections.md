@@ -27,7 +27,7 @@ Le texte passe par ces étapes, dans cet ordre :
 | 5. Erreurs résiduelles | corrige les erreurs fréquentes du modèle | « veine la faxine » devient « venlafaxine » |
 | 6. Formatage | applique les règles de dictée | « 2 comprimés » devient « 2 cp » |
 | 7. Grammaire | corrige les fautes sûres | accords, espaces |
-| 8. Textes types | insère un texte préparé | « Insère l'examen clinique normal. » |
+| 8. Textes types | insère un texte préparé | « Texte type de l'examen clinique normal. » |
 
 Le détail de chaque étape suit.
 
@@ -128,7 +128,7 @@ Le correcteur [Grammalecte](https://grammalecte.net) relit le texte. Plumed n'ap
 
 ## Textes types
 
-Une phrase déclencheuse insère un texte préparé. Dictez « Insère l'examen clinique normal. » et Plumed écrit un examen clinique normal complet, à compléter.
+Une phrase déclencheuse insère un texte préparé. Dictez « Texte type de l'examen clinique normal. » et Plumed écrit un examen clinique normal complet, à compléter.
 
 - Appliqués en dernier, après la grammaire, pour que le texte soit inséré tel quel, avec la même tolérance que les autres commandes vocales.
 - Les textes fournis peuvent être lus et modifiés : la version modifiée devient la vôtre et l'originale est désactivée.

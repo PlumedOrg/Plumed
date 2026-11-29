@@ -188,7 +188,7 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
             description: t(
                 'Last, a spoken phrase is replaced by a longer text written in advance. It comes after the grammar, so the text is inserted exactly as you wrote it.'
             ),
-            examples: [{ before: "Insère l'examen clinique normal.", after: t('A complete normal clinical exam') }],
+            examples: [{ before: "Texte type de l'examen clinique normal.", after: t('A complete normal clinical exam') }],
             statuses: [
                 {
                     label: t('{{count}} text template(s) on', { count: templateCount }),

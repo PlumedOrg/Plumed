@@ -19,6 +19,10 @@ pub trait OverlayEntry: Clone + PartialEq + Serialize + DeserializeOwned {
     /// Whether bundled entries start turned off: until the user saves a change,
     /// the overlay is [`ListOverlay::initial`] instead of empty.
     const OFF_BY_DEFAULT: bool = false;
+    /// Bundled keys that changed, as (old, new): a saved overlay that
+    /// disabled the old key disables the new one, so a renamed entry keeps
+    /// its state.
+    const RENAMED_KEYS: &'static [(&'static str, &'static str)] = &[];
     /// Identifies the entry: disabling a key turns off every bundled entry with it.
     fn key(&self) -> String;
     /// `Ok(None)` for a line that is not an entry (blank, directive, group
@@ -198,6 +202,22 @@ impl<T: OverlayEntry> ListOverlay<T> {
             disabled,
             added: Vec::new(),
         }
+    }
+
+    /// The saved overlay with the old keys of [`OverlayEntry::RENAMED_KEYS`]
+    /// replaced by the new ones.
+    /// Example: disabled ["insere l'examen clinique normal."] becomes
+    /// ["texte type de l'examen clinique normal."].
+    pub fn with_renamed_keys(mut self) -> Self {
+        for (old, new) in T::RENAMED_KEYS {
+            if let Some(index) = self.disabled.iter().position(|key| key == old) {
+                self.disabled.remove(index);
+                if !self.disabled.iter().any(|key| key == new) {
+                    self.disabled.insert(index, new.to_string());
+                }
+            }
+        }
+        self
     }
 
     fn disabled_set(&self) -> HashSet<&str> {

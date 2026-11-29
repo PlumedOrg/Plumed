@@ -17,7 +17,7 @@ export interface SpokenCommand {
  * The bundled text template (src-tauri/medical-data/text-templates/templates.jsonl).
  * What it writes is translated, so the tutorial shows its own description.
  */
-export const TEMPLATE_EXAMPLE: SpokenCommand = { say: "Insère l'examen clinique normal." };
+export const TEMPLATE_EXAMPLE: SpokenCommand = { say: "Texte type de l'examen clinique normal." };
 
 export type TutorialSection = 'layout' | 'punctuation' | 'shorthand' | 'template';
 

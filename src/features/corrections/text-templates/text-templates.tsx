@@ -64,7 +64,7 @@ export const TextTemplates = () => {
             <ListHeader
                 title={t('Text templates')}
                 description={t(
-                    'A text template replaces a spoken phrase by a longer text, for example "Insère l\'examen clinique normal." becomes a complete normal clinical exam. Templates are step 8, applied last, after the grammar, so their text is inserted exactly as written. They match like the other spoken commands (capitals and final punctuation do not matter). The example is off until you turn it on.'
+                    'A text template replaces a spoken phrase by a longer text, for example "Texte type de l\'examen clinique normal." becomes a complete normal clinical exam. Templates are step 8, applied last, after the grammar, so their text is inserted exactly as written. They match like the other spoken commands (capitals and final punctuation do not matter). The example is off until you turn it on.'
                 )}
                 summary={countTemplateChanges(overlay, initial)}
                 resetDescription={t(

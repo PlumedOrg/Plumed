@@ -137,7 +137,7 @@ pub fn get_overlay<T: OverlayEntry>(app: &AppHandle) -> Result<ListOverlay<T>, S
     let file = T::LIST.store_file();
     match T::OFF_BY_DEFAULT && !store::exists(app, file)? {
         true => Ok(ListOverlay::initial(T::LIST.bundled(&data_set::current()))),
-        false => store::load(app, file),
+        false => store::load(app, file).map(ListOverlay::with_renamed_keys),
     }
 }
 
