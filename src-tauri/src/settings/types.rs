@@ -105,6 +105,9 @@ pub struct AppSettings {
     // Plumed fork: `app_update_channel_asked` records that the user chose a
     // channel (startup wizard or Settings > Online). Never exported.
     pub app_update_channel_asked: bool,
+    // Plumed fork: the app version whose update popup the user chose to skip
+    // ("Skip this version"); the sidebar button still offers it. Never exported.
+    pub app_update_skipped_version: String,
     // Plumed fork: the Tutorial page. `tutorial_opened` makes it the landing
     // page on the first launch only; `tutorial_completed` is set by "J'ai
     // terminé le tutoriel" and is the one boolean the opt-in usage statistics
@@ -233,6 +236,7 @@ impl Default for AppSettings {
             dictation_rules_skipped_version: String::new(),
             app_update_channel: Default::default(),
             app_update_channel_asked: false,
+            app_update_skipped_version: String::new(),
             tutorial_opened: false,
             tutorial_completed: false,
             local_api_enabled: false,

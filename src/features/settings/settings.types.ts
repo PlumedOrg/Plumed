@@ -45,6 +45,7 @@ export interface SystemSettings {
     medical_data_update_asked: boolean;
     app_update_channel: AppUpdateChannel;
     app_update_channel_asked: boolean;
+    app_update_skipped_version: string;
     tutorial_opened: boolean;
     tutorial_completed: boolean;
 }

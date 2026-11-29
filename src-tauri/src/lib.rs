@@ -591,6 +591,7 @@ pub fn run() {
             get_telemetry_question,
             postpone_telemetry_question,
             set_app_update_channel,
+            skip_app_update_version,
             mark_tutorial_opened,
             set_tutorial_completed,
             check_app_update,

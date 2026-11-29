@@ -211,29 +211,65 @@ async fn check_channel(app: &AppHandle, channel: UpdateChannel) -> Result<Option
     }
 }
 
+/// An update found by a check, as the frontend shows it: the sidebar button
+/// and, unless `skipped`, the update popup with the release notes.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct UpdateOffer {
+    /// For example "1.7.0-beta.3".
+    pub version: String,
+    /// The release notes from `latest.json`, empty when it has none.
+    pub notes: String,
+    /// The user chose "Skip this version" for it: no popup, the button stays.
+    pub skipped: bool,
+}
+
+impl UpdateOffer {
+    fn new(version: &str, notes: Option<&str>, skipped_version: &str) -> Self {
+        Self {
+            version: version.to_owned(),
+            notes: notes.unwrap_or_default().trim().to_owned(),
+            skipped: version == skipped_version,
+        }
+    }
+}
+
+/// The update found by the last check, if any, with the user's skip choice.
+fn offer_of(app: &AppHandle, update: &Update) -> UpdateOffer {
+    let skipped = crate::settings::load_settings(app).app_update_skipped_version;
+    UpdateOffer::new(&update.version, update.body.as_deref(), &skipped)
+}
+
 /// The newer version, if any, on the user's channel, announced to the
 /// frontend so the sidebar offers it whoever asked (daily check, Settings >
 /// Online). An automatic check (`manual` false) does nothing when updates
 /// are disabled.
-pub async fn check(app: &AppHandle, manual: bool) -> Result<Option<String>, String> {
+pub async fn check(app: &AppHandle, manual: bool) -> Result<Option<UpdateOffer>, String> {
     let settings = crate::settings::load_settings(app);
     let Some(channel) = channel_to_check(settings.app_update_channel, manual) else {
         return Ok(None);
     };
     let update = check_channel(app, channel).await?;
-    let version = update.as_ref().map(|u| u.version.clone());
+    let offer = update.as_ref().map(|u| offer_of(app, u));
     *PENDING.lock().map_err(|e| e.to_string())? = update;
-    if let Some(version) = &version {
-        if let Err(e) = app.emit(AVAILABLE_EVENT, version) {
+    if let Some(offer) = &offer {
+        if let Err(e) = app.emit(AVAILABLE_EVENT, offer) {
             log::warn!("Could not announce the app update: {e}");
         }
     }
-    Ok(version)
+    Ok(offer)
 }
 
-/// The version the last check found, for a frontend that missed the event.
-pub fn pending_version() -> Option<String> {
-    PENDING.lock().ok()?.as_ref().map(|u| u.version.clone())
+/// The update the last check found, for a frontend that missed the event.
+pub fn pending_offer(app: &AppHandle) -> Option<UpdateOffer> {
+    let pending = PENDING.lock().ok()?;
+    pending.as_ref().map(|u| offer_of(app, u))
+}
+
+/// "Skip this version": the popup no longer opens for `version`.
+pub fn skip_version(app: &AppHandle, version: &str) -> Result<(), String> {
+    let mut settings = crate::settings::load_settings(app);
+    settings.app_update_skipped_version = version.to_owned();
+    crate::settings::save_settings(app, &settings)
 }
 
 /// Downloads and installs the update found by the last check, reporting the
@@ -330,6 +366,16 @@ mod tests {
             let json = serde_json::to_string(&channel).unwrap();
             assert_eq!(json, format!("\"{}\"", channel.as_str()));
         }
+    }
+
+    #[test]
+    fn an_offer_is_skipped_only_for_the_skipped_version() {
+        let offer = UpdateOffer::new("1.7.0", Some("  - fixes\n"), "1.7.0-beta.3");
+        assert_eq!(offer.notes, "- fixes");
+        assert!(!offer.skipped);
+        assert!(UpdateOffer::new("1.7.0", None, "1.7.0").skipped);
+        assert_eq!(UpdateOffer::new("1.7.0", None, "").notes, "");
+        assert!(!UpdateOffer::new("1.7.0", None, "").skipped);
     }
 
     #[test]

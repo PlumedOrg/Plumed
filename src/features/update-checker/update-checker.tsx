@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useRef } from 'react';
 import { RefreshCcw, Download } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { PLUMED_LATEST_RELEASE_URL } from '@/utils/plumed-links';
 import { useAppUpdateChannel } from './hooks/use-app-update-channel';
 import { useAppUpdate } from './hooks/use-app-update';
 import { useAppUpdateOffer } from './hooks/use-app-update-offer';
+import { useIsPacmanManaged } from './hooks/use-is-pacman-managed';
 
 type UpdateCheckerProps = {
     className?: string;
@@ -22,7 +22,7 @@ type UpdateCheckerProps = {
 // automatic check (then it checks the stable channel on demand).
 export const UpdateChecker = ({ className = '' }: UpdateCheckerProps) => {
     const [channel] = useAppUpdateChannel();
-    const [isPacmanManaged, setIsPacmanManaged] = useState(false);
+    const isPacmanManaged = useIsPacmanManaged();
     const { t } = useTranslation();
     const {
         isChecking,
@@ -34,14 +34,6 @@ export const UpdateChecker = ({ className = '' }: UpdateCheckerProps) => {
         checkForUpdates,
         installUpdate,
     } = useAppUpdate();
-
-    useEffect(() => {
-        invoke<boolean>('is_pacman_managed')
-            .then(setIsPacmanManaged)
-            .catch((e) => {
-                console.error('Failed to check pacman install:', e);
-            });
-    }, []);
 
     const offer = useAppUpdateOffer();
     useEffect(() => {

@@ -29,6 +29,7 @@ export type ExportedSystemSettings = Omit<
     | 'medical_data_update_asked'
     | 'app_update_channel'
     | 'app_update_channel_asked'
+    | 'app_update_skipped_version'
     | 'tutorial_opened'
     | 'tutorial_completed'
 >;

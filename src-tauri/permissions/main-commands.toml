@@ -140,6 +140,7 @@ permissions = [
     "allow-get-telemetry-question",
     "allow-postpone-telemetry-question",
     "allow-set-app-update-channel",
+    "allow-skip-app-update-version",
     "allow-mark-tutorial-opened",
     "allow-set-tutorial-completed",
     "allow-check-app-update",

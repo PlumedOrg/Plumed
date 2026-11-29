@@ -16,6 +16,7 @@ import { useCheckAppUpdateNow } from '@/features/update-checker/hooks/use-check-
 import { MedicalDataUpdateDialog } from '@/features/medical-data/medical-data-update-dialog/medical-data-update-dialog';
 import { useAppUpdateOffer } from '@/features/update-checker/hooks/use-app-update-offer';
 import { UpdateChecker } from '../../update-checker/update-checker';
+import { AppUpdateDialog } from '@/features/update-checker/app-update-dialog/app-update-dialog';
 import { Separator } from '@/components/separator';
 import { useTranslation } from '@/i18n';
 import appIcon from '@/assets/app-icon.png';
@@ -172,11 +173,12 @@ export const AppSidebar = () => {
                         data-testid="sidebar-version"
                     >
                         {/* Example: "1.4.0 → 1.5.0-beta.1" while that update is offered. */}
-                        {offer !== null && offer !== version ? `${version} → ${offer}` : version}
+                        {offer !== null && offer.version !== version ? `${version} → ${offer.version}` : version}
                     </button>
                 </div>
             </SidebarFooter>
             <MedicalDataUpdateDialog offer={medicalOffer} onClose={closeMedicalOffer} />
+            <AppUpdateDialog />
         </Sidebar>
     );
 };

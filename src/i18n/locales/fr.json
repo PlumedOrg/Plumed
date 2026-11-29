@@ -820,5 +820,11 @@
     "Reset everything, my lists included": "Tout réinitialiser, mes listes comprises",
     "Every setting and startup answer returns to its default, and your formatting rules, dictionary words, changes to the medical lists, grammar rules and text templates, the downloaded medical rules, the history and the statistics of the home page are deleted. Export your settings first to keep a copy. Plumed then restarts.": "Chaque réglage et chaque réponse du démarrage reprennent leur valeur par défaut, et vos règles de mise en forme, les mots de votre dictionnaire, vos modifications des listes médicales, des règles de grammaire et des modèles de texte, les règles médicales téléchargées, l'historique et les statistiques de la page d'accueil sont supprimés. Exportez d'abord vos réglages pour en garder une copie. Plumed redémarre ensuite.",
     "Every setting and startup answer returns to its default (usage statistics turned off). Your formatting rules, dictionary words, Corrections lists and history are kept. Plumed then restarts.": "Chaque réglage et chaque réponse du démarrage reprennent leur valeur par défaut (statistiques d'utilisation désactivées). Vos règles de mise en forme, les mots de votre dictionnaire, les listes de Corrections et l'historique sont conservés. Plumed redémarre ensuite.",
-    "Reset and restart": "Réinitialiser et redémarrer"
+    "Reset and restart": "Réinitialiser et redémarrer",
+    "New version of Plumed available": "Nouvelle version de Plumed disponible",
+    "Version {{version}} is available (you have {{current}}).": "La version {{version}} est disponible (vous avez la {{current}}).",
+    "The installer is signed by the Plumed maintainer and checked before it runs. Plumed restarts once it is installed.": "L'installateur est signé par le mainteneur de Plumed et vérifié avant d'être lancé. Plumed redémarre une fois la mise à jour installée.",
+    "Install": "Installer",
+    "Open the release page": "Ouvrir la page de la version",
+    "Failed to save the update setting": "Impossible d'enregistrer le réglage des mises à jour"
 }

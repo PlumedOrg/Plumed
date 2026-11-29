@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { relaunch } from '@tauri-apps/plugin-process';
-import { refreshAppUpdateOffer } from './use-app-update-offer';
+import { AppUpdateOffer, refreshAppUpdateOffer } from './use-app-update-offer';
 
 // Plumed fork (written with Claude Code): checking for and installing an app
 // update (the work runs in Rust, `src-tauri/src/app_update.rs`), shared by the
@@ -25,8 +25,7 @@ export const useAppUpdate = () => {
     const checkForUpdates = async (manual: boolean) => {
         try {
             setIsChecking(true);
-            const version = await invoke<string | null>('check_app_update', { manual });
-            const found = version !== null;
+            const found = (await invoke<AppUpdateOffer | null>('check_app_update', { manual })) !== null;
             setUpdateAvailable(found);
             void refreshAppUpdateOffer();
             setShowUpToDate(manual && !found);
