@@ -5,9 +5,9 @@ const STORAGE_KEY = 'plumed-lang';
 
 const STRINGS = {
     fr: {
-        page_title: 'Plumed : PhoneMic (alpha)',
+        page_title: 'Plumed : PhoneMic',
         title: 'PhoneMic Plumed',
-        alpha_notice: 'Version alpha : fonctionnalité en cours de test, des problèmes sont possibles.',
+        experimental_notice: 'Fonctionnalité expérimentale : des problèmes sont possibles.',
         privacy_notice:
             "L'audio est chiffré de bout en bout entre ce téléphone et votre ordinateur, si ce serveur relais est de confiance.",
         loading: 'Connexion…',
@@ -47,9 +47,9 @@ const STRINGS = {
         no_wakelock: "Gardez l'écran allumé : ce navigateur ne peut pas empêcher la mise en veille.",
     },
     en: {
-        page_title: 'Plumed: PhoneMic (alpha)',
+        page_title: 'Plumed: PhoneMic',
         title: 'Plumed PhoneMic',
-        alpha_notice: 'Alpha version: this feature is being tested, expect problems.',
+        experimental_notice: 'Experimental feature: expect problems.',
         privacy_notice:
             'Audio is end-to-end encrypted between this phone and your computer, provided this relay server is trusted.',
         loading: 'Connecting…',

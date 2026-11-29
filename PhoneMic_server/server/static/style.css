@@ -41,15 +41,6 @@ header h1 {
     text-align: center;
 }
 
-.badge {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    background: var(--rec);
-    color: #fff;
-    border-radius: 0.3rem;
-    padding: 0.1rem 0.35rem;
-    vertical-align: middle;
-}
 
 main {
     flex: 1;

@@ -14,7 +14,7 @@
 //! `server/pages/` (old pages speak the old protocol, a relay test checks it).
 
 /// Version of the page in `server/static/`, the one this Plumed links to.
-pub const PAGE_VERSION: u32 = 2;
+pub const PAGE_VERSION: u32 = 3;
 
 /// Where the relay serves `asset_path` (`"/"` or `"/app.js"`) of page `version`.
 /// Example: `page_path(3, "/app.js")` is `"/p/3/app.js"`.
@@ -94,7 +94,7 @@ mod tests {
     fn the_page_changes_only_with_its_version() {
         assert_eq!(
             (PAGE_VERSION, page_checksum().as_str()),
-            (2, "0acdf55699bd29ad"),
+            (3, "a8d7f964d26cc309"),
             "the phone page changed: archive the old one, bump PAGE_VERSION, update this pin"
         );
     }
