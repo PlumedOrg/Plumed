@@ -205,13 +205,13 @@ impl Default for AppSettings {
             log_level: "info".to_string(),
             keep_recordings: false,
             show_in_dock: true,
-            streaming_preview: true,
+            streaming_preview: false,
             overlay_size: "small".to_string(),
             streaming_text_width: 450,
             streaming_font_size: 11,
             streaming_max_lines: 5,
-            result_panel_mode: "off".to_string(),
-            result_panel_duration_secs: 5,
+            result_panel_mode: "all".to_string(),
+            result_panel_duration_secs: 2,
             remove_hesitations: true,
             wayland_notice_dismissed: false,
             wayland_clipboard_fallback_dismissed: false,
@@ -302,6 +302,19 @@ mod tests {
         assert_eq!(old.audio_speed_percent, 60);
         let saved: AppSettings = serde_json::from_str(r#"{"audio_speed_percent":100}"#).unwrap();
         assert_eq!(saved.audio_speed_percent, 100);
+    }
+
+    #[test]
+    fn new_installs_show_the_final_text_instead_of_the_live_preview() {
+        let fresh = AppSettings::default();
+        assert!(!fresh.streaming_preview);
+        assert_eq!(fresh.result_panel_mode, "all");
+        assert_eq!(fresh.result_panel_duration_secs, 2);
+        // a saved choice is kept
+        let saved: AppSettings =
+            serde_json::from_str(r#"{"streaming_preview":true,"result_panel_mode":"off"}"#).unwrap();
+        assert!(saved.streaming_preview);
+        assert_eq!(saved.result_panel_mode, "off");
     }
 
     #[test]

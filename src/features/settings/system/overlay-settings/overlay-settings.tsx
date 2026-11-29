@@ -14,6 +14,8 @@ import { VISUALIZER_CONFIG } from '@/overlay/visualizer-config';
 const LINE_HEIGHT_RATIO = 1.625;
 const VERTICAL_PADDING_PX = 12;
 
+// Plumed fork (written with Claude Code): the real-time preview comes last as it
+// brings its own settings, which are greyed out (never hidden) while it is off.
 export const OverlaySettings = () => {
     const {
         overlayMode,
@@ -165,91 +167,6 @@ export const OverlaySettings = () => {
             <SettingsUI.Item>
                 <SettingsUI.Description>
                     <Typography.Title className="flex items-center gap-2">
-                        <Subtitles className="w-4 h-4 text-muted-foreground" />
-                        {t('Real-time preview')}
-                    </Typography.Title>
-                    <Typography.Paragraph>
-                        {t('A visual preview in the overlay during recording.')}
-                    </Typography.Paragraph>
-                </SettingsUI.Description>
-                <Switch checked={streamingPreview} onCheckedChange={setStreamingPreview} />
-            </SettingsUI.Item>
-            {streamingPreview && (
-                <>
-                    <SettingsUI.Separator />
-                    <SettingsUI.Item>
-                        <SettingsUI.Description>
-                            <Typography.Title className="flex items-center gap-2">
-                                <MoveHorizontal className="w-4 h-4 text-muted-foreground" />
-                                {t('Text width')}
-                            </Typography.Title>
-                            <Typography.Paragraph>
-                                {t('Width of the streaming text zone in pixels')}
-                            </Typography.Paragraph>
-                        </SettingsUI.Description>
-                        <Slider
-                            value={[streamingTextWidth]}
-                            onValueChange={([value]) =>
-                                setStreamingTextSettings(value, streamingFontSize, streamingMaxLines)
-                            }
-                            min={200}
-                            max={600}
-                            step={50}
-                            showValue
-                            formatValue={(v) => `${v}px`}
-                            className="w-[180px]"
-                        />
-                    </SettingsUI.Item>
-                    <SettingsUI.Separator />
-                    <SettingsUI.Item>
-                        <SettingsUI.Description>
-                            <Typography.Title className="flex items-center gap-2">
-                                <Type className="w-4 h-4 text-muted-foreground" />
-                                {t('Font size')}
-                            </Typography.Title>
-                            <Typography.Paragraph>{t('Size of the streaming text')}</Typography.Paragraph>
-                        </SettingsUI.Description>
-                        <Slider
-                            value={[streamingFontSize]}
-                            onValueChange={([value]) =>
-                                setStreamingTextSettings(streamingTextWidth, value, streamingMaxLines)
-                            }
-                            min={8}
-                            max={18}
-                            step={1}
-                            showValue
-                            formatValue={(v) => `${v}px`}
-                            className="w-[180px]"
-                        />
-                    </SettingsUI.Item>
-                    <SettingsUI.Separator />
-                    <SettingsUI.Item>
-                        <SettingsUI.Description>
-                            <Typography.Title className="flex items-center gap-2">
-                                <Rows3 className="w-4 h-4 text-muted-foreground" />
-                                {t('Max lines')}
-                            </Typography.Title>
-                            <Typography.Paragraph>{t('Maximum number of visible lines')}</Typography.Paragraph>
-                        </SettingsUI.Description>
-                        <Slider
-                            value={[streamingMaxLines]}
-                            onValueChange={([value]) =>
-                                setStreamingTextSettings(streamingTextWidth, streamingFontSize, value)
-                            }
-                            min={1}
-                            max={8}
-                            step={1}
-                            showValue
-                            formatValue={(v) => `${v}`}
-                            className="w-[180px]"
-                        />
-                    </SettingsUI.Item>
-                </>
-            )}
-            <SettingsUI.Separator />
-            <SettingsUI.Item>
-                <SettingsUI.Description>
-                    <Typography.Title className="flex items-center gap-2">
                         <ClipboardCheck className="w-4 h-4 text-muted-foreground" />
                         {t('Show result after dictation')}
                     </Typography.Title>
@@ -270,7 +187,7 @@ export const OverlaySettings = () => {
                 </div>
             </SettingsUI.Item>
             <SettingsUI.Separator />
-            <SettingsUI.Item>
+            <SettingsUI.Item className={clsx(resultPanelMode === 'off' && 'opacity-50')}>
                 <SettingsUI.Description>
                     <Typography.Title className="flex items-center gap-2">
                         <Timer className="w-4 h-4 text-muted-foreground" />
@@ -285,6 +202,85 @@ export const OverlaySettings = () => {
                     step={1}
                     showValue
                     formatValue={(secs) => `${secs}s`}
+                    disabled={resultPanelMode === 'off'}
+                    className="w-[180px]"
+                />
+            </SettingsUI.Item>
+            <SettingsUI.Separator />
+            <SettingsUI.Item>
+                <SettingsUI.Description>
+                    <Typography.Title className="flex items-center gap-2">
+                        <Subtitles className="w-4 h-4 text-muted-foreground" />
+                        {t('Real-time preview')}
+                    </Typography.Title>
+                    <Typography.Paragraph>
+                        {t(
+                            'A rough text in the overlay while you speak. It comes from a quick extra transcription, so it often differs from the final text, which is better. Uses more computation.'
+                        )}
+                    </Typography.Paragraph>
+                </SettingsUI.Description>
+                <Switch checked={streamingPreview} onCheckedChange={setStreamingPreview} />
+            </SettingsUI.Item>
+            <SettingsUI.Separator />
+            <SettingsUI.Item className={clsx(!streamingPreview && 'opacity-50')}>
+                <SettingsUI.Description>
+                    <Typography.Title className="flex items-center gap-2">
+                        <MoveHorizontal className="w-4 h-4 text-muted-foreground" />
+                        {t('Text width')}
+                    </Typography.Title>
+                    <Typography.Paragraph>{t('Width of the streaming text zone in pixels')}</Typography.Paragraph>
+                </SettingsUI.Description>
+                <Slider
+                    value={[streamingTextWidth]}
+                    onValueChange={([value]) => setStreamingTextSettings(value, streamingFontSize, streamingMaxLines)}
+                    min={200}
+                    max={600}
+                    step={50}
+                    showValue
+                    formatValue={(v) => `${v}px`}
+                    disabled={!streamingPreview}
+                    className="w-[180px]"
+                />
+            </SettingsUI.Item>
+            <SettingsUI.Separator />
+            <SettingsUI.Item className={clsx(!streamingPreview && 'opacity-50')}>
+                <SettingsUI.Description>
+                    <Typography.Title className="flex items-center gap-2">
+                        <Type className="w-4 h-4 text-muted-foreground" />
+                        {t('Font size')}
+                    </Typography.Title>
+                    <Typography.Paragraph>{t('Size of the streaming text')}</Typography.Paragraph>
+                </SettingsUI.Description>
+                <Slider
+                    value={[streamingFontSize]}
+                    onValueChange={([value]) => setStreamingTextSettings(streamingTextWidth, value, streamingMaxLines)}
+                    min={8}
+                    max={18}
+                    step={1}
+                    showValue
+                    formatValue={(v) => `${v}px`}
+                    disabled={!streamingPreview}
+                    className="w-[180px]"
+                />
+            </SettingsUI.Item>
+            <SettingsUI.Separator />
+            <SettingsUI.Item className={clsx(!streamingPreview && 'opacity-50')}>
+                <SettingsUI.Description>
+                    <Typography.Title className="flex items-center gap-2">
+                        <Rows3 className="w-4 h-4 text-muted-foreground" />
+                        {t('Max lines')}
+                    </Typography.Title>
+                    <Typography.Paragraph>{t('Maximum number of visible lines')}</Typography.Paragraph>
+                </SettingsUI.Description>
+                <Slider
+                    value={[streamingMaxLines]}
+                    onValueChange={([value]) => setStreamingTextSettings(streamingTextWidth, streamingFontSize, value)}
+                    min={1}
+                    max={8}
+                    step={1}
+                    showValue
+                    formatValue={(v) => `${v}`}
+                    disabled={!streamingPreview}
                     className="w-[180px]"
                 />
             </SettingsUI.Item>

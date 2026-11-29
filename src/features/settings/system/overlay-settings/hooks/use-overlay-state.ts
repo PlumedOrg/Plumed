@@ -15,7 +15,7 @@ export const useOverlayState = () => {
     const [streamingFontSize, setStreamingFontSize] = useState(11);
     const [streamingMaxLines, setStreamingMaxLines] = useState(5);
     const [resultPanelMode, setResultPanelMode] = useState<ResultPanelMode>('off');
-    const [resultPanelDuration, setResultPanelDuration] = useState(5);
+    const [resultPanelDuration, setResultPanelDuration] = useState(2);
     const { t } = useTranslation();
     const showSaveError = () => toast.error(t('Failed to save overlay settings'));
 
