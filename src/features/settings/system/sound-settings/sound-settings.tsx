@@ -5,10 +5,10 @@ import { Switch } from '@/components/switch';
 import { Typography } from '@/components/typography';
 import { Music, Music2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
+import { formatPercent } from '@/utils/format-percent';
 import { useSoundSettingsState } from './hooks/use-sound-settings-state';
 import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
 
-const formatPercent = (percent: number) => `${percent}%`;
 
 export const SoundSettings = () => {
     const { t } = useTranslation();

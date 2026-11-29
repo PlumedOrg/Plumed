@@ -1,6 +1,7 @@
 // Plumed fork (written with Claude Code): what the model screens show.
 import { formatData } from '@/features/home/statistics/statistics.helpers';
 import { ModelDownloadError, ModelDownloadProgress, ModelSource, ModelStatus } from './types';
+import { formatPercent } from '@/utils/format-percent';
 
 type Translate = (key: string, options?: Record<string, string>) => string;
 
@@ -30,11 +31,11 @@ export const formatEta = (seconds: number | null, t: Translate): string => {
     return t('about {{minutes}} min left', { minutes: String(Math.ceil(seconds / 60)) });
 };
 
-/** "45 % · 12.3 MB/s · about 4 min left". */
+/** "45% · 12.3 MB/s · about 4 min left". */
 export const progressLabel = (progress: ModelDownloadProgress, t: Translate, language: string): string => {
     const percent = progress.total > 0 ? Math.floor((progress.downloaded * 100) / progress.total) : 0;
     const speed = `${formatBytes(progress.speed, t, language)}/s`;
-    return `${percent} % · ${speed} · ${formatEta(secondsLeft(progress), t)}`;
+    return `${formatPercent(percent)} · ${speed} · ${formatEta(secondsLeft(progress), t)}`;
 };
 
 export const sourceLabel = (source: ModelSource, t: Translate): string => {

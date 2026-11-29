@@ -5,6 +5,7 @@ import { Switch } from '@/components/switch';
 import { Typography } from '@/components/typography';
 import { Volume1, Volume2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
+import { formatPercent } from '@/utils/format-percent';
 import { UNSUPPORTED_REASONS } from './lower-output-settings.helpers';
 import { useLowerOutputState } from './hooks/use-lower-output-state';
 import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
@@ -16,7 +17,7 @@ export const LowerOutputSettings = () => {
 
     const isSupported = unsupportedReason === null;
     const volumeEnabled = lowerOutput && isSupported;
-    const formatVolume = (percent: number) => (percent === 0 ? t('Muted') : `${percent}%`);
+    const formatVolume = (percent: number) => (percent === 0 ? t('Muted') : formatPercent(percent));
 
     return (
         <>

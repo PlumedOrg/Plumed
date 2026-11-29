@@ -6,10 +6,10 @@ import { SettingsUI } from '@/components/settings-ui';
 import { Slider } from '@/components/slider';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
+import { formatPercent } from '@/utils/format-percent';
 import { AppSettings } from '@/features/settings/settings.types';
 import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
 
-const formatPercent = (value: number) => `${value}%`;
 
 // Plumed fork (written with Claude Code): playback speed of the audio before
 // transcription, for fast speakers. 100% leaves it alone.

@@ -12,6 +12,7 @@ import { useMedicalDataChangeToast } from '../hooks/use-medical-data-change-toas
 import { medicalDataSetVersions } from '../medical-data.helpers';
 import { UpdateChangesReview } from './update-changes-review';
 import { MedicalDataChange, MedicalDataOffer, MedicalDataProgress } from '../types';
+import { formatPercent } from '@/utils/format-percent';
 
 interface MedicalDataUpdateDialogProps {
     /** The update to offer; the dialog is open while it is not null. */
@@ -138,7 +139,7 @@ export const MedicalDataUpdateDialog = ({ offer, onClose, onInstalled }: Medical
                         data-testid="medical-data-update-download"
                     >
                         {downloading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                        {downloading ? `${percent} %` : t('Download')}
+                        {downloading ? formatPercent(percent) : t('Download')}
                     </Page.PrimaryButton>
                 </DialogFooter>
             </DialogContent>
