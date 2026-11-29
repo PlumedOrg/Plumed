@@ -127,7 +127,12 @@ fn pushtotalk_recording_action<F>(
     match event_type {
         KeyEventType::Pressed => {
             if *recording_source == RecordingSource::None {
-                start_recording(&mut recording_source, target, start_fn);
+                start_recording(
+                    &mut recording_source,
+                    target,
+                    || meeting_busy(app),
+                    start_fn,
+                );
             }
         }
         KeyEventType::Released => {
@@ -164,23 +169,56 @@ pub(crate) fn toggle_recording_action<F>(
             info!("ToggleToTalk start ignored (cooldown after stop)");
             return;
         }
-        shortcut_state.set_toggled(true);
-        start_recording(&mut recording_source, target, start_fn);
+        if start_recording(
+            &mut recording_source,
+            target,
+            || meeting_busy(app),
+            start_fn,
+        ) {
+            shortcut_state.set_toggled(true);
+        }
     }
 }
 
-fn start_recording<F>(recording_source: &mut RecordingSource, target: RecordingSource, start_fn: F)
+/// Plumed fork (written with Claude Code): while the Réunion page listens, the
+/// model and the microphone are taken, so no recording starts and the
+/// overlay says why.
+fn meeting_busy(app: &AppHandle) -> bool {
+    if !app
+        .state::<crate::meeting::state::MeetingState>()
+        .is_running()
+    {
+        return false;
+    }
+    warn!("Recording refused: a meeting is being transcribed");
+    crate::audio::show_recording_notification(app, "meeting-busy", String::new());
+    true
+}
+
+/// Starts a recording unless `busy` refuses it; then the source stays idle so
+/// the next press starts again instead of stopping nothing.
+fn start_recording<B, F>(
+    recording_source: &mut RecordingSource,
+    target: RecordingSource,
+    busy: B,
+    start_fn: F,
+) -> bool
 where
+    B: FnOnce() -> bool,
     F: FnOnce() + Send + 'static,
 {
+    if busy() {
+        return false;
+    }
     *recording_source = target;
     *recording_state().last_toggle_start.lock() = Instant::now();
-    // Run off-thread so the shortcut processor stays reactive during the
+    // Run off-thread so shortcut processor stays reactive during
     // ~100ms CPAL init and doesn't queue up auto-repeat events.
     std::thread::spawn(move || {
         start_fn();
         info!("Started {:?} recording", target);
     });
+    true
 }
 
 fn pre_stop(_app: &AppHandle, recording_source: &mut RecordingSource) {
@@ -242,7 +280,8 @@ pub fn init_shortcuts(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{within_cooldown, SHORTCUT_COOLDOWN};
+    use super::{start_recording, within_cooldown, SHORTCUT_COOLDOWN};
+    use crate::shortcuts::types::RecordingSource;
     use parking_lot::Mutex;
     use std::time::{Duration, Instant};
 
@@ -269,5 +308,35 @@ mod tests {
         // PTT/Toggle behaviour assumes 250 ms. Larger lets auto-repeat noise
         // through, smaller drops legit very-short taps.
         assert_eq!(SHORTCUT_COOLDOWN, Duration::from_millis(250));
+    }
+
+    #[test]
+    fn a_refused_start_leaves_the_source_idle() {
+        // a meeting is listening: nothing starts and the next press must
+        // start again, not stop a dictation that never began
+        let mut source = RecordingSource::None;
+        let started = start_recording(
+            &mut source,
+            RecordingSource::Standard,
+            || true,
+            || panic!("must not start"),
+        );
+        assert!(!started);
+        assert_eq!(source, RecordingSource::None);
+    }
+
+    #[test]
+    fn an_allowed_start_records() {
+        let mut source = RecordingSource::None;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = start_recording(
+            &mut source,
+            RecordingSource::Standard,
+            || false,
+            move || tx.send(()).unwrap(),
+        );
+        assert!(started);
+        assert_eq!(source, RecordingSource::Standard);
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
     }
 }

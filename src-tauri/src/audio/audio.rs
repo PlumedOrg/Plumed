@@ -150,7 +150,7 @@ fn start_new_recorder(
     Ok(sample_rate)
 }
 
-fn show_recording_notification(app: &AppHandle, event: &'static str, payload: String) {
+pub(crate) fn show_recording_notification(app: &AppHandle, event: &'static str, payload: String) {
     overlay::show_recording_overlay(app);
     let app_clone = app.clone();
     std::thread::spawn(move || {
