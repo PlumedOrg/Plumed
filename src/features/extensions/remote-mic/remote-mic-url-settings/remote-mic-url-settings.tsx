@@ -16,7 +16,8 @@ export const RemoteMicUrlSettings = ({ url, setUrl, saveUrl, disabled }: RemoteM
     return (
         <SettingsUI.Section title={t('Relay server')} icon={Server}>
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                {/* flex-1 overrides the fixed w-96, which overflowed the PhoneMic dialog */}
+                <SettingsUI.Description className="min-w-0 flex-1">
                     <Typography.Title>{t('Relay URL')}</Typography.Title>
                     <Typography.Paragraph>
                         {t(
@@ -29,7 +30,7 @@ export const RemoteMicUrlSettings = ({ url, setUrl, saveUrl, disabled }: RemoteM
                     onChange={(e) => setUrl(e.target.value)}
                     onBlur={saveUrl}
                     placeholder="https://turn.plumed.fr"
-                    className="w-72"
+                    className="w-64 shrink-0"
                     disabled={disabled}
                 />
             </SettingsUI.Item>
