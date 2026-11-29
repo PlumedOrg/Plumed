@@ -6,6 +6,7 @@
 pub mod audio;
 pub mod client;
 pub mod crypto;
+pub mod incoming;
 pub mod protocol;
 pub mod qr;
 pub mod session;

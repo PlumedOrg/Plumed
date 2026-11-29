@@ -31,15 +31,13 @@
 //! drops any unfinished recording, so the phone can always start afresh
 //! (after a reload its sequence numbers jump ahead, see the phone's store).
 
-use super::audio::accumulate_pcm;
 use super::crypto::{
     decode_public_key, pair_fingerprint, pairing_secret, CryptoError, KeyPair, SessionKeys,
     PAIRING_SECRET_LEN,
 };
+use super::incoming::Incoming;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64URL, Engine};
-use plumed_relay_protocol::{
-    op, open_inner, seal_inner, valid_inbox_tag, Frame, Role, MAX_FRAME, SAMPLE_RATES,
-};
+use plumed_relay_protocol::{op, open_inner, seal_inner, valid_inbox_tag, Frame, Role, MAX_FRAME};
 use serde::Deserialize;
 use std::time::{Duration, Instant};
 
@@ -131,7 +129,7 @@ struct Peer {
     seq_out: u64,
     /// The last packet was ignored for a gap and `ACK` already said so.
     gap_acked: bool,
-    recording: Option<(Vec<i16>, u32)>,
+    recording: Option<Incoming>,
     /// When bound, and the `BOUND` payload (its private room), resent as is.
     bound: Option<(Instant, Vec<u8>)>,
 }
@@ -395,21 +393,19 @@ impl Pairing {
         match code {
             op::START => {
                 // A START without END (phone reconnected) drops the unfinished one
-                active.recording = <[u8; 4]>::try_from(payload)
-                    .ok()
-                    .map(u32::from_be_bytes)
-                    .filter(|rate| SAMPLE_RATES.contains(rate))
-                    .map(|rate| (Vec::new(), rate));
+                active.recording = Incoming::start(payload);
             }
             op::AUDIO => {
-                if let Some((pcm, _)) = active.recording.as_mut() {
-                    // A full buffer stops growing: the recording is cut at the cap
-                    accumulate_pcm(pcm, payload);
+                if let Some(recording) = active.recording.as_mut() {
+                    recording.push(payload);
                 }
             }
             op::END => {
                 send.push(active.seal_ack()?);
-                if let Some((pcm, sample_rate)) = active.recording.take() {
+                if let Some(Incoming {
+                    pcm, sample_rate, ..
+                }) = active.recording.take()
+                {
                     send.push(active.seal(op::RECEIVED, &[])?);
                     let event = (!pcm.is_empty()).then_some(Event::Recording { pcm, sample_rate });
                     return Ok(Step { send, event });
@@ -621,6 +617,23 @@ mod tests {
         );
         let answers: Vec<_> = step.send.iter().map(|o| phone.open(o).unwrap()).collect();
         assert_eq!(answers, [(2, op::ACK), (3, op::RECEIVED)]);
+    }
+
+    #[test]
+    fn an_opus_recording_is_decoded() {
+        let (mut p, mut phone) = bound();
+        let mut start = 16000u32.to_be_bytes().to_vec();
+        start.push(plumed_relay_protocol::codec::OPUS);
+        p.on_frame(phone.op(op::START, &start)).unwrap();
+        let (_, payloads) = crate::remote_mic::incoming::test_audio::opus_tone(16000);
+        p.on_frame(phone.op(op::AUDIO, &payloads[0])).unwrap();
+        let step = p.on_frame(phone.op(op::END, &[])).unwrap();
+        match step.event {
+            Some(Event::Recording { pcm, sample_rate }) => {
+                assert_eq!((pcm.len(), sample_rate), (5 * 320, 16000));
+            }
+            _ => panic!("expected a recording"),
+        }
     }
 
     #[test]

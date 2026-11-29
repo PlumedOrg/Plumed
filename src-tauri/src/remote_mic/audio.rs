@@ -10,20 +10,24 @@ const MAX_SAMPLES: usize = 19_200_000;
 /// Accumulate raw PCM bytes (Int16 LE) into the buffer.
 /// Returns `true` if samples were added, `false` if the buffer is full.
 pub fn accumulate_pcm(buffer: &mut Vec<i16>, payload: &[u8]) -> bool {
-    // Each sample is 2 bytes (Int16 LE)
-    let sample_count = payload.len() / 2;
+    accumulate_samples(
+        buffer,
+        payload
+            .chunks_exact(2)
+            .map(|chunk| i16::from_le_bytes([chunk[0], chunk[1]])),
+    )
+}
 
-    if buffer.len() + sample_count > MAX_SAMPLES {
+/// Appends samples unless they would push the buffer past its cap.
+/// Returns `true` if samples were added, `false` if the buffer is full.
+pub fn accumulate_samples(
+    buffer: &mut Vec<i16>,
+    samples: impl ExactSizeIterator<Item = i16>,
+) -> bool {
+    if buffer.len() + samples.len() > MAX_SAMPLES {
         return false;
     }
-
-    buffer.reserve(sample_count);
-
-    for chunk in payload.chunks_exact(2) {
-        let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
-        buffer.push(sample);
-    }
-
+    buffer.extend(samples);
     true
 }
 
