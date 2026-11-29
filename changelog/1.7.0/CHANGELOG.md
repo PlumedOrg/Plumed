@@ -8,4 +8,9 @@
   - le relais note une fois par jour combien de salons ont transporté de l'audio, répartis selon le format audio probable (Opus ou PCM), deviné d'après la taille des paquets chiffrés : aucun identifiant de salon, aucune adresse IP ;
   - `PLUMED_RELAY_MAX_IN_FLIGHT` règle le nombre maximal de requêtes en cours ;
   - `PLUMED_MODELS_SERVE_MODELS` permet de ne plus relayer les fichiers de modèles.
+- **Réunion** :
+  - sous Linux, la sauvegarde temporaire de la réunion est écrite en mémoire (`/dev/shm`) et non plus sur le disque (`/tmp`) ; une sauvegarde laissée par la version 1.6.0 est toujours proposée au démarrage ;
+  - sous Windows, une sauvegarde temporaire non modifiée depuis plus de 24 heures est supprimée au démarrage (Windows ne vide jamais son dossier temporaire) ;
+  - pendant une réunion, un raccourci de dictée refusé ne laisse plus l'enregistrement dans un état bloqué.
+- **Tutoriel** : seules les dictées faites sur la page du Tutoriel valident ses étapes ; une dictée faite ailleurs (Dicter, Réunion, une autre application) ne compte plus.
 - **Sécurité** : mise à jour de plusieurs dépendances (dont `cookie`, `tokio` et `rustix`) qui corrige des failles connues.

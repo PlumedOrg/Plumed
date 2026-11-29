@@ -2,14 +2,17 @@ import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { HistoryEntry } from '@/features/home/history/hooks/use-history-state';
-import { checkLatestDictation } from '@/features/tutorial/tutorial-progress';
+import { checkLatestDictation, forgetSeenDictation } from '../tutorial-progress';
 
 /**
- * Plumed fork (written with Claude Code): lets each new dictation complete the
- * current tutorial step (the history at start is only remembered).
+ * Plumed fork (written with Claude Code): while the tutorial page is open,
+ * each new dictation can complete the current step. Only dictations made on
+ * this page count: on mount the newest history entry becomes the baseline, so
+ * one made on Dicter or Réunion before coming here is ignored.
  */
-export const TutorialProgressListener = () => {
+export const useTutorialDictations = () => {
     useEffect(() => {
+        forgetSeenDictation();
         const check = () =>
             invoke<HistoryEntry[]>('get_recent_transcriptions')
                 .then(checkLatestDictation)
@@ -20,6 +23,4 @@ export const TutorialProgressListener = () => {
             unlisten.then((fn) => fn());
         };
     }, []);
-
-    return null;
 };

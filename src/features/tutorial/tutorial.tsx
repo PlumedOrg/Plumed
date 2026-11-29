@@ -17,6 +17,7 @@ import {
     useTutorialProgress,
 } from './tutorial-progress';
 import { TutorialTemplate } from './tutorial-template';
+import { useTutorialDictations } from './hooks/use-tutorial-dictations';
 
 interface SectionProps {
     title: string;
@@ -296,6 +297,7 @@ const Practice = () => {
 export const Tutorial = () => {
     const { t } = useTranslation();
     const { done, total, current, completed } = useTutorialProgress();
+    useTutorialDictations();
 
     useEffect(() => {
         invoke('mark_tutorial_opened').catch((e) => console.error('Failed to mark the tutorial as opened:', e));

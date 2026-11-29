@@ -101,12 +101,20 @@ export const resetTutorialSteps = () => {
 // celebrates each increase.
 let dictatedSuccesses = 0;
 
-// The newest entry when the app started, so an old dictation does not count.
+// The newest entry when the tutorial page opened, so a dictation made
+// elsewhere does not count.
 let seenId: number | null | undefined;
 
+/** Called when the tutorial page opens: the next history read becomes the baseline. */
+export const forgetSeenDictation = () => {
+    seenId = undefined;
+    lastDictation = null;
+};
+
 /**
- * Called with the history (newest first) at start and after each change: a new
- * dictation that does the current step completes it. Only the current step can
+ * Called with the history (newest first) when the tutorial page opens and after
+ * each change while it is open: a new dictation that does the current step
+ * completes it. Only the current step can
  * be done, so they come in order.
  */
 export const checkLatestDictation = (entries: HistoryEntry[]) => {
