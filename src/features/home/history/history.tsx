@@ -118,12 +118,12 @@ export const History = () => {
                                             {/* Plumed: collapsed, two lines with ↵ for line breaks; expanded, the whole text. */}
                                             <Typography.Paragraph
                                                 className={clsx(
-                                                    'min-w-0 text-zinc-200',
+                                                    'min-w-0 text-foreground',
                                                     isExpanded ? 'whitespace-pre-line' : 'line-clamp-2'
                                                 )}
                                             >
                                                 {entry.text === '' ? (
-                                                    <span className="italic text-xs text-zinc-400">
+                                                    <span className="italic text-xs text-foreground">
                                                         {t('(Empty transcription)')}
                                                     </span>
                                                 ) : isExpanded ? (
@@ -132,7 +132,7 @@ export const History = () => {
                                                     <OneLineText text={entry.text} />
                                                 )}
                                             </Typography.Paragraph>
-                                            <Typography.Paragraph className="text-xs text-right whitespace-nowrap shrink-0 text-zinc-300">
+                                            <Typography.Paragraph className="text-xs text-right whitespace-nowrap shrink-0 text-foreground">
                                                 {formatTime(entry.timestamp, i18n.language, t('Just now'))}
                                             </Typography.Paragraph>
                                         </div>

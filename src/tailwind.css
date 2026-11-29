@@ -65,7 +65,8 @@
     --secondary: oklch(0.967 0.003 264.542);
     --secondary-foreground: oklch(0.21 0.034 264.665);
     --muted: oklch(0.967 0.003 264.542);
-    --muted-foreground: oklch(0.551 0.027 264.364);
+    /* Plumed: no grey text (hard to read for many), hierarchy comes from size and weight */
+    --muted-foreground: var(--foreground);
     --accent: oklch(0.967 0.003 264.542);
     --accent-foreground: oklch(0.21 0.034 264.665);
     --destructive: oklch(0.577 0.245 27.325);
@@ -104,7 +105,8 @@
     --secondary: oklch(0.274 0.006 286.033); /* zinc-800 */
     --secondary-foreground: oklch(0.967 0.001 286.375); /* zinc-100 */
     --muted: oklch(0.274 0.006 286.033); /* zinc-800 */
-    --muted-foreground: oklch(0.705 0.015 286.067); /* zinc-400 */
+    /* Plumed: no grey text, see above */
+    --muted-foreground: var(--foreground);
     --accent: oklch(0.372 0.013 285.805); /* zinc-700 */
     --accent-foreground: oklch(0.967 0.001 286.375); /* zinc-100 */
     --destructive: oklch(0.704 0.191 22.216);

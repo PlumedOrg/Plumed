@@ -45,7 +45,7 @@ export const HistorySteps = ({ steps }: HistoryStepsProps) => {
 
     const outcome = ({ step, before }: StepChange) => {
         if (before == null) {
-            return <span className="text-zinc-300">{step.text_after}</span>;
+            return <span className="text-foreground">{step.text_after}</span>;
         }
         if (before === step.text_after) {
             return <span className="italic text-muted-foreground">{t('Unchanged')}</span>;

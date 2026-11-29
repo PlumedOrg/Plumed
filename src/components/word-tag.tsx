@@ -55,7 +55,7 @@ export const WordTag = (props: WordTagProps) => {
                 'inline-flex items-center px-3 py-1.5 text-xs rounded-md border transition-colors',
                 isSelected
                     ? 'bg-card border-transparent text-foreground hover:bg-accent'
-                    : 'bg-transparent border-surface-border text-zinc-500 hover:text-zinc-300',
+                    : 'bg-transparent border-surface-border text-foreground hover:bg-accent',
                 disabled ? 'cursor-not-allowed' : 'cursor-pointer'
             )}
             data-testid={props['data-testid']}
