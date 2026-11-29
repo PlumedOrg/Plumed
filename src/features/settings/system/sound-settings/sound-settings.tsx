@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { SettingsUI } from '@/components/settings-ui';
 import { Slider } from '@/components/slider';
 import { Switch } from '@/components/switch';
@@ -26,31 +27,28 @@ export const SoundSettings = () => {
                 </SettingsUI.Description>
                 <Switch checked={soundEnabled} onCheckedChange={handleToggle} />
             </SettingsUI.Item>
-            {soundEnabled && (
-                <>
-                    <SettingsUI.Separator />
-                    <SettingsUI.Item>
-                        <SettingsUI.Description factoryDefault={formatPercent(DEFAULT_SOUND_VOLUME)}>
-                            <Typography.Title className="flex items-center gap-2">
-                                <Music2 className="w-4 h-4 text-muted-foreground" />
-                                {t('Sound effects volume')}
-                            </Typography.Title>
-                            <Typography.Paragraph>{t('How loud the start and stop sounds are.')}</Typography.Paragraph>
-                        </SettingsUI.Description>
-                        <Slider
-                            value={[soundVolume]}
-                            onValueChange={([percent]) => handleVolumeChange(percent)}
-                            min={10}
-                            max={100}
-                            step={10}
-                            showValue
-                            formatValue={formatPercent}
-                            className="w-[180px]"
-                            data-testid="sound-volume-slider"
-                        />
-                    </SettingsUI.Item>
-                </>
-            )}
+            <SettingsUI.Separator />
+            <SettingsUI.Item className={clsx(!soundEnabled && 'opacity-50')}>
+                <SettingsUI.Description factoryDefault={formatPercent(DEFAULT_SOUND_VOLUME)}>
+                    <Typography.Title className="flex items-center gap-2">
+                        <Music2 className="w-4 h-4 text-muted-foreground" />
+                        {t('Sound effects volume')}
+                    </Typography.Title>
+                    <Typography.Paragraph>{t('How loud the start and stop sounds are.')}</Typography.Paragraph>
+                </SettingsUI.Description>
+                <Slider
+                    value={[soundVolume]}
+                    onValueChange={([percent]) => handleVolumeChange(percent)}
+                    min={10}
+                    max={100}
+                    step={10}
+                    showValue
+                    formatValue={formatPercent}
+                    disabled={!soundEnabled}
+                    className="w-[180px]"
+                    data-testid="sound-volume-slider"
+                />
+            </SettingsUI.Item>
         </>
     );
 };

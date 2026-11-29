@@ -8,6 +8,7 @@ import { Switch } from '@/components/switch';
 import { Button } from '@/components/button';
 import { Input } from '@/components/input';
 import { useTranslation } from '@/i18n';
+import clsx from 'clsx';
 
 interface LocalApiStatus {
     enabled: boolean;
@@ -84,45 +85,51 @@ export const LocalApiSettings = () => {
                     onCheckedChange={(enabled) => run('set_local_api_enabled', { enabled })}
                 />
             </SettingsUI.Item>
-            {status.enabled && (
-                <div className="flex flex-col gap-2 px-4 pb-4 text-sm">
-                    <div className="flex items-center gap-2">
-                        <span className="w-24 text-muted-foreground">{t('Port')}</span>
-                        <Input
-                            className="w-28"
-                            inputMode="numeric"
-                            value={port}
-                            onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))}
-                            onBlur={savePort}
-                            onKeyDown={(e) => e.key === 'Enter' && savePort()}
-                        />
-                        <span className="text-muted-foreground">
-                            {status.running_port === null
-                                ? t('Stopped')
-                                : t('Listening on http://127.0.0.1:{{port}}/v1', { port: status.running_port })}
-                        </span>
-                        <SettingsUI.Default value={String(DEFAULT_LOCAL_API_PORT)} />
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <span className="w-24 text-muted-foreground">{t('API key')}</span>
-                        <code className="truncate rounded bg-muted px-2 py-1 text-xs">{status.token}</code>
-                        <Button variant="outline" size="sm" onClick={copyToken} title={t('Copy')}>
-                            <Copy className="w-4 h-4" />
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => run('regenerate_local_api_token')}
-                            title={t('Generate a new key (the old one stops working)')}
-                        >
-                            <RefreshCw className="w-4 h-4" />
-                        </Button>
-                    </div>
-                    <Typography.Paragraph className="text-xs">
-                        {t('Example:')} <code className="break-all">{curl}</code>
-                    </Typography.Paragraph>
+            <div className={clsx('flex flex-col gap-2 px-4 pb-4 text-sm', !status.enabled && 'opacity-50')}>
+                <div className="flex items-center gap-2">
+                    <span className="w-24 text-muted-foreground">{t('Port')}</span>
+                    <Input
+                        className="w-28"
+                        inputMode="numeric"
+                        disabled={!status.enabled}
+                        value={port}
+                        onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))}
+                        onBlur={savePort}
+                        onKeyDown={(e) => e.key === 'Enter' && savePort()}
+                    />
+                    <span className="text-muted-foreground">
+                        {status.running_port === null
+                            ? t('Stopped')
+                            : t('Listening on http://127.0.0.1:{{port}}/v1', { port: status.running_port })}
+                    </span>
+                    <SettingsUI.Default value={String(DEFAULT_LOCAL_API_PORT)} />
                 </div>
-            )}
+                <div className="flex items-center gap-2">
+                    <span className="w-24 text-muted-foreground">{t('API key')}</span>
+                    <code className="truncate rounded bg-muted px-2 py-1 text-xs">{status.token}</code>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={copyToken}
+                        title={t('Copy')}
+                        disabled={!status.enabled}
+                    >
+                        <Copy className="w-4 h-4" />
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => run('regenerate_local_api_token')}
+                        disabled={!status.enabled}
+                        title={t('Generate a new key (the old one stops working)')}
+                    >
+                        <RefreshCw className="w-4 h-4" />
+                    </Button>
+                </div>
+                <Typography.Paragraph className="text-xs">
+                    {t('Example:')} <code className="break-all">{curl}</code>
+                </Typography.Paragraph>
+            </div>
         </>
     );
 };

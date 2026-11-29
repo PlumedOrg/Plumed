@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { SettingsUI } from '@/components/settings-ui';
 import { Slider } from '@/components/slider';
 import { Switch } from '@/components/switch';
@@ -15,6 +16,7 @@ export const LowerOutputSettings = () => {
     const { lowerOutput, volumePercent, unsupportedReason, handleToggle, handleVolumeChange } = useLowerOutputState();
 
     const isSupported = unsupportedReason === null;
+    const volumeEnabled = lowerOutput && isSupported;
     const formatVolume = (percent: number) => (percent === 0 ? t('Muted') : `${percent}%`);
 
     return (
@@ -43,38 +45,35 @@ export const LowerOutputSettings = () => {
                     data-testid="lower-output-switch"
                 />
             </SettingsUI.Item>
-            {lowerOutput && isSupported && (
-                <>
-                    <SettingsUI.Separator />
-                    <SettingsUI.Item>
-                        <SettingsUI.Description factoryDefault={formatVolume(DEFAULT_OUTPUT_VOLUME)}>
-                            <Typography.Title className="flex items-center gap-2">
-                                <Volume2 className="w-4 h-4 text-muted-foreground" />
-                                {t('Volume while recording')}
-                            </Typography.Title>
-                            <Typography.Paragraph>
-                                {t('How much of your current volume is kept while you dictate.')}
-                            </Typography.Paragraph>
-                            {volumePercent === 0 ? (
-                                <p className="text-xs text-yellow-400">
-                                    {t("Murmure's own start and stop sounds will also be silent.")}
-                                </p>
-                            ) : null}
-                        </SettingsUI.Description>
-                        <Slider
-                            value={[volumePercent]}
-                            onValueChange={([percent]) => handleVolumeChange(percent)}
-                            min={0}
-                            max={80}
-                            step={10}
-                            showValue
-                            formatValue={formatVolume}
-                            className="w-[180px]"
-                            data-testid="output-volume-slider"
-                        />
-                    </SettingsUI.Item>
-                </>
-            )}
+            <SettingsUI.Separator />
+            <SettingsUI.Item className={clsx(!volumeEnabled && 'opacity-50')}>
+                <SettingsUI.Description factoryDefault={formatVolume(DEFAULT_OUTPUT_VOLUME)}>
+                    <Typography.Title className="flex items-center gap-2">
+                        <Volume2 className="w-4 h-4 text-muted-foreground" />
+                        {t('Volume while recording')}
+                    </Typography.Title>
+                    <Typography.Paragraph>
+                        {t('How much of your current volume is kept while you dictate.')}
+                    </Typography.Paragraph>
+                    {volumePercent === 0 ? (
+                        <p className="text-xs text-yellow-400">
+                            {t("Murmure's own start and stop sounds will also be silent.")}
+                        </p>
+                    ) : null}
+                </SettingsUI.Description>
+                <Slider
+                    value={[volumePercent]}
+                    onValueChange={([percent]) => handleVolumeChange(percent)}
+                    min={0}
+                    max={80}
+                    step={10}
+                    showValue
+                    formatValue={formatVolume}
+                    disabled={!volumeEnabled}
+                    className="w-[180px]"
+                    data-testid="output-volume-slider"
+                />
+            </SettingsUI.Item>
         </>
     );
 };
