@@ -1,7 +1,7 @@
-import { ReactNode } from 'react';
-import { Page } from '@/components/page';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from '@/i18n';
-import { ListPage, TextTemplate } from '@/features/corrections/corrections.types';
+import { ListOverlay, ListPage, TextTemplate } from '@/features/corrections/corrections.types';
 import { useListOverlay } from '@/features/corrections/hooks/use-list-overlay';
 import { setEntryEnabled } from '@/features/corrections/overlay-list/overlay-list.helpers';
 import { useDebouncedInvoke } from '@/features/personalize/medical-rules/hooks/use-debounced-invoke';
@@ -12,7 +12,7 @@ const EMPTY_PAGE: ListPage<TextTemplate> = { total: 0, entries: [] };
 /**
  * Plumed fork (written with Claude Code): the bundled text template the
  * tutorial shows. Bundled templates start off, so while neither it nor an
- * edited copy is on, a button turns the bundled one on.
+ * edited copy is on, the step turns the bundled one on (once, and says so).
  * `children` shows the spoken example.
  */
 export const TutorialTemplate = ({ children }: { children: ReactNode }) => {
@@ -21,7 +21,7 @@ export const TutorialTemplate = ({ children }: { children: ReactNode }) => {
         'get_text_template_overlay',
         'set_text_template_overlay'
     );
-    // Refreshed with the overlay, so the button goes away once it is on.
+    // Refreshed with the overlay, so it shows as on once it is turned on.
     const page = useDebouncedInvoke(
         'search_text_templates',
         { query: TEMPLATE_EXAMPLE.say, offset: 0, limit: 10 },
@@ -30,20 +30,27 @@ export const TutorialTemplate = ({ children }: { children: ReactNode }) => {
     );
     const bundled = page.entries.find((view) => view.origin === 'bundled');
     const isOn = page.entries.some((view) => view.enabled && view.entry.trigger === TEMPLATE_EXAMPLE.say);
+    const [turnedOn, setTurnedOn] = useState(false);
+    const tried = useRef(false);
+
+    useEffect(() => {
+        if (bundled === undefined || isOn || tried.current) return;
+        tried.current = true;
+        // Read again rather than `overlay`, which may still be loading: saving
+        // the empty one would drop the user's own templates.
+        invoke<ListOverlay<TextTemplate>>('get_text_template_overlay')
+            .then((current) => saveOverlay(setEntryEnabled(current, bundled.key, true)))
+            .then(setTurnedOn)
+            .catch((e: unknown) => console.error('Failed to turn on the tutorial template:', e));
+    }, [bundled, isOn, saveOverlay]);
 
     return (
         <div className="space-y-2">
             {children}
-            {bundled !== undefined && !isOn && (
-                <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-                    <span>{t('This template is off for now.')}</span>
-                    <Page.SecondaryButton
-                        onClick={() => void saveOverlay(setEntryEnabled(overlay, bundled.key, true))}
-                        data-testid="tutorial-template-on"
-                    >
-                        {t('Turn it on')}
-                    </Page.SecondaryButton>
-                </div>
+            {turnedOn && (
+                <p className="text-sm text-muted-foreground" data-testid="tutorial-template-on">
+                    {t('Turned on for this step. You can turn it off in Corrections, Text templates.')}
+                </p>
             )}
         </div>
     );
