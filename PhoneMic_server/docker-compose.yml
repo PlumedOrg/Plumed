@@ -19,6 +19,7 @@ services:
       - PLUMED_RELAY_MAX_ROOMS=${PLUMED_RELAY_MAX_ROOMS:-500}
       - PLUMED_RELAY_ROOMS_PER_IP=${PLUMED_RELAY_ROOMS_PER_IP:-100}
       - PLUMED_RELAY_ROOMS_PER_IP_PER_HOUR=${PLUMED_RELAY_ROOMS_PER_IP_PER_HOUR:-300}
+      - PLUMED_RELAY_MAX_IN_FLIGHT=${PLUMED_RELAY_MAX_IN_FLIGHT:-2048}
     read_only: true
     cap_drop:
       - ALL
@@ -29,7 +30,7 @@ services:
     memswap_limit: 256m
     cpus: "1.0"
     pids_limit: 64
-    # Above the relay's 2048 requests in flight
+    # Above PLUMED_RELAY_MAX_IN_FLIGHT (2048 by default): raise both together
     ulimits:
       nofile:
         soft: 4096

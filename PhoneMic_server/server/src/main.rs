@@ -10,6 +10,7 @@ fn config() -> Result<(SocketAddr, Config), String> {
         max_rooms: env_or("PLUMED_RELAY_MAX_ROOMS", 500)?,
         rooms_per_ip: env_or("PLUMED_RELAY_ROOMS_PER_IP", 100)?,
         rooms_per_ip_per_hour: env_or("PLUMED_RELAY_ROOMS_PER_IP_PER_HOUR", 300)?,
+        max_in_flight: env_or("PLUMED_RELAY_MAX_IN_FLIGHT", 2048)?,
         trust_proxy: env_or("PLUMED_RELAY_TRUST_PROXY", false)?,
     };
     Ok((bind, config))

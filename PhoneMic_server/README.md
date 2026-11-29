@@ -50,7 +50,7 @@ Les fichiers `wire.js` et `crypto.js` du téléphone reflètent le code Rust (`p
 
 Les secrets passent dans l'en-tête `x-room-secret`. Un salon inconnu et un mauvais secret (y compris celui de l'autre côté) répondent tous deux `404`. Les salons sont supprimés après 10 minutes sans polling ou 24 heures d'existence.
 
-Toute requête peut aussi recevoir `429` lorsque son client a déjà 4 requêtes en cours par salon qu'il peut ouvrir (400 avec la valeur par défaut de `PLUMED_RELAY_ROOMS_PER_IP`), ou `503` lorsque le relais est occupé (2048 requêtes en cours, ou 32 Mio de corps en cours de lecture). Un corps doit arriver en moins de 10 s (`408`) et déclarer au plus 1 Mio (`413`).
+Toute requête peut aussi recevoir `429` lorsque son client a déjà 4 requêtes en cours par salon qu'il peut ouvrir (400 avec la valeur par défaut de `PLUMED_RELAY_ROOMS_PER_IP`), ou `503` lorsque le relais est occupé (`PLUMED_RELAY_MAX_IN_FLIGHT` requêtes en cours, ou 32 Mio de corps en cours de lecture). Un corps doit arriver en moins de 10 s (`408`) et déclarer au plus 1 Mio (`413`).
 
 ## Configuration
 
@@ -61,8 +61,9 @@ Toute requête peut aussi recevoir `429` lorsque son client a déjà 4 requêtes
 | `PLUMED_RELAY_MAX_ROOMS` | `500` | Salons ouverts simultanément |
 | `PLUMED_RELAY_ROOMS_PER_IP` | `100` | Salons ouverts simultanément pour une IP cliente (IPv6 : par /64), ce qui fixe aussi sa part de requêtes en cours (4 par salon). Un établissement derrière une seule adresse NAT la partage |
 | `PLUMED_RELAY_ROOMS_PER_IP_PER_HOUR` | `300` | Créations de salon par IP cliente et par heure |
+| `PLUMED_RELAY_MAX_IN_FLIGHT` | `2048` | Requêtes traitées simultanément, au-delà `503`. Chaque long-poll en occupe une pendant 25 s au plus et un salon avec un téléphone en tient environ deux : gardez-la vers deux fois `PLUMED_RELAY_MAX_ROOMS` ou plus, et sous la limite `nofile` de `docker-compose.yml` (4096), à relever en même temps |
 
-Les trois dernières peuvent être définies dans `.env` (copiez `env.example`), `docker-compose.yml` les transmet au conteneur.
+Les quatre dernières peuvent être définies dans `.env` (copiez `env.example`), `docker-compose.yml` les transmet au conteneur.
 
 ## Relais de modèles
 

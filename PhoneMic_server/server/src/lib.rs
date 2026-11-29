@@ -33,10 +33,6 @@ pub const ROOM_IDLE: Duration = Duration::from_secs(10 * 60);
 /// Hard cap on a room's life, even in use: Plumed then opens a new one.
 pub const ROOM_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
 const REAP_EVERY: Duration = Duration::from_secs(30);
-/// Requests handled at once (a poll holds one for up to 25 s): past that the
-/// relay answers 503 rather than piling up connections. Below the file
-/// descriptor limit set in docker-compose.yml.
-const MAX_IN_FLIGHT: usize = 2048;
 /// Requests in flight per client, per room it may open: a desktop and a
 /// phone behind the same NAT each hold a poll and sometimes send.
 const IN_FLIGHT_PER_ROOM: usize = 4;
@@ -51,6 +47,11 @@ pub struct Config {
     /// Rooms open at once for one client IP (an IPv6 /64).
     pub rooms_per_ip: usize,
     pub rooms_per_ip_per_hour: u32,
+    /// Requests handled at once (a poll holds one for up to 25 s): past that
+    /// the relay answers 503 rather than piling up connections. A room with a
+    /// phone holds about two polls, so keep it near twice `max_rooms` or more,
+    /// and below the file descriptor limit set in docker-compose.yml.
+    pub max_in_flight: usize,
     /// Take the client IP from the last `X-Forwarded-For` entry (behind Caddy),
     /// when the request comes from a loopback or private address.
     pub trust_proxy: bool,
@@ -73,7 +74,7 @@ pub fn app(config: &Config) -> (Router, AppState) {
         rooms: Rooms::new(config.max_rooms, config.rooms_per_ip, QUEUE_BUDGET),
         limiter: Limiter::new(config.rooms_per_ip_per_hour),
         trust_proxy: config.trust_proxy,
-        in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
+        in_flight: Arc::new(Semaphore::new(config.max_in_flight)),
         per_client: InFlight::new(config.rooms_per_ip * IN_FLIGHT_PER_ROOM),
         bodies: Arc::new(Semaphore::new(BODY_BUDGET_KIB)),
     }));

@@ -13,14 +13,18 @@ use plumed_relay_protocol::{
 };
 use tower::ServiceExt;
 
-fn router(max_rooms: usize, rooms_per_ip_per_hour: u32) -> Router {
-    app(&Config {
+fn config(max_rooms: usize, rooms_per_ip_per_hour: u32) -> Config {
+    Config {
         max_rooms,
         rooms_per_ip: max_rooms,
         rooms_per_ip_per_hour,
+        max_in_flight: 2048,
         trust_proxy: false,
-    })
-    .0
+    }
+}
+
+fn router(max_rooms: usize, rooms_per_ip_per_hour: u32) -> Router {
+    app(&config(max_rooms, rooms_per_ip_per_hour)).0
 }
 
 async fn call(router: &Router, method: Method, uri: &str, secret: &str, body: Vec<u8>) -> Response {
@@ -345,6 +349,27 @@ async fn one_client_cannot_hold_every_request_slot() {
     for poll in polls {
         poll.abort();
     }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let resp = call(&router, Method::GET, "/healthz", "", vec![]).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn requests_past_max_in_flight_answer_503() {
+    let router = app(&Config {
+        max_in_flight: 1,
+        ..config(10, 10)
+    })
+    .0;
+    let room = create(&router).await;
+    let poll = {
+        let (router, path, secret) = (router.clone(), room.desktop_inbox(), room.desktop.clone());
+        tokio::spawn(async move { call(&router, Method::GET, &path, &secret, vec![]).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let resp = call(&router, Method::GET, "/healthz", "", vec![]).await;
+    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+    poll.abort();
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     let resp = call(&router, Method::GET, "/healthz", "", vec![]).await;
     assert_eq!(resp.status(), StatusCode::OK);
