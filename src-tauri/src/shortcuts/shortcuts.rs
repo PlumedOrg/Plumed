@@ -23,6 +23,17 @@ fn within_cooldown(last: &Mutex<Instant>) -> bool {
     last.lock().elapsed() < SHORTCUT_COOLDOWN
 }
 
+/// Records a release now and tells whether the previous one was within the
+/// cooldown. Held keys can leak auto-repeat releases (about every 33 ms), so a
+/// release this close to the last one is a repeat, not a new keystroke.
+/// Example: releases at 0 ms, 33 ms, 66 ms give false, true, true.
+fn repeated_release(last: &Mutex<Instant>) -> bool {
+    let mut last = last.lock();
+    let repeated = last.elapsed() < SHORTCUT_COOLDOWN;
+    *last = Instant::now();
+    repeated
+}
+
 pub(crate) fn is_recording_idle() -> bool {
     *recording_state().source.lock() == RecordingSource::None
 }
@@ -106,7 +117,9 @@ fn handle_recording_event<F>(
             pushtotalk_recording_action(app, target, event_type, shortcut_state, start_fn)
         }
         ActivationMode::ToggleToTalk => {
-            if event_type == KeyEventType::Released {
+            if event_type == KeyEventType::Released
+                && !repeated_release(&recording_state().last_release)
+            {
                 toggle_recording_action(app, target, shortcut_state, start_fn);
             }
         }
@@ -126,7 +139,10 @@ fn pushtotalk_recording_action<F>(
 
     match event_type {
         KeyEventType::Pressed => {
-            if *recording_source == RecordingSource::None {
+            // a press right after a release is auto-repeat of a held key
+            if *recording_source == RecordingSource::None
+                && !within_cooldown(&recording_state().last_release)
+            {
                 start_recording(
                     &mut recording_source,
                     target,
@@ -136,6 +152,7 @@ fn pushtotalk_recording_action<F>(
             }
         }
         KeyEventType::Released => {
+            *recording_state().last_release.lock() = Instant::now();
             if *recording_source == target {
                 pre_stop(app, &mut recording_source);
                 drop(recording_source);
@@ -273,7 +290,7 @@ pub fn init_shortcuts(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{start_recording, within_cooldown, SHORTCUT_COOLDOWN};
+    use super::{repeated_release, start_recording, within_cooldown, SHORTCUT_COOLDOWN};
     use crate::shortcuts::types::RecordingSource;
     use parking_lot::Mutex;
     use std::time::{Duration, Instant};
@@ -301,6 +318,17 @@ mod tests {
         // PTT/Toggle behaviour assumes 250 ms. Larger lets auto-repeat noise
         // through, smaller drops legit very-short taps.
         assert_eq!(SHORTCUT_COOLDOWN, Duration::from_millis(250));
+    }
+
+    #[test]
+    fn releases_of_a_held_key_count_as_one() {
+        // auto-repeat releases leaking every 33 ms must not toggle again
+        let last = Mutex::new(Instant::now() - Duration::from_secs(1));
+        assert!(!repeated_release(&last));
+        assert!(repeated_release(&last));
+        assert!(repeated_release(&last));
+        *last.lock() = Instant::now() - SHORTCUT_COOLDOWN - Duration::from_millis(50);
+        assert!(!repeated_release(&last));
     }
 
     #[test]

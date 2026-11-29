@@ -55,6 +55,9 @@ pub struct RecordingState {
     pub(crate) source: Mutex<RecordingSource>,
     pub(crate) last_toggle_stop: Mutex<Instant>,
     pub(crate) last_toggle_start: Mutex<Instant>,
+    /// Plumed fork: last release of a recording shortcut, so auto-repeat
+    /// releases that slip through while the key is held do not restart it.
+    pub(crate) last_release: Mutex<Instant>,
 }
 
 impl RecordingState {
@@ -64,6 +67,7 @@ impl RecordingState {
             source: Mutex::new(RecordingSource::None),
             last_toggle_stop: Mutex::new(past),
             last_toggle_start: Mutex::new(past),
+            last_release: Mutex::new(past),
         }
     }
 }

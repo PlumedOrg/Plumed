@@ -13,6 +13,7 @@
   - sous Windows, une sauvegarde temporaire non modifiée depuis plus de 24 heures est supprimée au démarrage (Windows ne vide jamais son dossier temporaire) ;
   - pendant une réunion, un raccourci de dictée refusé ne laisse plus l'enregistrement dans un état bloqué ;
   - pendant une réunion, Dicter et le Tutoriel sont grisés dans la barre latérale (une bulle explique qu'il faut d'abord arrêter la réunion), et la transcription d'un fichier audio depuis Dicter est refusée.
+- **Raccourcis** : un raccourci maintenu enfoncé (par exemple Ctrl+Espace) ne relance plus l'enregistrement en boucle, avec le son de début rejoué, quand l'ordinateur est occupé à transcrire.
 - **Tutoriel** : seules les dictées faites sur la page du Tutoriel valident ses étapes ; une dictée faite ailleurs (Dicter, Réunion, une autre application) ne compte plus.
 - **Tutoriel** : les conseils de prononciation (par exemple « Prononcez bien « deux » et non « de » ») sont plus visibles, en noir et en gras plutôt qu'en gris.
 - **Tutoriel** : une étape est validée quand le texte final écrit par Plumed, après toutes les corrections, contient le texte attendu, et non plus quand la commande a été reconnue : une commande entendue mais mal mise en forme ne valide plus l'étape. La ponctuation que le modèle ajoute de lui-même (par exemple une virgule dans « À l'entrée, TA : 120/80 » ou « Attention, allergie ! ») n'empêche pas de valider l'étape.

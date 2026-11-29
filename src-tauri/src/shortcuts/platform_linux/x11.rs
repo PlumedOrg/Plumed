@@ -10,7 +10,9 @@ use tauri::{AppHandle, Manager};
 // X11 auto-repeat emits synthetic Release+Press pairs for the same key;
 // swallowing the Release when an immediate Press for that key arrives
 // within this window prevents push-to-talk from toggling off mid-hold.
-const AUTO_REPEAT_WINDOW: Duration = Duration::from_millis(25);
+// Plumed fork: 25 ms let pairs through when the CPU is busy transcribing,
+// which restarted the recording in a loop while the shortcut was held.
+const AUTO_REPEAT_WINDOW: Duration = Duration::from_millis(100);
 
 const MODIFIER_KEYS: &[i32] = &[0x11, 0x10, 0x12, 0x5B]; // Ctrl, Shift, Alt, Meta
 
