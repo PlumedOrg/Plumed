@@ -50,7 +50,8 @@ const session = {
 const RESEND_CHECK_MS = 1000;
 
 const rec = {
-    mode: localStorage.getItem(MODE_KEY) === 'handsfree' ? 'handsfree' : 'manual',
+    // Hands-free by default: only speech leaves the phone, which saves bandwidth
+    mode: localStorage.getItem(MODE_KEY) === 'manual' ? 'manual' : 'handsfree',
     capture: null,
     opening: false,
     // manual: an utterance is open; hands-free: the mic is listening

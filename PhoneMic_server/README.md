@@ -29,6 +29,7 @@ Les fichiers `wire.js` et `crypto.js` du téléphone reflètent le code Rust (`p
 
 ## Fonctionnalités de la page du téléphone
 
+- Mode mains libres (par défaut, car il économise la bande passante) et mode manuel, au choix ; le choix est mémorisé sur le téléphone.
 - Mode manuel : touchez pour démarrer et arrêter, ou maintenez le bouton appuyé pour parler (push-to-talk).
 - Mode mains libres : le téléphone écoute en continu et n'envoie que la parole. Une VAD à base d'énergie avec un plancher de bruit adaptatif (trames de 20 ms) ouvre un énoncé après 60 ms de parole, inclut les 400 ms entendues juste avant, le ferme après 900 ms de silence, l'abandonne s'il contenait moins de 250 ms de parole, et coupe tout énoncé à 60 s. Le silence ne quitte jamais le téléphone.
 - Pause et reprise, envoi d'un fichier audio (20 minutes et 256 Mio maximum).
