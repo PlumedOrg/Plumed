@@ -23,7 +23,7 @@ import { SlowDownAudioSettings } from './slow-down-audio-settings/slow-down-audi
 import { BlockCliImportSettings } from './block-cli-import-settings/block-cli-import-settings';
 import { LocalApiSettings } from './local-api-settings/local-api-settings';
 import { OnlineSettings } from './online-settings/online-settings';
-import { ArrowDownUp, Brain, Globe, Info, Keyboard, Monitor, Settings, Wrench } from 'lucide-react';
+import { ArrowDownUp, AudioLines, Brain, Globe, Info, Keyboard, Monitor, Settings, Wrench } from 'lucide-react';
 import { About } from '@/features/about/about';
 import { ImportExport } from '@/features/settings/import-export/import-export';
 import { ModelSettings } from '@/features/model/model-settings/model-settings';
@@ -33,11 +33,12 @@ import { pickTabFromHash } from '@/components/tabs.helpers';
 import { Shortcuts } from '@/features/settings/shortcuts/shortcuts';
 
 // Plumed fork (written with Claude Code): the Settings page (once "System"), its
-// sections are tabs. "Model" picks the speech model. "Online" holds every setting
+// sections are tabs. "Audio" holds how the recording is prepared for the model. "Model" picks the speech model. "Online" holds every setting
 // that reaches the network. Then import / export, and About last. The URL hash selects the tab.
 const SYSTEM_TABS = [
     'general',
     'shortcuts',
+    'audio',
     'online',
     'advanced',
     'model',
@@ -69,6 +70,7 @@ export const System = () => {
                     tabs={[
                         { value: 'general', label: t('General'), icon: Settings },
                         { value: 'shortcuts', label: t('Shortcuts'), icon: Keyboard },
+                        { value: 'audio', label: t('Audio'), icon: AudioLines },
                         { value: 'online', label: t('Online'), icon: Globe },
                         { value: 'advanced', label: t('Advanced'), icon: Wrench },
                         { value: 'model', label: t('Model'), icon: Brain },
@@ -106,6 +108,13 @@ export const System = () => {
                             <SoundSettings />
                         </SettingsUI.Container>
                     )}
+                    {activeTab === 'audio' && (
+                        <SettingsUI.Container>
+                            <SlowDownAudioSettings />
+                            <SettingsUI.Separator />
+                            <ShortDictationContextSettings />
+                        </SettingsUI.Container>
+                    )}
                     {activeTab === 'model' && <ModelSettings />}
                     {activeTab === 'overlay' && (
                         <SettingsUI.Container>
@@ -117,10 +126,6 @@ export const System = () => {
                             <LogLevelSettings />
                             <SettingsUI.Separator />
                             <KeepRecordingsSettings />
-                            <SettingsUI.Separator />
-                            <ShortDictationContextSettings />
-                            <SettingsUI.Separator />
-                            <SlowDownAudioSettings />
                             <SettingsUI.Separator />
                             <CopyToClipboardSettings />
                             <SettingsUI.Separator />
