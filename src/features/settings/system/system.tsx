@@ -40,10 +40,10 @@ const SYSTEM_TABS = [
     'shortcuts',
     'audio',
     'online',
-    'advanced',
     'model',
     'overlay',
     'import-export',
+    'advanced',
     'about',
 ] as const;
 type SystemTab = (typeof SYSTEM_TABS)[number];
@@ -72,10 +72,10 @@ export const System = () => {
                         { value: 'shortcuts', label: t('Shortcuts'), icon: Keyboard },
                         { value: 'audio', label: t('Audio'), icon: AudioLines },
                         { value: 'online', label: t('Online'), icon: Globe },
-                        { value: 'advanced', label: t('Advanced'), icon: Wrench },
                         { value: 'model', label: t('Model'), icon: Brain },
                         { value: 'overlay', label: t('Overlay'), icon: Monitor },
                         { value: 'import-export', label: t('Import / Export'), icon: ArrowDownUp },
+                        { value: 'advanced', label: t('Advanced'), icon: Wrench },
                         { value: 'about', label: t('About'), icon: Info },
                     ]}
                 >
@@ -86,8 +86,6 @@ export const System = () => {
                             <LanguageSettings />
                             <SettingsUI.Separator />
                             <MicSettings />
-                            <SettingsUI.Separator />
-                            <LowerOutputSettings />
                             <SettingsUI.Separator />
                             <RecordModeSettings />
                             <SettingsUI.Separator />
@@ -113,6 +111,8 @@ export const System = () => {
                             <SlowDownAudioSettings />
                             <SettingsUI.Separator />
                             <ShortDictationContextSettings />
+                            <SettingsUI.Separator />
+                            <LowerOutputSettings />
                         </SettingsUI.Container>
                     )}
                     {activeTab === 'model' && <ModelSettings />}

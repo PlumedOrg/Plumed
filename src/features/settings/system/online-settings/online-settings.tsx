@@ -50,6 +50,11 @@ export const OnlineSettings = () => {
                             )}
                         </li>
                     )}
+                    <li>
+                        {t(
+                            'PhoneMic, only if you turn it on, carries the audio of your phone through a relay, encrypted end to end.'
+                        )}
+                    </li>
                     {telemetryAvailable && (
                         <li>
                             {t(
@@ -57,22 +62,17 @@ export const OnlineSettings = () => {
                             )}
                         </li>
                     )}
-                    <li>
-                        {t(
-                            'PhoneMic, only if you turn it on, carries the audio of your phone through a relay, encrypted end to end.'
-                        )}
-                    </li>
                 </ul>
             </SettingsUI.Container>
             <SettingsUI.Container>
                 <AppUpdateSettings />
             </SettingsUI.Container>
+            <MedicalDataSettings />
             {telemetryAvailable && (
                 <SettingsUI.Container>
                     <TelemetrySettings />
                 </SettingsUI.Container>
             )}
-            <MedicalDataSettings />
         </div>
     );
 };
