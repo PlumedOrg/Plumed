@@ -1,0 +1,15 @@
+# Advisories cargo audit (and the pre-push hook, .githooks/pre-push) ignores.
+# Each one says why it does not reach Plumed, and when it was checked: remove
+# it once a dependency update brings the fixed version.
+[advisories]
+ignore = [
+    # quick-xml 0.37 and 0.38 (needs >= 0.41, not taken yet by wayland-scanner
+    # nor plist). 0.37 runs only at compile time in the wayland-scanner
+    # proc-macro, on the Wayland protocol files; 0.38 parses the app's own
+    # Info.plist in tauri. Neither reads outside input. Checked 2026-11-29.
+    "RUSTSEC-2026-0194",
+    "RUSTSEC-2026-0195",
+    # rkyv 0.7: in Cargo.lock but compiled for no target
+    # (`cargo tree -i rkyv --target all` prints nothing). Checked 2026-11-29.
+    "RUSTSEC-2026-0235",
+]

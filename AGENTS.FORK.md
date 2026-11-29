@@ -126,6 +126,7 @@ Backend (Rust):
 - One feature = one directory: `mod.rs` only re-exports, entry file named after the directory (`audio/audio.rs`), helpers in `helpers.rs`, types in `types.rs`. `main.rs` minimal, setup in `lib.rs`.
 - Fallible functions return `Result<T, E>`; `panic!` only for bugs. Prefer `match` over `if let`/`else if` chains on enums.
 - `cargo fmt` and `cargo clippy` clean before committing; be sparing with new dependencies, run `cargo audit`.
+- Known vulnerabilities block pushes: `.githooks/pre-push` runs `cargo audit` (src-tauri, PhoneMic_server) and `pnpm audit --prod` (app, `website/`), about 4 s. Set it up once per clone with `git config core.hooksPath .githooks` (needs `cargo install cargo-audit`). An advisory that cannot be fixed yet goes in `src-tauri/.cargo/audit.toml` (or `pnpm.auditConfig.ignoreGhsas`) with why it does not reach Plumed and the date it was checked; remove it once a dependency update brings the fix. Unmaintained, unsound and yanked warnings are shown but do not block.
 
 Development setup: install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), run `bash scripts/fetch-ultimed-model.sh` once (development builds use it while no model is downloaded), then `pnpm install` and `pnpm tauri dev`.
 

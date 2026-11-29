@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Refuses a push when a dependency has a known vulnerability (RustSec for
+# the Rust crates, the npm advisories for the production JS packages).
+# Set up once per clone: git config core.hooksPath .githooks
+# Ignored advisories, each with its reason and date: `.cargo/audit.toml` of
+# src-tauri (and of PhoneMic_server, to create when needed) for cargo audit,
+# `pnpm.auditConfig.ignoreGhsas` in package.json for pnpm audit.
+# Skip once with `git push --no-verify`.
+set -uo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+failed=()
+
+if ! command -v cargo-audit >/dev/null 2>&1; then
+    echo "pre-push: cargo-audit is missing (cargo install cargo-audit)" >&2
+    exit 1
+fi
+
+for dir in src-tauri PhoneMic_server; do
+    echo "pre-push: cargo audit in $dir"
+    (cd "$root/$dir" && cargo audit --quiet) || failed+=("cargo audit ($dir)")
+done
+
+for dir in . website; do
+    echo "pre-push: pnpm audit --prod in $dir"
+    (cd "$root/$dir" && pnpm audit --prod) || failed+=("pnpm audit ($dir)")
+done
+
+if [ ${#failed[@]} -gt 0 ]; then
+    echo "pre-push: refused, known vulnerabilities: ${failed[*]}" >&2
+    echo "pre-push: update the dependency, or ignore the advisory with its reason and date (see the top of .githooks/pre-push)" >&2
+    exit 1
+fi
