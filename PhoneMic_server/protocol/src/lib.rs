@@ -212,6 +212,17 @@ fn parse_one(bytes: &[u8]) -> Result<(bool, &[u8], &[u8]), EnvelopeError> {
     }
 }
 
+/// Length of the largest binary frame (encrypted packet) of a valid
+/// envelope, 0 if it has none. The relay guesses the audio codec from it.
+pub fn largest_binary_frame(bytes: &[u8]) -> usize {
+    walk(bytes)
+        .filter_map(Result::ok)
+        .filter(|(is_text, _)| !is_text)
+        .map(|(_, body)| body.len())
+        .max()
+        .unwrap_or(0)
+}
+
 /// Checks an envelope (what the relay does before queueing it).
 pub fn validate(bytes: &[u8]) -> Result<(), EnvelopeError> {
     for item in walk(bytes) {

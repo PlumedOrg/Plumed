@@ -555,7 +555,11 @@ async fn the_release_listing_is_fetched_once_then_cached() {
 async fn with_models_off_only_releases_are_relayed() {
     let fake = fake_hub().await;
     let relay = relay_serving(&fake, None, 8, false).await;
-    let resp = client().get(file_url(&relay, "int8/encoder.onnx")).send().await.expect("send");
+    let resp = client()
+        .get(file_url(&relay, "int8/encoder.onnx"))
+        .send()
+        .await
+        .expect("send");
     assert_eq!(resp.status(), 404);
     assert_eq!(fake.seen.hub.load(Ordering::SeqCst), 0);
     let resp = client()

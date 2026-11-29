@@ -155,7 +155,7 @@ Responsable du traitement : Olivier Cornelis, mainteneur de Plumed, contact : ht
 - **Données** : audio chiffré de bout en bout (illisible par le serveur), adresse IP utilisée le temps de l'acheminement.
 - **Destinataires** : aucun, le relais ne fait que transmettre.
 - **Hébergement** : serveur en France. Ce serveur n'est pas un hébergeur de données de santé (HDS) ; un autre relais, par exemple celui de votre établissement, peut être choisi à la place.
-- **Durées** : chaque paquet est supprimé dès sa livraison, tout reste en mémoire ; ni adresse IP ni identifiant de salon ne sont journalisés.
+- **Durées** : chaque paquet est supprimé dès sa livraison, tout reste en mémoire ; ni adresse IP ni identifiant de salon ne sont journalisés. Seule une ligne par jour est journalisée : le nombre de salons ayant transporté de l'audio ce jour-là, répartis selon le format audio probable (Opus ou PCM), deviné d'après la taille des paquets chiffrés, sans rien qui permette de relier ce décompte à un salon ou à une personne.
 - **Sécurité** : HTTPS et chiffrement de bout en bout. Les requêtes passent par le pare-feu applicatif CrowdSec : seule une requête reconnue comme une attaque fait enregistrer l'adresse IP dans sa liste de blocage, partagée avec la communauté CrowdSec (CrowdSec SAS, France).
 
 ### Relais des modèles et des mises à jour (models.plumed.fr)

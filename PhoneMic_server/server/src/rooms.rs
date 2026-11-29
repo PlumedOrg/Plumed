@@ -1,7 +1,8 @@
 //! In-memory rooms. Nothing is ever written to disk: a restart drops every room.
 
+use crate::codec_stats::{CodecStats, Tally};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
-use plumed_relay_protocol::{Role, MAILBOX_CAP, MAX_PHONE_INBOXES};
+use plumed_relay_protocol::{largest_binary_frame, Role, MAILBOX_CAP, MAX_PHONE_INBOXES};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -97,6 +98,8 @@ pub struct Room {
     desktop: Arc<Mailbox>,
     phones: Mutex<HashMap<String, Arc<Mailbox>>>,
     budget: Arc<Budget>,
+    /// What phones sent to the desktop, for the codec guess.
+    audio: Tally,
 }
 
 #[derive(Debug, PartialEq)]
@@ -134,6 +137,7 @@ impl Room {
             desktop: Arc::new(Mailbox::new(now, budget.clone())),
             phones: Mutex::new(HashMap::new()),
             budget,
+            audio: Tally::default(),
         }
     }
 
@@ -198,6 +202,10 @@ impl Room {
             queue.extend_from_slice(envelope);
         }
         mailbox.notify.notify_waiters();
+        if let Inbox::Desktop = inbox {
+            self.audio
+                .add(envelope.len(), largest_binary_frame(envelope));
+        }
         Ok(())
     }
 
@@ -249,6 +257,8 @@ pub struct Rooms {
     max: usize,
     per_owner: usize,
     budget: Arc<Budget>,
+    /// Codecs of the rooms closed since the last daily report.
+    pub codecs: CodecStats,
 }
 
 /// A poisoned lock only means another request panicked: the data is still usable.
@@ -284,6 +294,7 @@ impl Rooms {
                 used: AtomicUsize::new(0),
                 max: queue_budget,
             }),
+            codecs: CodecStats::default(),
         }
     }
 
@@ -334,6 +345,7 @@ impl Rooms {
     pub fn close(&self, id: &str) {
         if let Some(room) = lock(&self.map).remove(id) {
             room.close();
+            self.codecs.record(&room.audio);
         }
     }
 
@@ -346,6 +358,7 @@ impl Rooms {
                 && now.duration_since(room.created) < max_age;
             if !keep {
                 room.close();
+                self.codecs.record(&room.audio);
             }
             keep
         });
@@ -505,5 +518,38 @@ mod tests {
         rooms.create(IP).unwrap();
         assert_eq!(rooms.reap(Instant::now() + 2 * hour, 10 * hour, hour), 1);
         assert!(rooms.is_empty());
+    }
+
+    /// One envelope of `count` binary frames of `size` bytes each.
+    fn packets(size: usize, count: usize) -> Vec<u8> {
+        plumed_relay_protocol::encode(&vec![
+            plumed_relay_protocol::Frame::Binary(vec![0; size]);
+            count
+        ])
+    }
+
+    #[tokio::test]
+    async fn closed_and_reaped_rooms_count_their_guessed_codec() {
+        let rooms = Rooms::new(10, 10, QUEUE_BUDGET);
+        let short = Duration::from_millis(1);
+        let (opus, opus_room) = room(&rooms);
+        for _ in 0..100 {
+            opus_room.push(Inbox::Desktop, &packets(437, 1)).unwrap();
+            opus_room.take(Inbox::Desktop, short).await.unwrap();
+        }
+        // Desktop to phone traffic does not count
+        opus_room
+            .push(Inbox::Phone(TAG_A), &packets(4000, 10))
+            .unwrap();
+        rooms.close(&opus.id);
+        let (_pcm, pcm_room) = room(&rooms);
+        pcm_room.push(Inbox::Desktop, &packets(2767, 24)).unwrap();
+        let (_idle, _) = room(&rooms);
+        rooms.reap(
+            Instant::now() + Duration::from_secs(3600),
+            Duration::from_secs(60),
+            Duration::MAX,
+        );
+        assert_eq!(rooms.codecs.take(), (1, 1));
     }
 }

@@ -7,6 +7,7 @@
 //! two devices).
 
 mod assets;
+pub mod codec_stats;
 pub mod limiter;
 pub mod rooms;
 pub mod serve;
@@ -33,6 +34,8 @@ pub const ROOM_IDLE: Duration = Duration::from_secs(10 * 60);
 /// Hard cap on a room's life, even in use: Plumed then opens a new one.
 pub const ROOM_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
 const REAP_EVERY: Duration = Duration::from_secs(30);
+/// How often the guessed codec counts are logged (see [`codec_stats`]).
+const CODEC_REPORT_EVERY: Duration = Duration::from_secs(24 * 3600);
 /// Requests in flight per client, per room it may open: a desktop and a
 /// phone behind the same NAT each hold a poll and sometimes send.
 const IN_FLIGHT_PER_ROOM: usize = 4;
@@ -102,14 +105,21 @@ pub fn app(config: &Config) -> (Router, AppState) {
     (router, state)
 }
 
-/// Drops idle rooms and old rate-limit windows, forever.
+/// Drops idle rooms and old rate-limit windows, and logs the daily codec
+/// counts, forever.
 pub async fn reap_forever(state: AppState) {
     let mut tick = tokio::time::interval(REAP_EVERY);
+    let mut last_report = Instant::now();
     loop {
         tick.tick().await;
         let now = Instant::now();
         state.0.rooms.reap(now, ROOM_IDLE, ROOM_MAX_AGE);
         state.0.limiter.prune(now);
+        if now.duration_since(last_report) >= CODEC_REPORT_EVERY {
+            last_report = now;
+            let line = codec_stats::report_line(state.0.rooms.codecs.take());
+            eprintln!("plumed-relay: {line}");
+        }
     }
 }
 
