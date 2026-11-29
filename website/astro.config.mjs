@@ -84,6 +84,8 @@ export default defineConfig({
                 MarkdownContent: './src/components/MarkdownContent.astro',
                 // The site version under each page
                 Footer: './src/components/Footer.astro',
+                // The author and InterHop.org next to the logo
+                SiteTitle: './src/components/SiteTitle.astro',
             },
             lastUpdated: false,
             sidebar: [
