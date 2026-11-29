@@ -7,17 +7,20 @@ import { useTranslation } from '@/i18n';
 import { UNSUPPORTED_REASONS } from './lower-output-settings.helpers';
 import { useLowerOutputState } from './hooks/use-lower-output-state';
 
+// Plumed fork: the Rust default of `output_volume_while_recording`.
+const DEFAULT_OUTPUT_VOLUME = 50;
+
 export const LowerOutputSettings = () => {
     const { t } = useTranslation();
-    const { lowerOutput, volumePercent, unsupportedReason, handleToggle, handleVolumeChange } =
-        useLowerOutputState();
+    const { lowerOutput, volumePercent, unsupportedReason, handleToggle, handleVolumeChange } = useLowerOutputState();
 
     const isSupported = unsupportedReason === null;
+    const formatVolume = (percent: number) => (percent === 0 ? t('Muted') : `${percent}%`);
 
     return (
         <>
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={t('Off')}>
                     <Typography.Title className="flex items-center gap-2">
                         <Volume1 className="w-4 h-4 text-muted-foreground" />
                         {t('Lower other audio while recording')}
@@ -29,10 +32,7 @@ export const LowerOutputSettings = () => {
                     </Typography.Paragraph>
                     {!isSupported ? (
                         <p className="text-xs text-yellow-400">
-                            {t(
-                                UNSUPPORTED_REASONS[unsupportedReason] ??
-                                    UNSUPPORTED_REASONS.unsupported_platform
-                            )}
+                            {t(UNSUPPORTED_REASONS[unsupportedReason] ?? UNSUPPORTED_REASONS.unsupported_platform)}
                         </p>
                     ) : null}
                 </SettingsUI.Description>
@@ -47,7 +47,7 @@ export const LowerOutputSettings = () => {
                 <>
                     <SettingsUI.Separator />
                     <SettingsUI.Item>
-                        <SettingsUI.Description>
+                        <SettingsUI.Description factoryDefault={formatVolume(DEFAULT_OUTPUT_VOLUME)}>
                             <Typography.Title className="flex items-center gap-2">
                                 <Volume2 className="w-4 h-4 text-muted-foreground" />
                                 {t('Volume while recording')}
@@ -68,7 +68,7 @@ export const LowerOutputSettings = () => {
                             max={80}
                             step={10}
                             showValue
-                            formatValue={(percent) => (percent === 0 ? t('Muted') : `${percent}%`)}
+                            formatValue={formatVolume}
                             className="w-[180px]"
                             data-testid="output-volume-slider"
                         />

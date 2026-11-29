@@ -41,7 +41,7 @@ export const LogLevelSettings = () => {
 
     return (
         <SettingsUI.Item>
-            <SettingsUI.Description>
+            <SettingsUI.Description factoryDefault={t('Info')}>
                 <Typography.Title className="flex items-center gap-2">
                     <Terminal className="w-4 h-4 text-muted-foreground" />
                     {t('Log Level')}

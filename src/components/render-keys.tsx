@@ -65,6 +65,18 @@ const KEY_LABELS: Record<string, string> = {
     backslash: '\\',
 };
 
+const keyLabel = (key: string) => KEY_LABELS[key.toLowerCase()] || key;
+
+/** Plain text of a shortcut as the key caps show it ("ctrl+space" gives "Ctrl+Space"). */
+export const formatKeys = (keyString: string) =>
+    keyString
+        .split('+')
+        .map((key) => {
+            const label = keyLabel(key);
+            return label.charAt(0).toUpperCase() + label.slice(1);
+        })
+        .join('+');
+
 interface RenderKeysProps extends React.HTMLAttributes<HTMLSpanElement> {
     keyString: string;
 }
@@ -75,7 +87,7 @@ export const RenderKeys = ({ keyString, className, ...props }: RenderKeysProps) 
     return (
         <span className={clsx('inline-flex items-center gap-0.5', className)} {...props}>
             {keys.map((key, i) => {
-                const displayKey = KEY_LABELS[key.toLowerCase()] || key;
+                const displayKey = keyLabel(key);
                 return (
                     <span key={key} className="inline-flex items-center gap-0.5">
                         <Kbd>{displayKey}</Kbd>

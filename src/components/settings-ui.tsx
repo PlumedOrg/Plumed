@@ -2,6 +2,8 @@ import { Separator } from '@radix-ui/react-separator';
 import clsx from 'clsx';
 import { ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import React from 'react';
+import { Typography } from '@/components/typography';
+import { useTranslation } from '@/i18n';
 
 interface SectionProps extends React.HTMLAttributes<HTMLDivElement> {
     title: string;
@@ -13,6 +15,22 @@ interface SectionProps extends React.HTMLAttributes<HTMLDivElement> {
     collapsed?: boolean;
     onToggle?: () => void;
 }
+
+interface DescriptionProps extends React.HTMLAttributes<HTMLDivElement> {
+    /** Human label of the factory value, shown last as "Default: ...". */
+    factoryDefault?: string;
+}
+
+// Plumed fork (written with Claude Code): every setting ends its description
+// with its factory value, through this one translated template.
+const Default = ({ value, className }: { value: string; className?: string }) => {
+    const { t } = useTranslation();
+    return (
+        <Typography.Paragraph className={clsx('text-xs', className)}>
+            {t('Default: {{value}}.', { value })}
+        </Typography.Paragraph>
+    );
+};
 
 export const SettingsUI = {
     Container: ({ children, className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
@@ -81,13 +99,16 @@ export const SettingsUI = {
         );
     },
 
-    Description: ({ children, className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
+    Description: ({ children, className, factoryDefault, ...props }: DescriptionProps) => {
         return (
             <div className={clsx('w-96 space-y-2', className)} {...props}>
                 {children}
+                {factoryDefault != null && <Default value={factoryDefault} />}
             </div>
         );
     },
+
+    Default,
 
     Separator: ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
         return <Separator className={clsx('border-t border-surface-border', className)} {...props} />;

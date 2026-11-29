@@ -16,6 +16,9 @@ interface LocalApiStatus {
     token: string;
 }
 
+// The Rust default of `local_api_port`.
+const DEFAULT_LOCAL_API_PORT = 4800;
+
 /** Plumed fork: the OpenAI-compatible transcription API on 127.0.0.1 (off by default). */
 export const LocalApiSettings = () => {
     const { t } = useTranslation();
@@ -65,7 +68,7 @@ export const LocalApiSettings = () => {
     return (
         <>
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={t('Off')}>
                     <Typography.Title className="flex items-center gap-2">
                         <Server className="w-4 h-4 text-muted-foreground" />
                         {t('Local transcription API')}
@@ -98,6 +101,7 @@ export const LocalApiSettings = () => {
                                 ? t('Stopped')
                                 : t('Listening on http://127.0.0.1:{{port}}/v1', { port: status.running_port })}
                         </span>
+                        <SettingsUI.Default value={String(DEFAULT_LOCAL_API_PORT)} />
                     </div>
                     <div className="flex items-center gap-2">
                         <span className="w-24 text-muted-foreground">{t('API key')}</span>

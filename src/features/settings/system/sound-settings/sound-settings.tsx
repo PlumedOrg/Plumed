@@ -6,6 +6,10 @@ import { Music, Music2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
 import { useSoundSettingsState } from './hooks/use-sound-settings-state';
 
+// Plumed fork: the factory volume, the Rust default of `sound_volume`.
+const DEFAULT_SOUND_VOLUME = 50;
+const formatPercent = (percent: number) => `${percent}%`;
+
 export const SoundSettings = () => {
     const { t } = useTranslation();
     const { soundEnabled, soundVolume, handleToggle, handleVolumeChange } = useSoundSettingsState();
@@ -13,7 +17,7 @@ export const SoundSettings = () => {
     return (
         <>
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={t('On')}>
                     <Typography.Title className="flex items-center gap-2">
                         <Music className="w-4 h-4 text-muted-foreground" />
                         {t('Sound Effects')}
@@ -26,14 +30,12 @@ export const SoundSettings = () => {
                 <>
                     <SettingsUI.Separator />
                     <SettingsUI.Item>
-                        <SettingsUI.Description>
+                        <SettingsUI.Description factoryDefault={formatPercent(DEFAULT_SOUND_VOLUME)}>
                             <Typography.Title className="flex items-center gap-2">
                                 <Music2 className="w-4 h-4 text-muted-foreground" />
                                 {t('Sound effects volume')}
                             </Typography.Title>
-                            <Typography.Paragraph>
-                                {t('How loud the start and stop sounds are.')}
-                            </Typography.Paragraph>
+                            <Typography.Paragraph>{t('How loud the start and stop sounds are.')}</Typography.Paragraph>
                         </SettingsUI.Description>
                         <Slider
                             value={[soundVolume]}
@@ -42,7 +44,7 @@ export const SoundSettings = () => {
                             max={100}
                             step={10}
                             showValue
-                            formatValue={(percent) => `${percent}%`}
+                            formatValue={formatPercent}
                             className="w-[180px]"
                             data-testid="sound-volume-slider"
                         />

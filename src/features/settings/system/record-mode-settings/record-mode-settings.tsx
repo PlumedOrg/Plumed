@@ -21,7 +21,12 @@ export const RecordModeSettings = () => {
 
     return (
         <SettingsUI.Item>
-            <SettingsUI.Description>
+            <SettingsUI.Description
+                factoryDefault={t('{{value}}, on Wayland: {{wayland}}', {
+                    value: t('Push to talk'),
+                    wayland: t('Toggle to talk'),
+                })}
+            >
                 <Typography.Title className="flex items-center gap-2">
                     <Mic className="w-4 h-4 text-muted-foreground" />
                     {t('Record mode')}

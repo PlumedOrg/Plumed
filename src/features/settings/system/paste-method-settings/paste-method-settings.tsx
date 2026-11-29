@@ -23,7 +23,12 @@ export const PasteMethodSettings = () => {
 
     return (
         <SettingsUI.Item>
-            <SettingsUI.Description>
+            <SettingsUI.Description
+                factoryDefault={t('{{value}}, on Wayland: {{wayland}}', {
+                    value: t('Direct (type text)'),
+                    wayland: t('Standard (Ctrl+V)'),
+                })}
+            >
                 <Typography.Title className="flex items-center gap-2">
                     <ClipboardPaste className="w-4 h-4 text-muted-foreground" />
                     {t('Text insertion mode')}

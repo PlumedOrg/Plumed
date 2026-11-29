@@ -11,7 +11,7 @@ export const StartOnBootSettings = () => {
 
     return (
         <SettingsUI.Item>
-            <SettingsUI.Description>
+            <SettingsUI.Description factoryDefault={t('Off')}>
                 <Typography.Title className="flex items-center gap-2">
                     <Power className="w-4 h-4 text-muted-foreground" />
                     {t('Start on boot')}

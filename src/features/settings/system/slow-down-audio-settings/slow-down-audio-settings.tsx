@@ -8,6 +8,10 @@ import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { AppSettings } from '@/features/settings/settings.types';
 
+// The Rust `DEFAULT_AUDIO_SPEED_PERCENT`.
+const DEFAULT_AUDIO_SPEED_PERCENT = 60;
+const formatPercent = (value: number) => `${value}%`;
+
 // Plumed fork (written with Claude Code): playback speed of the audio before
 // transcription, for fast speakers. 100% leaves it alone.
 export const SlowDownAudioSettings = () => {
@@ -29,7 +33,7 @@ export const SlowDownAudioSettings = () => {
 
     return (
         <SettingsUI.Item>
-            <SettingsUI.Description>
+            <SettingsUI.Description factoryDefault={formatPercent(DEFAULT_AUDIO_SPEED_PERCENT)}>
                 <Typography.Title className="flex items-center gap-2">
                     <Snail className="w-4 h-4 text-muted-foreground" />
                     {t('How much to slow down the audio')}
@@ -48,7 +52,7 @@ export const SlowDownAudioSettings = () => {
                     max={100}
                     step={5}
                     showValue
-                    formatValue={(value) => `${value}%`}
+                    formatValue={formatPercent}
                     className="w-[180px]"
                     data-testid="audio-speed-slider"
                 />

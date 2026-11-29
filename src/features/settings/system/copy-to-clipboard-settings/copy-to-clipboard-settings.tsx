@@ -11,7 +11,9 @@ export const CopyToClipboardSettings = () => {
 
     return (
         <SettingsUI.Item>
-            <SettingsUI.Description>
+            <SettingsUI.Description
+                factoryDefault={t('{{value}}, on Wayland: {{wayland}}', { value: t('Off'), wayland: t('On') })}
+            >
                 <Typography.Title className="flex items-center gap-2">
                     <Clipboard className="w-4 h-4 text-muted-foreground" />
                     {t('Copy to Clipboard')}

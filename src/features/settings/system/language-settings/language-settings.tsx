@@ -17,7 +17,7 @@ export const LanguageSettings = () => {
 
     return (
         <SettingsUI.Item>
-            <SettingsUI.Description>
+            <SettingsUI.Description factoryDefault={t('Default (French)')}>
                 <Typography.Title className="flex items-center gap-2">
                     <Languages className="w-4 h-4 text-muted-foreground" />
                     {t('Language')}

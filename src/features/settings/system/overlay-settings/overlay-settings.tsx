@@ -11,6 +11,14 @@ import { AudioVisualizer } from '@/features/home/audio-visualizer/audio-visualiz
 import clsx from 'clsx';
 import { VISUALIZER_CONFIG } from '@/overlay/visualizer-config';
 
+// Plumed fork: factory values, the Rust `impl Default for AppSettings`.
+const DEFAULT_RESULT_DURATION_SECS = 2;
+const DEFAULT_TEXT_WIDTH_PX = 450;
+const DEFAULT_FONT_SIZE_PX = 11;
+const DEFAULT_MAX_LINES = 5;
+const formatSeconds = (secs: number) => `${secs}s`;
+const formatPixels = (value: number) => `${value}px`;
+
 const LINE_HEIGHT_RATIO = 1.625;
 const VERTICAL_PADDING_PX = 12;
 
@@ -97,7 +105,12 @@ export const OverlaySettings = () => {
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                <SettingsUI.Description
+                    factoryDefault={t('{{value}}, on Wayland outside KDE, Hyprland and sway: {{wayland}}', {
+                        value: t('While recording'),
+                        wayland: t('Hidden'),
+                    })}
+                >
                     <Typography.Title className="flex items-center gap-2">
                         <Eye className="w-4 h-4 text-muted-foreground" />
                         {t('Overlay visibility')}
@@ -120,7 +133,7 @@ export const OverlaySettings = () => {
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={t('Bottom')}>
                     <Typography.Title className="flex items-center gap-2">
                         <Ruler className="w-4 h-4 text-muted-foreground" />
                         {t('Overlay position')}
@@ -143,7 +156,7 @@ export const OverlaySettings = () => {
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={t('Small')}>
                     <Typography.Title className="flex items-center gap-2">
                         <Maximize2 className="w-4 h-4 text-muted-foreground" />
                         {t('Overlay size')}
@@ -165,7 +178,7 @@ export const OverlaySettings = () => {
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={t('All dictations')}>
                     <Typography.Title className="flex items-center gap-2">
                         <ClipboardCheck className="w-4 h-4 text-muted-foreground" />
                         {t('Show result after dictation')}
@@ -188,7 +201,7 @@ export const OverlaySettings = () => {
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item className={clsx(resultPanelMode === 'off' && 'opacity-50')}>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={formatSeconds(DEFAULT_RESULT_DURATION_SECS)}>
                     <Typography.Title className="flex items-center gap-2">
                         <Timer className="w-4 h-4 text-muted-foreground" />
                         {t('Result display duration')}
@@ -201,14 +214,14 @@ export const OverlaySettings = () => {
                     max={15}
                     step={1}
                     showValue
-                    formatValue={(secs) => `${secs}s`}
+                    formatValue={formatSeconds}
                     disabled={resultPanelMode === 'off'}
                     className="w-[180px]"
                 />
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={t('Off')}>
                     <Typography.Title className="flex items-center gap-2">
                         <Subtitles className="w-4 h-4 text-muted-foreground" />
                         {t('Real-time preview')}
@@ -223,7 +236,7 @@ export const OverlaySettings = () => {
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item className={clsx(!streamingPreview && 'opacity-50')}>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={formatPixels(DEFAULT_TEXT_WIDTH_PX)}>
                     <Typography.Title className="flex items-center gap-2">
                         <MoveHorizontal className="w-4 h-4 text-muted-foreground" />
                         {t('Text width')}
@@ -237,14 +250,14 @@ export const OverlaySettings = () => {
                     max={600}
                     step={50}
                     showValue
-                    formatValue={(v) => `${v}px`}
+                    formatValue={formatPixels}
                     disabled={!streamingPreview}
                     className="w-[180px]"
                 />
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item className={clsx(!streamingPreview && 'opacity-50')}>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={formatPixels(DEFAULT_FONT_SIZE_PX)}>
                     <Typography.Title className="flex items-center gap-2">
                         <Type className="w-4 h-4 text-muted-foreground" />
                         {t('Font size')}
@@ -258,14 +271,14 @@ export const OverlaySettings = () => {
                     max={18}
                     step={1}
                     showValue
-                    formatValue={(v) => `${v}px`}
+                    formatValue={formatPixels}
                     disabled={!streamingPreview}
                     className="w-[180px]"
                 />
             </SettingsUI.Item>
             <SettingsUI.Separator />
             <SettingsUI.Item className={clsx(!streamingPreview && 'opacity-50')}>
-                <SettingsUI.Description>
+                <SettingsUI.Description factoryDefault={String(DEFAULT_MAX_LINES)}>
                     <Typography.Title className="flex items-center gap-2">
                         <Rows3 className="w-4 h-4 text-muted-foreground" />
                         {t('Max lines')}

@@ -22,6 +22,9 @@ export const ModelSettings = () => {
                     'Models are downloaded from Hugging Face, or from the Plumed relay when Hugging Face cannot be reached, and checked before use. They are kept across updates.'
                 )}
             </Typography.Paragraph>
+            <SettingsUI.Default
+                value={status.variants.find((v) => v.id === status.recommended)?.name ?? status.recommended}
+            />
             {status.dev && (
                 <Typography.Paragraph className="text-xs" data-testid="model-dev">
                     {t('Development build: the model of resources/ is used while none is downloaded.')}

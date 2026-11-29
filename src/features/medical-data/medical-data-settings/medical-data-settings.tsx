@@ -86,7 +86,7 @@ export const MedicalDataSettings = () => {
     return (
         <SettingsUI.Container>
             <SettingsUI.Item>
-                <SettingsUI.Description className="w-150">
+                <SettingsUI.Description className="w-150" factoryDefault={t('Off')}>
                     <Typography.Title>{t('Medical rules updates')}</Typography.Title>
                     {SET_KINDS.map((kind) => (
                         <Typography.Paragraph key={kind} data-testid={`medical-data-version-${kind}`}>
