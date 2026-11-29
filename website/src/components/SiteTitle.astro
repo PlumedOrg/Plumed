@@ -1,14 +1,16 @@
 ---
 // Starlight's site title (logo and name), followed by the author and
-// InterHop.org in two small lines.
+// InterHop.org in two small lines. The links are the app's own
+// (src/utils/plumed-links.ts, in the VPS sparse clone through deploy.sh).
+import { AUTHOR_URL, INTERHOP_URL } from '../../../src/utils/plumed-links';
 import Default from '@astrojs/starlight/components/SiteTitle.astro';
 ---
 
 <div class="plumed-site-title">
     <Default />
     <div class="plumed-byline">
-        <a href="https://olicorne.org/fr">par Olivier Cornelis</a>
-        <a href="https://interhop.org/">chez InterHop.org</a>
+        <a href={AUTHOR_URL}>par Olivier Cornelis</a>
+        <a href={INTERHOP_URL}>chez InterHop.org</a>
     </div>
 </div>
 
