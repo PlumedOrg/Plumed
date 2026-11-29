@@ -30,7 +30,7 @@ const PARTS: { part: BackupPart; label: string; description: string }[] = [
         part: 'persistent',
         label: 'Keep the backup in the app folder',
         description:
-            'Otherwise it goes to the temporary folder, which the system may empty (at restart for example). Either way, New meeting deletes it.',
+            'Otherwise it goes to a temporary folder: in memory on Linux, on disk on Windows and macOS, which the system may empty. It does not survive a restart or a power loss. Either way, New meeting deletes it.',
     },
 ];
 

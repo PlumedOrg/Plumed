@@ -79,7 +79,7 @@ fn private_recordings_dir_in(parent: &Path) -> Result<PathBuf> {
 /// dictation audio would land) or a folder owned by someone else is refused
 /// rather than used.
 #[cfg(unix)]
-fn ensure_private_dir(dir: &Path) -> Result<()> {
+pub(crate) fn ensure_private_dir(dir: &Path) -> Result<()> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     if let Err(e) = std::fs::DirBuilder::new().mode(0o700).create(dir) {
         if e.kind() != std::io::ErrorKind::AlreadyExists {
@@ -101,7 +101,7 @@ fn ensure_private_dir(dir: &Path) -> Result<()> {
 }
 
 #[cfg(not(unix))]
-fn ensure_private_dir(dir: &Path) -> Result<()> {
+pub(crate) fn ensure_private_dir(dir: &Path) -> Result<()> {
     std::fs::create_dir_all(dir).context("Failed to create recordings dir")
 }
 

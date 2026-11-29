@@ -776,7 +776,7 @@
     "Back up the meeting information": "Sauvegarder les informations de la réunion",
     "When the meeting started, how much of it was transcribed and when it was last saved, shown when Plumed offers to resume it.": "L'heure de début de la réunion, la durée déjà transcrite et l'heure de la dernière sauvegarde, affichées quand Plumed propose de la reprendre.",
     "Keep the backup in the app folder": "Garder la sauvegarde dans le dossier de l'application",
-    "Otherwise it goes to the temporary folder, which the system may empty (at restart for example). Either way, New meeting deletes it.": "Sinon elle va dans le dossier temporaire, que le système peut vider (au redémarrage par exemple). Dans tous les cas, « Nouvelle réunion » la supprime.",
+    "Otherwise it goes to a temporary folder: in memory on Linux, on disk on Windows and macOS, which the system may empty. It does not survive a restart or a power loss. Either way, New meeting deletes it.": "Sinon elle va dans un dossier temporaire : en mémoire sous Linux, sur le disque sous Windows et macOS, que le système peut vider. Elle ne survit pas à un redémarrage ni à une coupure de courant. Dans tous les cas, « Nouvelle réunion » la supprime.",
     "Transcript": "Transcription",
     "Failed to save the meeting backup setting": "Impossible d'enregistrer le réglage de sauvegarde de la réunion",
     "Could not resume the meeting": "Impossible de reprendre la réunion",

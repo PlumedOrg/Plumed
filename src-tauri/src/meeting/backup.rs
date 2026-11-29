@@ -83,8 +83,41 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// Where the temporary backup goes: RAM on Linux (`/dev/shm`, a tmpfs gone at
+/// reboot) since `/tmp` is on disk on Ubuntu, else the system temp folder.
+fn temp_root() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    let ram = Some(Path::new("/dev/shm"));
+    #[cfg(not(target_os = "linux"))]
+    let ram = None;
+    pick_temp_root(ram, std::env::temp_dir())
+}
+
+/// `ram` when it is a folder we can write to, else `fallback`.
+fn pick_temp_root(ram: Option<&Path>, fallback: PathBuf) -> PathBuf {
+    match ram {
+        Some(dir) if is_writable_dir(dir) => dir.to_path_buf(),
+        _ => fallback,
+    }
+}
+
+fn is_writable_dir(dir: &Path) -> bool {
+    let probe = dir.join(format!(".plumed-probe-{}", std::process::id()));
+    let writable = File::create(&probe).is_ok();
+    let _ = std::fs::remove_file(&probe);
+    writable
+}
+
+/// The temporary folders, where a backup is written first: 1.6.0 wrote it in
+/// the system temp folder (on disk), still searched so its backup is offered.
+fn temp_roots() -> Vec<PathBuf> {
+    let mut roots = vec![temp_root(), std::env::temp_dir()];
+    roots.dedup();
+    roots
+}
+
 fn temp_dir() -> PathBuf {
-    std::env::temp_dir().join(DIR_NAME)
+    temp_root().join(DIR_NAME)
 }
 
 fn persistent_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -96,7 +129,9 @@ fn persistent_dir(app: &AppHandle) -> Option<PathBuf> {
 
 /// Both locations: a backup may predate a change of the setting.
 fn locations(app: &AppHandle) -> Vec<PathBuf> {
-    std::iter::once(temp_dir())
+    temp_roots()
+        .into_iter()
+        .map(|root| root.join(DIR_NAME))
         .chain(persistent_dir(app))
         .collect()
 }
@@ -128,10 +163,11 @@ fn delete_backups(app: &AppHandle) {
 /// Deletes every backup and the audio of a resumed one.
 pub fn delete(app: &AppHandle) {
     delete_backups(app);
-    let resumed = std::env::temp_dir().join(RESUMED_AUDIO);
-    if resumed.exists() {
-        if let Err(e) = std::fs::remove_file(&resumed) {
-            warn!("Meeting backup: cannot delete {resumed:?}: {e}");
+    for resumed in temp_roots().iter().map(|root| root.join(RESUMED_AUDIO)) {
+        if resumed.exists() {
+            if let Err(e) = std::fs::remove_file(&resumed) {
+                warn!("Meeting backup: cannot delete {resumed:?}: {e}");
+            }
         }
     }
 }
@@ -215,7 +251,7 @@ pub fn take(app: &AppHandle) -> Result<Option<Resume>> {
             read_metadata(&found.dir),
         ))));
     }
-    let resumed = std::env::temp_dir().join(RESUMED_AUDIO);
+    let resumed = temp_root().join(RESUMED_AUDIO);
     let audio = found.dir.join(AUDIO);
     // a rename cannot cross volumes (persistent backup, temporary folder)
     if std::fs::rename(&audio, &resumed).is_err() {
@@ -248,7 +284,12 @@ impl Backup {
     }
 
     fn open_in(dir: PathBuf, parts: Parts) -> Result<Self> {
-        std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {dir:?}"))?;
+        if let Some(parent) = dir.parent() {
+            std::fs::create_dir_all(parent).with_context(|| format!("cannot create {parent:?}"))?;
+        }
+        // the temporary folders are shared by every account: never use a
+        // folder or symlink someone else planted there
+        crate::audio::helpers::ensure_private_dir(&dir)?;
         // a part turned off since is not kept
         for (on, name) in [
             (parts.audio, AUDIO),
@@ -355,6 +396,54 @@ mod tests {
         text: true,
         metadata: true,
     };
+
+    #[test]
+    fn the_temporary_backup_goes_to_ram_when_it_can() {
+        let ram = scratch("ram");
+        std::fs::create_dir_all(&ram).unwrap();
+        let fallback = PathBuf::from("/fallback");
+        assert_eq!(pick_temp_root(Some(&ram), fallback.clone()), ram);
+        assert_eq!(pick_temp_root(None, fallback.clone()), fallback);
+        let missing = ram.join("missing");
+        assert_eq!(pick_temp_root(Some(&missing), fallback.clone()), fallback);
+        // the probe leaves nothing behind
+        assert_eq!(std::fs::read_dir(&ram).unwrap().count(), 0);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&ram, std::fs::Permissions::from_mode(0o500)).unwrap();
+            // root writes anyway, so only check where the folder is really read only
+            if File::create(ram.join("x")).is_err() {
+                assert_eq!(pick_temp_root(Some(&ram), fallback.clone()), fallback);
+            }
+            std::fs::set_permissions(&ram, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&ram);
+    }
+
+    #[test]
+    fn the_old_temp_folder_is_still_searched() {
+        let roots = temp_roots();
+        assert_eq!(roots[0], temp_root());
+        assert!(roots.contains(&std::env::temp_dir()));
+        #[cfg(target_os = "linux")]
+        if is_writable_dir(Path::new("/dev/shm")) {
+            assert_eq!(roots[0], PathBuf::from("/dev/shm"));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_planted_backup_folder_is_refused() {
+        let root = scratch("planted");
+        let target = root.join("elsewhere");
+        std::fs::create_dir_all(&target).unwrap();
+        let dir = root.join(DIR_NAME);
+        std::os::unix::fs::symlink(&target, &dir).unwrap();
+        assert!(Backup::open_in(dir, ALL).is_err());
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_backup_is_found_with_its_lines_and_progress() {
