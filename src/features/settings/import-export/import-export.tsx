@@ -2,6 +2,7 @@ import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { ExportSection } from './export-section/export-section';
 import { ImportSection } from './import-section/import-section';
+import { ResetSection } from './reset-section/reset-section';
 
 // Plumed fork: body of the last tab of the Settings page (it used to be a page of its own).
 export const ImportExport = () => {
@@ -16,6 +17,8 @@ export const ImportExport = () => {
             <ExportSection />
             <div className="border-t border-border" />
             <ImportSection />
+            <div className="border-t border-border" />
+            <ResetSection />
         </div>
     );
 };

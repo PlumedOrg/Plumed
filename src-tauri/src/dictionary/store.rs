@@ -40,6 +40,13 @@ pub fn save(app: &AppHandle, words: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Plumed: forgets every dictionary word, for a full reset.
+pub fn clear(app: &AppHandle) -> Result<(), String> {
+    let store = app.store("dictionary.json").map_err(|e| e.to_string())?;
+    store.clear();
+    store.save().map_err(|e| e.to_string())
+}
+
 pub fn migrate_and_load(
     app: &AppHandle,
     dictionary_from_settings: Vec<String>,

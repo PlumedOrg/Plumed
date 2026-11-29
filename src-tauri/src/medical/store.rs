@@ -49,6 +49,25 @@ pub const GRAMMAR_OVERLAY: StoreFile = StoreFile {
     what: "grammar rule changes",
 };
 
+/// Every list of changes, for a full reset.
+const ALL: [&StoreFile; 5] = [
+    &RULE_EDITS,
+    &PHRASE_OVERLAY,
+    &CONFUSION_OVERLAY,
+    &TEXT_TEMPLATES,
+    &GRAMMAR_OVERLAY,
+];
+
+/// Forgets every change to the medical lists, grammar rules and text templates.
+pub fn clear_all(app: &AppHandle) -> Result<(), String> {
+    for file in ALL {
+        let store = app.store(file.name).map_err(|e| e.to_string())?;
+        store.clear();
+        store.save().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// The saved changes, the default (no change) when there are none.
 pub fn load<T: DeserializeOwned + Default>(app: &AppHandle, file: &StoreFile) -> Result<T, String> {
     let store = app.store(file.name).map_err(|e| e.to_string())?;

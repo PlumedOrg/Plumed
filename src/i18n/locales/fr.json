@@ -812,5 +812,13 @@
     "Default: {{value}}.": "Défaut : {{value}}.",
     "{{value}}, on Wayland: {{wayland}}": "{{value}}, sous Wayland : {{wayland}}",
     "{{value}}, on Wayland outside KDE, Hyprland and sway: {{wayland}}": "{{value}}, sous Wayland hors KDE, Hyprland et sway : {{wayland}}",
-    "Stop the meeting to use Dicter or the Tutorial again": "Arrêtez la réunion pour utiliser à nouveau Dicter ou le tutoriel"
+    "Stop the meeting to use Dicter or the Tutorial again": "Arrêtez la réunion pour utiliser à nouveau Dicter ou le tutoriel",
+    "Reset": "Réinitialiser",
+    "Reset failed: {{error}}": "La réinitialisation a échoué : {{error}}",
+    "Puts Plumed back as on its first launch: every setting returns to its default value and the startup questions are asked again. Plumed restarts afterwards.": "Remet Plumed comme à son premier lancement : chaque réglage reprend sa valeur par défaut et les questions du démarrage sont posées de nouveau. Plumed redémarre ensuite.",
+    "Reset the settings, keep my lists": "Réinitialiser les réglages, garder mes listes",
+    "Reset everything, my lists included": "Tout réinitialiser, mes listes comprises",
+    "Every setting and startup answer returns to its default, and your formatting rules, dictionary words, changes to the medical lists, grammar rules and text templates, the downloaded medical rules, the history and the statistics of the home page are deleted. Export your settings first to keep a copy. Plumed then restarts.": "Chaque réglage et chaque réponse du démarrage reprennent leur valeur par défaut, et vos règles de mise en forme, les mots de votre dictionnaire, vos modifications des listes médicales, des règles de grammaire et des modèles de texte, les règles médicales téléchargées, l'historique et les statistiques de la page d'accueil sont supprimés. Exportez d'abord vos réglages pour en garder une copie. Plumed redémarre ensuite.",
+    "Every setting and startup answer returns to its default (usage statistics turned off). Your formatting rules, dictionary words, Corrections lists and history are kept. Plumed then restarts.": "Chaque réglage et chaque réponse du démarrage reprennent leur valeur par défaut (statistiques d'utilisation désactivées). Vos règles de mise en forme, les mots de votre dictionnaire, les listes de Corrections et l'historique sont conservés. Plumed redémarre ensuite.",
+    "Reset and restart": "Réinitialiser et redémarrer"
 }

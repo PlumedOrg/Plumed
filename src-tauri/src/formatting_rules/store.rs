@@ -9,6 +9,14 @@ const SETTINGS_KEY: &str = "settings";
 /// kept beside the settings so the UI, exports and imports never carry it.
 const OFFERED_KEY: &str = "offered_default_rules";
 
+/// Plumed: forgets the user's formatting rules and options; the next start
+/// seeds the bundled dictation rules again, like a first launch.
+pub fn clear(app: &AppHandle) -> Result<(), String> {
+    let store = app.store(STORE_FILE).map_err(|e| e.to_string())?;
+    store.clear();
+    store.save().map_err(|e| e.to_string())
+}
+
 /// Load formatting settings from the store
 pub fn load(app: &AppHandle) -> Result<FormattingSettings, String> {
     let store = app.store(STORE_FILE).map_err(|e| e.to_string())?;

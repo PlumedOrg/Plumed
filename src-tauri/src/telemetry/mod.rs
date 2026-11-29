@@ -296,6 +296,13 @@ pub fn set_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
     }
 }
 
+/// Plumed: forgets everything kept on disk for the statistics (id, counters,
+/// re-ask counters), for a settings reset.
+pub fn forget(app: &AppHandle) -> Result<(), String> {
+    reask::delete(app)?;
+    state::delete(app)
+}
+
 #[cfg(test)]
 mod delay_tests {
     use super::*;

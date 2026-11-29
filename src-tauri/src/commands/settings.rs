@@ -226,3 +226,12 @@ pub fn set_show_in_dock(app: AppHandle, show: bool) -> Result<(), String> {
     s.show_in_dock = show;
     crate::settings::save_settings(&app, &s)
 }
+
+/// Plumed: factory reset (Settings > Import / export), then a restart so every
+/// module reloads the reset files. `include_lists` also forgets the user's
+/// lists, the downloaded medical data, the history and the local statistics.
+#[command]
+pub async fn reset_settings(app: AppHandle, include_lists: bool) -> Result<(), String> {
+    crate::settings::reset::reset(&app, include_lists).await?;
+    app.restart()
+}

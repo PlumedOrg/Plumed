@@ -1,4 +1,5 @@
 pub mod helpers;
+pub mod reset;
 pub mod settings;
 pub mod types;
 

@@ -55,6 +55,14 @@ fn stats_file_path(app: &AppHandle) -> Result<PathBuf> {
     Ok(dir.join("stats_aggregated.json"))
 }
 
+/// Plumed: deletes the home page statistics, for a full reset.
+pub fn delete(app: &AppHandle) -> Result<()> {
+    match fs::remove_file(stats_file_path(app)?) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
 fn read_stats(app: &AppHandle) -> Result<AggregatedStats> {
     let path = stats_file_path(app)?;
     if !path.exists() {
