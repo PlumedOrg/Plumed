@@ -22,8 +22,16 @@ Les versions bêta sont sur la [page des releases](https://github.com/PlumedOrg/
 L'installateur s'installe sans droits d'administrateur.
 
 :::caution[Pas encore signé]
-L'installateur n'est pas encore signé : la demande de signature auprès de SignPath est en cours (en attente depuis le 27 novembre 2026). D'ici là, Windows SmartScreen affiche un avertissement : choisissez « Informations complémentaires » puis « Exécuter quand même ».
+L'installateur n'est pas encore signé : je suis encore en train d'obtenir un certificat de signature de code. D'ici là, Windows SmartScreen affiche un avertissement au lancement de l'installateur.
 :::
+
+Pour lancer quand même l'installateur, cliquez d'abord sur « Informations complémentaires » :
+
+![Avertissement de SmartScreen « Windows a protégé votre ordinateur », avec le lien « Informations complémentaires » encadré](/smartscreen-1.png)
+
+puis sur « Exécuter quand même » :
+
+![Seconde fenêtre de SmartScreen, avec une flèche vers le bouton « Exécuter quand même »](/smartscreen-2.png)
 
 ## Linux
 
