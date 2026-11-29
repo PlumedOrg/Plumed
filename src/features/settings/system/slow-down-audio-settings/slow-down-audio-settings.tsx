@@ -44,7 +44,7 @@ export const SlowDownAudioSettings = () => {
                 <Slider
                     value={[percent]}
                     onValueChange={([value]) => save(value)}
-                    min={50}
+                    min={25}
                     max={100}
                     step={5}
                     showValue

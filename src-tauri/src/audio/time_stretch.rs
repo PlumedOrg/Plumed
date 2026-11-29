@@ -4,7 +4,7 @@
 
 /// Playback speed for the `audio_speed_percent` setting, kept between the
 /// slowest accepted and the normal speed (a hand-edited settings file):
-/// 75 gives 0.75, 30 gives 0.5, 120 gives 1.0.
+/// 75 gives 0.75, 10 gives 0.25, 120 gives 1.0.
 pub fn speed_from_percent(percent: u32) -> f32 {
     percent.clamp(crate::settings::types::MIN_AUDIO_SPEED_PERCENT, 100) as f32 / 100.0
 }
@@ -100,9 +100,9 @@ mod tests {
     const SLOW_DOWN_SPEED: f32 = 0.8;
 
     #[test]
-    fn the_speed_setting_stays_between_half_and_normal_speed() {
+    fn the_speed_setting_stays_between_a_quarter_and_normal_speed() {
         assert_eq!(speed_from_percent(75), 0.75);
-        assert_eq!(speed_from_percent(30), 0.5);
+        assert_eq!(speed_from_percent(10), 0.25);
         assert_eq!(speed_from_percent(120), 1.0);
     }
 
@@ -117,6 +117,14 @@ mod tests {
             .iter()
             .fold(0.0f32, |m, x| m.max(x.abs()));
         assert!((peak - 0.5).abs() < 0.08, "amplitude changed to {peak}");
+    }
+
+    #[test]
+    fn the_slowest_speed_quadruples_the_length_and_keeps_the_pitch() {
+        let output = time_stretch(&sine(220.0, 1.0), 0.25);
+        assert_eq!(output.len(), 64000); // 1 s * 4
+        let f = frequency(&output);
+        assert!((f - 220.0).abs() < 5.0, "pitch moved to {f} Hz");
     }
 
     #[test]

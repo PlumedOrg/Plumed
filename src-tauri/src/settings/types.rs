@@ -125,9 +125,9 @@ pub struct AppSettings {
 /// there (keyboard layout detection can fail). Existing settings files keep
 /// their value, `paste_method` is always saved.
 /// Plumed fork: default of `audio_speed_percent`.
-pub const DEFAULT_AUDIO_SPEED_PERCENT: u32 = 75;
-/// Plumed fork: slowest `audio_speed_percent` accepted (the audio lasts twice as long).
-pub const MIN_AUDIO_SPEED_PERCENT: u32 = 50;
+pub const DEFAULT_AUDIO_SPEED_PERCENT: u32 = 60;
+/// Plumed fork: slowest `audio_speed_percent` accepted (the audio lasts four times as long).
+pub const MIN_AUDIO_SPEED_PERCENT: u32 = 25;
 
 fn default_paste_method(is_wayland: bool) -> PasteMethod {
     match is_wayland {
@@ -295,11 +295,11 @@ mod tests {
     }
 
     #[test]
-    fn the_audio_is_slowed_to_75_percent_unless_saved_otherwise() {
-        assert_eq!(AppSettings::default().audio_speed_percent, 75);
+    fn the_audio_is_slowed_to_60_percent_unless_saved_otherwise() {
+        assert_eq!(AppSettings::default().audio_speed_percent, 60);
         // settings of the old switch (on or off) move to the new default
         let old: AppSettings = serde_json::from_str(r#"{"slow_down_audio":false}"#).unwrap();
-        assert_eq!(old.audio_speed_percent, 75);
+        assert_eq!(old.audio_speed_percent, 60);
         let saved: AppSettings = serde_json::from_str(r#"{"audio_speed_percent":100}"#).unwrap();
         assert_eq!(saved.audio_speed_percent, 100);
     }
