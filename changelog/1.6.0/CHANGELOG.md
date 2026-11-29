@@ -1,5 +1,6 @@
 # Plumed 1.6.0 (2026-11-29)
 
+- Plumed est développé avec le soutien d'[InterHop.org](https://interhop.org/), indiqué sous le logo et dans **À propos**.
 - **Paramètres** :
   - chaque réglage indique sa valeur par défaut à la fin de sa description ;
   - un réglage qui dépend d'un autre n'est plus caché quand l'autre est désactivé : il reste visible, grisé ;
