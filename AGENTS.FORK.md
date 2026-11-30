@@ -63,7 +63,7 @@ Removed upstream features (deliberate exception to minimal-diff, for local-first
 
 Own semver, independent of upstream, from `0.1.0`; betas as `0.2.0-beta.1` (`beta.1` < `beta.2` < `0.2.0`). Every release must bump it (the updater compares with `latest.json`). It must be identical in `package.json`, `src-tauri/Cargo.toml` (+ `Cargo.lock`) and `src-tauri/tauri.conf.json`; keep ours on merge conflicts. Upstream's version is not tracked (section 2 records the last merged commit).
 
-WiX MSI only accepts numeric pre-releases, so `build-windows.yml` builds NSIS only when the version contains `-`. The NSIS `-setup.exe` is the main Windows installer (no admin rights; `latest.json` and winget use it).
+WiX MSI only accepts numeric pre-releases, so `build-windows.yml` builds NSIS only when the version contains `-`. The NSIS `-setup.exe` is the main Windows installer (no admin rights; `latest.json` and winget use it). Both installers are in French (`languages: ["French"]` for NSIS, `language: "fr-FR"` for WiX in `tauri.conf.json`).
 
 ## 6. Releases
 

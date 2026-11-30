@@ -101,7 +101,11 @@
         },
         "windows": {
             "nsis": {
-                "installMode": "currentUser"
+                "installMode": "currentUser",
+                "languages": ["French"]
+            },
+            "wix": {
+                "language": "fr-FR"
             }
         }
     },
