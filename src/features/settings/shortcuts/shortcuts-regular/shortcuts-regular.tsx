@@ -15,18 +15,21 @@ export const ShortcutsRegular = () => {
         shortcut: recordShortcut,
         setShortcut: setRecordShortcut,
         resetShortcut: resetRecordShortcut,
+        defaultShortcut: recordDefault,
     } = useShortcut(SHORTCUT_CONFIGS.record);
 
     const {
         shortcut: lastTranscriptShortcut,
         setShortcut: setLastTranscriptShortcut,
         resetShortcut: resetLastTranscriptShortcut,
+        defaultShortcut: lastTranscriptDefault,
     } = useShortcut(SHORTCUT_CONFIGS.lastTranscript);
 
     const {
         shortcut: cancelShortcut,
         setShortcut: setCancelShortcut,
         resetShortcut: resetCancelShortcut,
+        defaultShortcut: cancelDefault,
     } = useShortcut(SHORTCUT_CONFIGS.cancel);
 
     const isPushToTalk = recordMode === 'push_to_talk';
@@ -51,7 +54,7 @@ export const ShortcutsRegular = () => {
             <SettingsUI.Item>
                 <SettingsUI.Description
                     className="flex-1 min-w-0"
-                    factoryDefault={formatKeys(SHORTCUT_CONFIGS.record.defaultShortcut)}
+                    factoryDefault={recordDefault == null ? null : formatKeys(recordDefault)}
                 >
                     <Typography.Title>{recordTitle}</Typography.Title>
                     <Typography.Paragraph>{recordDescription}</Typography.Paragraph>
@@ -69,7 +72,7 @@ export const ShortcutsRegular = () => {
             <SettingsUI.Item>
                 <SettingsUI.Description
                     className="flex-1 min-w-0"
-                    factoryDefault={formatKeys(SHORTCUT_CONFIGS.lastTranscript.defaultShortcut)}
+                    factoryDefault={lastTranscriptDefault == null ? null : formatKeys(lastTranscriptDefault)}
                 >
                     <Typography.Title>{t('Paste last transcript')}</Typography.Title>
                     <Typography.Paragraph>{t('Pastes the last transcript.')}</Typography.Paragraph>
@@ -91,7 +94,7 @@ export const ShortcutsRegular = () => {
             <SettingsUI.Item>
                 <SettingsUI.Description
                     className="flex-1 min-w-0"
-                    factoryDefault={formatKeys(SHORTCUT_CONFIGS.cancel.defaultShortcut)}
+                    factoryDefault={cancelDefault == null ? null : formatKeys(cancelDefault)}
                 >
                     <Typography.Title>{t('Cancel recording')}</Typography.Title>
                     <Typography.Paragraph>{t('Cancels the current recording.')}</Typography.Paragraph>

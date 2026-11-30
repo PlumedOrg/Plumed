@@ -3,21 +3,26 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
+import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
 import {
     findConflict,
     ExistingShortcut,
 } from '../shortcuts-regular/shortcut-button/hooks/use-shortcut-interactions.helpers';
 
+// Plumed fork: the factory default comes from the Rust settings, never a copy.
+type ShortcutSettingKey = 'record_shortcut' | 'last_transcript_shortcut' | 'cancel_shortcut';
+
 interface UseShortcutOptions {
-    defaultShortcut: string;
+    settingKey: ShortcutSettingKey;
     getCommand: string;
     setCommand: string;
     // Plumed: backend event after which the stored value changed (reloaded)
     changedEvent?: string;
 }
 
-export const useShortcut = ({ defaultShortcut, getCommand, setCommand, changedEvent }: UseShortcutOptions) => {
-    const [shortcut, setShortcut] = useState(defaultShortcut);
+export const useShortcut = ({ settingKey, getCommand, setCommand, changedEvent }: UseShortcutOptions) => {
+    const [shortcut, setShortcut] = useState('');
+    const defaultShortcut = useSettingDefaults()?.[settingKey] ?? null;
     const { t } = useTranslation();
 
     useEffect(() => {
@@ -51,6 +56,7 @@ export const useShortcut = ({ defaultShortcut, getCommand, setCommand, changedEv
     };
 
     const resetShortcut = (existingShortcuts: ExistingShortcut[] = []) => {
+        if (defaultShortcut == null) return;
         const conflict = findConflict(defaultShortcut, existingShortcuts);
         if (conflict != null) {
             toast.error(t('Cannot reset: default shortcut is already used by "{{name}}".', { name: conflict }));
@@ -64,22 +70,23 @@ export const useShortcut = ({ defaultShortcut, getCommand, setCommand, changedEv
         shortcut,
         setShortcut: saveShortcut,
         resetShortcut,
+        defaultShortcut,
     };
 };
 
 export const SHORTCUT_CONFIGS = {
     lastTranscript: {
-        defaultShortcut: 'ctrl+shift+space',
+        settingKey: 'last_transcript_shortcut' as const,
         getCommand: 'get_last_transcript_shortcut',
         setCommand: 'set_last_transcript_shortcut',
     },
     record: {
-        defaultShortcut: 'ctrl+space',
+        settingKey: 'record_shortcut' as const,
         getCommand: 'get_record_shortcut',
         setCommand: 'set_record_shortcut',
     },
     cancel: {
-        defaultShortcut: 'c',
+        settingKey: 'cancel_shortcut' as const,
         getCommand: 'get_cancel_shortcut',
         setCommand: 'set_cancel_shortcut',
         changedEvent: 'cancel-shortcut-cleared',
