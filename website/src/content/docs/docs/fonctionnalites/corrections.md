@@ -111,6 +111,7 @@ Une nouvelle installation contient 57 règles de dictée médicale : unités, co
 | --- | --- |
 | 15 mg par kilo par jour | 15 mg/kg/j |
 | 3 fois par jour | 3/j |
+| une heure par nuit | 1 h/nuit |
 | 2 comprimés | 2 cp |
 | température 38 2 | T° 38,2 |
 | mètre carré | m2 |
