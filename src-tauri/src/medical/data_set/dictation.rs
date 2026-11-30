@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// Version of the bundled dictation rules, the same shape as a manifest version.
-pub const BUNDLED_DICTATION_VERSION: &str = "2026.11.30.2";
+pub const BUNDLED_DICTATION_VERSION: &str = "2026.11.30.3";
 
 pub const DICTATION_FILE: &str = "dictation_rules.csv";
 

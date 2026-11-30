@@ -361,4 +361,19 @@ mod tests {
             "Traitement : paracétamol"
         );
     }
+
+    #[test]
+    fn default_settings_write_scores_and_days_compactly() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(out("EVA cinq sur dix"), "EVA 5/10");
+        assert_eq!(out("MMSE vingt-cinq sur trente"), "MMSE 25/30");
+        assert_eq!(out("Glasgow 15 sur 15"), "Glasgow 15/15");
+        assert_eq!(out("pose deux sur la table"), "pose 2 sur la table");
+        assert_eq!(out("ablation des fils à J 10"), "ablation des fils à J10");
+        assert_eq!(out("revu à J 0 et J 7"), "revu à J0 et J7");
+    }
 }
