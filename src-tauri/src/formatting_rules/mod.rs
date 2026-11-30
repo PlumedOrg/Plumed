@@ -1,4 +1,5 @@
 mod default_rules;
+mod digit_rules;
 mod formatter;
 mod helpers;
 pub mod highlighter;

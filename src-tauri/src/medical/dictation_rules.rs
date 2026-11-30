@@ -375,5 +375,29 @@ mod tests {
         assert_eq!(out("pose deux sur la table"), "pose 2 sur la table");
         assert_eq!(out("ablation des fils à J 10"), "ablation des fils à J10");
         assert_eq!(out("revu à J 0 et J 7"), "revu à J0 et J7");
+        // Number words become digits after the rules: the digit rules rerun.
+        assert_eq!(out("revu à J cinq"), "revu à J5");
+        assert_eq!(
+            out("ablation des fils à J quinze"),
+            "ablation des fils à J15"
+        );
+    }
+
+    /// Rules able to match a digit run again after the number conversion
+    /// (`formatting_rules::digit_rules`), so a rule must leave its own output
+    /// alone: each rule applied to its expected text changes nothing.
+    #[test]
+    fn each_rule_leaves_its_output_alone() {
+        let failures = rules_of(BUNDLED_CSV)
+            .into_iter()
+            .zip(bundled())
+            .filter_map(|(rule, source)| {
+                let got = apply_formatting(source.example_post.clone(), &rules_only(vec![rule]));
+                (got != source.example_post)
+                    .then(|| format!("{}: {:?} -> {got:?}", source.id, source.example_post))
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(failures.is_empty(), "{failures}");
     }
 }

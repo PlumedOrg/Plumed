@@ -88,11 +88,15 @@ pub fn apply_formatting_traced(
 
     // 4. Apply built-in option: convert text numbers to digits
     if settings.built_in.convert_text_numbers {
-        result = convert_text_numbers(
+        let converted = convert_text_numbers(
             &result,
             &settings.built_in.text_numbers_language,
             settings.built_in.text_numbers_threshold,
         );
+        // Plumed: rules about digits also see the digits just written
+        if converted != result {
+            result = super::digit_rules::rerun_digit_rules(converted, &settings.rules);
+        }
     }
 
     // 5. Apply built-in option: trailing space (skip for short texts inserted mid-sentence)
