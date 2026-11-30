@@ -223,12 +223,26 @@ mod tests {
         assert_eq!(rules[1].replacement, "x, \"y\"\nz");
     }
 
+    /// Rules writing a temporary form that a later rule undoes on purpose, so
+    /// their own example never survives the whole list: "à la ligne de base"
+    /// becomes "à la-ligne de base" to hide it from the line break rule, then
+    /// goes back. Same exemption as the rules repo's `TEMPORARY_FORM_RULES`.
+    const TEMPORARY_FORM_RULES: &[&str] = &[
+        // 7b0cbb3c-9ef7 in the rules repo, converted like every id.
+        "2224f6ea-d4e4-5e47-95b2-5fb1e196ffd5",
+    ];
+
     /// Every example whose output differs from the expected text, when run
     /// through the settings that `settings_for` builds from the example's rule.
-    fn mismatches(settings_for: impl Fn(FormattingRule) -> FormattingSettings) -> String {
+    /// Rules whose id is in `skip` are not checked.
+    fn mismatches(
+        settings_for: impl Fn(FormattingRule) -> FormattingSettings,
+        skip: &[&str],
+    ) -> String {
         rules_of(BUNDLED_CSV)
             .into_iter()
             .zip(bundled())
+            .filter(|(_, source)| !skip.contains(&source.id.as_str()))
             .filter_map(|(rule, source)| {
                 let got = apply_formatting(source.example_pre.clone(), &settings_for(rule));
                 (got != source.example_post).then(|| {
@@ -246,7 +260,7 @@ mod tests {
     /// Plumed's regex engine (the rules repo checks them with Python's `re`).
     #[test]
     fn each_rule_fixes_its_example() {
-        let failures = mismatches(|rule| rules_only(vec![rule]));
+        let failures = mismatches(|rule| rules_only(vec![rule]), &[]);
         assert!(failures.is_empty(), "{failures}");
     }
 
@@ -255,7 +269,7 @@ mod tests {
     #[test]
     fn rules_do_not_interfere() {
         let all = rules_only(rules_of(BUNDLED_CSV));
-        let failures = mismatches(|_| all.clone());
+        let failures = mismatches(|_| all.clone(), TEMPORARY_FORM_RULES);
         assert!(failures.is_empty(), "{failures}");
     }
 
@@ -381,6 +395,35 @@ mod tests {
             out("ablation des fils à J quinze"),
             "ablation des fils à J15"
         );
+    }
+
+    #[test]
+    fn default_settings_handle_par_mois_dit_auto_and_kept_line_names() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(out("crises 3 par mois"), "crises 3/mois");
+        assert_eq!(out("crises trois par mois"), "crises 3/mois");
+        assert_eq!(out("le premier par mois"), "le premier par mois");
+        assert_eq!(out("Di venir de Paris"), "Dit venir de Paris");
+        // The medical fixes write "DiGeorge" in one word before these rules.
+        assert_eq!(out("syndrome de DiGeorge"), "syndrome de DiGeorge");
+        assert_eq!(
+            out("auto- ou hétéroagressivité"),
+            "auto ou hétéroagressivité"
+        );
+        assert_eq!(out("auto-agressif"), "auto-agressif");
+        assert_eq!(
+            out("retour à la ligne de base"),
+            "retour à la ligne de base"
+        );
+        assert_eq!(
+            out("sus-décalage par rapport à la ligne isoélectrique"),
+            "sus-décalage par rapport à la ligne isoélectrique"
+        );
+        assert_eq!(out("texte à la ligne suite"), "texte\nsuite");
     }
 
     /// Rules able to match a digit run again after the number conversion
