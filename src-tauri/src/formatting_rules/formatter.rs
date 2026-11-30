@@ -23,7 +23,13 @@ fn apply_short_text_correction(text: String) -> String {
         .split_whitespace()
         .map(|word| {
             let chars: Vec<char> = word.chars().collect();
-            if chars.len() >= 2 && chars[0].is_uppercase() && chars[1].is_lowercase() {
+            // Plumed fork: the whole rest of the word must be lowercase, so
+            // that "DiGeorge" or "Prader-Willi" keep their capitals.
+            if chars.len() >= 2
+                && chars[0].is_uppercase()
+                && chars[1].is_lowercase()
+                && !chars[2..].iter().any(|c| c.is_uppercase())
+            {
                 // Pattern: "Hello" → "hello" (first uppercase + second lowercase)
                 let mut lowered = String::new();
                 for c in chars[0].to_lowercase() {
@@ -287,6 +293,18 @@ mod tests {
     #[test]
     fn short_text_mixed_word_and_acronym() {
         assert_eq!(apply_short_text_correction("Mon API.".into()), "mon API");
+    }
+
+    #[test]
+    fn short_text_keeps_inner_capitals() {
+        assert_eq!(
+            apply_short_text_correction("Syndrome de DiGeorge.".into()),
+            "syndrome de DiGeorge"
+        );
+        assert_eq!(
+            apply_short_text_correction("Prader-Willi.".into()),
+            "Prader-Willi"
+        );
     }
 
     #[test]
