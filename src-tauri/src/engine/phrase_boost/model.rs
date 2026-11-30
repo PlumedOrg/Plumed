@@ -49,7 +49,8 @@ mod tests {
     /// PLUMED_BOOST_LIST (a ParakeetWeb phrase list). PLUMED_BEAM_WIDTH sets
     /// the beam (default: the app's final transcription width, 1 is greedy).
     /// PLUMED_CONFUSION (a confusion_groups.jsonl) arms the second pass,
-    /// PLUMED_CONFUSION_MARGIN overrides its margin.
+    /// PLUMED_CONFUSION_MARGIN overrides its margin. PLUMED_SPEED (e.g. 0.6)
+    /// slows the audio down first, like the "slow down the audio" setting.
     /// Clips are padded with silence like the app does: unpadded, the model
     /// drifts into English (WER 50% instead of 18% on French medical clips).
     /// `PLUMED_MODEL_DIR=... PLUMED_BENCH_WAVS=... cargo test --release
@@ -80,6 +81,7 @@ mod tests {
         if let Some(width) = env("PLUMED_BEAM_WIDTH") {
             params.beam_width = width.parse().expect("PLUMED_BEAM_WIDTH");
         }
+        let speed: f32 = env("PLUMED_SPEED").map_or(1.0, |s| s.parse().expect("PLUMED_SPEED"));
         let wavs = read(env("PLUMED_BENCH_WAVS").expect("PLUMED_BENCH_WAVS"));
         let start = std::time::Instant::now();
         for wav in wavs.lines() {
@@ -88,6 +90,7 @@ mod tests {
                 .samples::<i16>()
                 .map(|s| s.expect("sample") as f32 / 32768.0)
                 .collect();
+            let samples = crate::audio::time_stretch::time_stretch(&samples, speed);
             let result = engine
                 .transcribe_samples(pad_with_silence(&samples, 16000), Some(params.clone()))
                 .expect("transcribe");
