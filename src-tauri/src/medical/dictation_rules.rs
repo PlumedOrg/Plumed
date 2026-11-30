@@ -339,8 +339,10 @@ mod tests {
         assert_eq!(out("dort une heure par nuit"), "dort 1 h/nuit");
         assert_eq!(out("dort deux heures par jour"), "dort 2 h/j");
         assert_eq!(out("sport trois heures par semaine"), "sport 3 h/sem");
-        assert_eq!(out("se lève 3 fois par nuit"), "se lève 3x/nuit");
-        assert_eq!(out("se lève une fois par nuit"), "se lève 1x/nuit");
+        assert_eq!(out("se lève 3 fois par nuit"), "se lève 3/nuit");
+        assert_eq!(out("se lève trois fois par nuit"), "se lève 3/nuit");
+        assert_eq!(out("se lève une fois par nuit"), "se lève 1/nuit");
+        assert_eq!(out("prend une fois par jour"), "prend 1/j");
         assert_eq!(
             out("on se voit tout à l'heure"),
             "on se voit tout à l'heure"

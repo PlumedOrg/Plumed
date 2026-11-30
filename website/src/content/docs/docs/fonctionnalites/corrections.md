@@ -105,7 +105,7 @@ Vos règles de mise en forme : « dire ceci » donne « écrire cela ». Au dép
 
 ### Règles de dictée
 
-Une nouvelle installation contient 57 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
+Une nouvelle installation contient 56 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
 
 | Vous dites | Plumed écrit |
 | --- | --- |
