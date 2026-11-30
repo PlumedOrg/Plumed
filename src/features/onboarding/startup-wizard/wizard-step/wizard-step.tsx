@@ -11,7 +11,8 @@ interface WizardStepProps {
 
 // Plumed fork (written with Claude Code): the layout shared by every startup
 // wizard step: icon and title, an optional description, the content and the
-// action buttons. The content scrolls so a tall step never leaves the screen.
+// action buttons. The content scrolls so a tall step never leaves the screen,
+// and the buttons wrap so long French labels never overflow the dialog.
 export const WizardStep = ({ icon: Icon, title, description, children, footer }: WizardStepProps) => (
     <div className="space-y-4">
         <header className="space-y-3">
@@ -24,6 +25,6 @@ export const WizardStep = ({ icon: Icon, title, description, children, footer }:
             {description !== undefined && <p className="text-sm text-muted-foreground">{description}</p>}
         </header>
         {children !== undefined && <div className="max-h-[50vh] space-y-4 overflow-y-auto pr-1">{children}</div>}
-        <footer className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</footer>
+        <footer className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">{footer}</footer>
     </div>
 );
