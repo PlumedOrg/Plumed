@@ -96,7 +96,7 @@ const kCGEventSourceStateCombinedSessionState: i32 = 0;
 #[allow(non_upper_case_globals)]
 const kCGEventSourceStateHIDSystemState: i32 = 1;
 
-const MODIFIER_KEYS: &[i32] = &[0x11, 0x10, 0x12, 0x5B];
+use crate::shortcuts::matching::{binding_fires, MODIFIER_KEYS};
 
 use crate::shortcuts::accessibility_macos;
 use crate::shortcuts::helpers::VK_FN;
@@ -220,12 +220,7 @@ extern "C" fn suppress_callback(
         if binding.keys.is_empty() {
             continue;
         }
-        let all_match = binding.keys.iter().all(|k| pressed_vks.contains(k));
-        let no_extra = MODIFIER_KEYS
-            .iter()
-            .filter(|k| pressed_vks.contains(k))
-            .all(|k| binding.keys.contains(k));
-        if all_match && no_extra {
+        if binding_fires(binding, |k| pressed_vks.contains(&k)) {
             // Only suppress the cancel shortcut while actively recording.
             // Otherwise keys like Escape must pass through to other apps.
             if binding.action == ShortcutAction::CancelRecording {
@@ -696,11 +691,9 @@ pub fn init(app: AppHandle) {
                     .keys
                     .iter()
                     .all(|&k| is_key_pressed(k, &keycode_map));
-                let extra_modifier_pressed = MODIFIER_KEYS
-                    .iter()
-                    .any(|&vk| !binding.keys.contains(&vk) && is_modifier_pressed(vk));
+                let fires = binding_fires(binding, |vk| is_key_pressed(vk, &keycode_map));
 
-                if all_pressed && !extra_modifier_pressed && !active_bindings.contains(&i) {
+                if fires && !active_bindings.contains(&i) {
                     if last_press_times[i].elapsed() < Duration::from_millis(150) {
                         continue;
                     }

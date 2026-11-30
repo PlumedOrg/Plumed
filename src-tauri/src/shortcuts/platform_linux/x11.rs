@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager};
 // which restarted the recording in a loop while the shortcut was held.
 const AUTO_REPEAT_WINDOW: Duration = Duration::from_millis(100);
 
-const MODIFIER_KEYS: &[i32] = &[0x11, 0x10, 0x12, 0x5B]; // Ctrl, Shift, Alt, Meta
+use crate::shortcuts::matching::{binding_fires, MODIFIER_KEYS};
 
 static EVENT_PROCESSOR: OnceLock<Arc<EventProcessor>> = OnceLock::new();
 
@@ -77,13 +77,7 @@ impl EventProcessor {
                 continue;
             }
 
-            let all_pressed = binding.keys.iter().all(|k| pressed.contains(k));
-            // Ensure no extra modifier keys are pressed beyond what the binding expects
-            let no_extra_modifiers = MODIFIER_KEYS
-                .iter()
-                .filter(|k| pressed.contains(k))
-                .all(|k| binding.keys.contains(k));
-            if !all_pressed || !no_extra_modifiers {
+            if !binding_fires(binding, |k| pressed.contains(&k)) {
                 continue;
             }
 

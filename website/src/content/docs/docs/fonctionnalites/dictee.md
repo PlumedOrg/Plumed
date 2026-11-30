@@ -25,7 +25,7 @@ Sous le spectrogramme, choisissez la source :
 
 Dans **Paramètres > Général > Mode d'enregistrement** :
 
-- **Appuyer pour parler** (par défaut) : maintenez le raccourci pendant que vous parlez, relâchez pour transcrire.
+- **Appuyer pour parler** (par défaut) : maintenez le raccourci pendant que vous parlez, relâchez pour transcrire. Pour annuler, appuyez sur `Échap` sans relâcher le raccourci.
 - **Appuyer pour démarrer/arrêter** : un appui démarre l'enregistrement, un second l'arrête.
 
 Pendant l'enregistrement, un indicateur affiche le niveau du micro et un aperçu du texte (**Paramètres > Indicateur** pour sa taille, sa position et quand l'afficher).

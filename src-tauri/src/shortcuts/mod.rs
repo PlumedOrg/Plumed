@@ -1,6 +1,7 @@
 pub mod capture;
 pub mod cli_dispatch;
 pub mod helpers;
+mod matching;
 mod modifiers;
 pub mod registry;
 pub mod shortcuts;
