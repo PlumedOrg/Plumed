@@ -23,24 +23,31 @@ pub fn migrate_legacy_paste_method(settings: &mut serde_json::Value) {
     }
 }
 
-/// Plumed fork: settings saved before the cancel shortcut defaulted to
-/// escape move from the old default (ctrl+backspace) to escape, once: the
-/// flag makes a later choice of ctrl+backspace stick. Custom values stay.
+/// Plumed fork: settings saved before the cancel shortcut defaulted to c
+/// move from an old default to c, once: escape (the previous default), or
+/// ctrl+backspace (the one before) when it was never migrated to escape. The
+/// flag makes a later choice of escape stick. Custom values stay.
 pub fn migrate_cancel_shortcut_default(settings: &mut serde_json::Value) {
     let Some(object) = settings.as_object_mut() else {
         return;
     };
-    if object.contains_key("cancel_shortcut_escape_migrated") {
+    if object.contains_key("cancel_shortcut_c_migrated") {
         return;
     }
-    if object
+    let migrated_to_escape = object.contains_key("cancel_shortcut_escape_migrated");
+    let old_default = match object
         .get("cancel_shortcut")
         .and_then(serde_json::Value::as_str)
-        == Some("ctrl+backspace")
     {
-        object.insert("cancel_shortcut".to_string(), "escape".into());
+        Some("escape") => true,
+        Some("ctrl+backspace") => !migrated_to_escape,
+        _ => false,
+    };
+    if old_default {
+        object.insert("cancel_shortcut".to_string(), "c".into());
     }
-    object.insert("cancel_shortcut_escape_migrated".to_string(), true.into());
+    object.remove("cancel_shortcut_escape_migrated");
+    object.insert("cancel_shortcut_c_migrated".to_string(), true.into());
 }
 
 /// Plumed fork: whether every key of `cancel` is in `record` (record
@@ -66,18 +73,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn old_default_cancel_shortcut_moves_to_escape_once() {
-        let mut old = serde_json::json!({"cancel_shortcut": "ctrl+backspace"});
-        migrate_cancel_shortcut_default(&mut old);
-        assert_eq!(old["cancel_shortcut"], "escape");
-        assert_eq!(old["cancel_shortcut_escape_migrated"], true);
+    fn old_default_cancel_shortcuts_move_to_c_once() {
+        let mut escape = serde_json::json!({
+            "cancel_shortcut": "escape",
+            "cancel_shortcut_escape_migrated": true,
+        });
+        migrate_cancel_shortcut_default(&mut escape);
+        assert_eq!(escape["cancel_shortcut"], "c");
+        assert_eq!(escape["cancel_shortcut_c_migrated"], true);
+        assert!(escape.get("cancel_shortcut_escape_migrated").is_none());
 
-        let mut chosen_again = serde_json::json!({
+        let mut oldest = serde_json::json!({"cancel_shortcut": "ctrl+backspace"});
+        migrate_cancel_shortcut_default(&mut oldest);
+        assert_eq!(oldest["cancel_shortcut"], "c");
+
+        let mut chosen = serde_json::json!({
             "cancel_shortcut": "ctrl+backspace",
             "cancel_shortcut_escape_migrated": true,
         });
+        migrate_cancel_shortcut_default(&mut chosen);
+        assert_eq!(chosen["cancel_shortcut"], "ctrl+backspace");
+
+        let mut chosen_again = serde_json::json!({
+            "cancel_shortcut": "escape",
+            "cancel_shortcut_c_migrated": true,
+        });
         migrate_cancel_shortcut_default(&mut chosen_again);
-        assert_eq!(chosen_again["cancel_shortcut"], "ctrl+backspace");
+        assert_eq!(chosen_again["cancel_shortcut"], "escape");
 
         let mut custom = serde_json::json!({"cancel_shortcut": "ctrl+x"});
         migrate_cancel_shortcut_default(&mut custom);
@@ -87,7 +109,7 @@ mod tests {
     #[test]
     fn cancel_made_of_record_keys_is_blanked() {
         let mut settings = crate::settings::AppSettings {
-            record_shortcut: "shift+escape".to_string(),
+            record_shortcut: "ctrl+alt+c".to_string(),
             ..Default::default()
         };
         assert!(blank_cancel_inside_record(&mut settings));

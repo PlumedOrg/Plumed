@@ -79,7 +79,7 @@ export const SHORTCUT_CONFIGS = {
         setCommand: 'set_record_shortcut',
     },
     cancel: {
-        defaultShortcut: 'escape',
+        defaultShortcut: 'c',
         getCommand: 'get_cancel_shortcut',
         setCommand: 'set_cancel_shortcut',
         changedEvent: 'cancel-shortcut-cleared',
