@@ -1,4 +1,4 @@
-# Plumed 1.8.0-beta.1 (2026-11-30)
+# Plumed 1.8.0-beta.1 (2026-12-01)
 
 Changements depuis la 1.7.0 :
 
