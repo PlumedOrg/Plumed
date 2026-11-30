@@ -328,4 +328,35 @@ mod tests {
         assert!(out("Ouvait la parenthèse").starts_with('('));
         assert_eq!(out("a sous du ligne b"), "a\nb");
     }
+
+    #[test]
+    fn default_settings_shorten_hours_per_night_day_and_week() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(out("dort une heure par nuit"), "dort 1 h/nuit");
+        assert_eq!(out("dort deux heures par jour"), "dort 2 h/j");
+        assert_eq!(out("sport trois heures par semaine"), "sport 3 h/sem");
+        assert_eq!(out("se lève 3 fois par nuit"), "se lève 3x/nuit");
+        assert_eq!(out("se lève une fois par nuit"), "se lève 1x/nuit");
+        assert_eq!(
+            out("on se voit tout à l'heure"),
+            "on se voit tout à l'heure"
+        );
+    }
+
+    #[test]
+    fn default_settings_merge_a_colon_next_to_deux_points() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(
+            out("Traitement : deux points paracétamol"),
+            "Traitement : paracétamol"
+        );
+    }
 }
