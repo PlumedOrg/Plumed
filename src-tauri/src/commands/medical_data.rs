@@ -31,8 +31,8 @@ pub fn skip_medical_data_version(app: AppHandle, sets: Vec<SetVersion>) -> Resul
 
 /// "Check now": `None` when the active data is the newest.
 #[command]
-pub async fn check_medical_data_update() -> Result<Option<UpdateOffer>, String> {
-    data_update::check_now().await
+pub async fn check_medical_data_update(app: AppHandle) -> Result<Option<UpdateOffer>, String> {
+    data_update::check_now(&app).await
 }
 
 /// Downloads and activates the offered `sets`, only ever on a click.

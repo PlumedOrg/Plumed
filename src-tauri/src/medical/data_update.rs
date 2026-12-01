@@ -343,45 +343,61 @@ async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, SetError> {
     }))
 }
 
-/// How long to wait before checking again when the signature does not match
+/// How long to wait before each new check when the signature does not match
 /// the manifest: GitHub serves each asset through its own cache, so for a
-/// minute or two after a publish it can hand out the new signature with the
-/// old manifest (or the other way round).
-const SIGNATURE_RETRY_DELAY: Duration = Duration::from_secs(10);
+/// few minutes after a publish it can hand out the new signature with the
+/// old manifest (or the other way round). The automatic check, in the
+/// background, keeps trying for about 4 minutes.
+const AUTOMATIC_RETRY_DELAYS: [Duration; 4] = [
+    Duration::from_secs(10),
+    Duration::from_secs(30),
+    Duration::from_secs(60),
+    Duration::from_secs(120),
+];
+/// "Check now" retries once, then hands over to a background check.
+const MANUAL_RETRY_DELAYS: [Duration; 1] = [Duration::from_secs(10)];
 
 /// Ends the error when the signature still does not match after the retry.
 pub const PUBLISHING_HINT: &str =
     "a new version may be being published right now, try again in a few minutes";
 
-/// Runs `attempt`, and once more after `delay` if the signature did not
-/// match. Only a second mismatch is an error, then with [`PUBLISHING_HINT`].
-/// Example: old manifest + new signature, then both new 10 s later: `Ok`.
-async fn retry_bad_signature<T, F, Fut>(delay: Duration, mut attempt: F) -> Result<T, String>
+/// Runs `attempt`, and again after each of `delays` while the signature does
+/// not match. Only a mismatch after the last delay is an error, then with
+/// [`PUBLISHING_HINT`]. Example: old manifest + new signature, then both new
+/// 10 s later: `Ok`.
+async fn retry_bad_signature<T, F, Fut>(delays: &[Duration], mut attempt: F) -> Result<T, String>
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T, SetError>>,
 {
-    match attempt().await {
-        Err(e @ SetError::BadSignature { .. }) => {
-            warn!("{e}, checking again in {} s", delay.as_secs());
+    for delay in delays {
+        match attempt().await {
+            Err(e @ SetError::BadSignature { .. }) => {
+                warn!("{e}, checking again in {} s", delay.as_secs());
+            }
+            other => return other.map_err(String::from),
         }
-        other => return other.map_err(String::from),
+        tokio::time::sleep(*delay).await;
     }
-    tokio::time::sleep(delay).await;
     attempt().await.map_err(|e| match e {
         SetError::BadSignature { .. } => format!("{e} ({PUBLISHING_HINT})"),
         e => e.to_string(),
     })
 }
 
+/// Whether a check error is the publishing race (see [`PUBLISHING_HINT`]).
+fn is_publishing_race(error: &str) -> bool {
+    error.ends_with(&format!("({PUBLISHING_HINT})"))
+}
+
 /// Checks every kind, one after the other.
-async fn check_all() -> CheckResult {
+async fn check_all(delays: &[Duration]) -> CheckResult {
     let mut result = CheckResult {
         found: Vec::new(),
         errors: Vec::new(),
     };
     for kind in SetKind::ALL {
-        match retry_bad_signature(SIGNATURE_RETRY_DELAY, || fetch_newer(kind)).await {
+        match retry_bad_signature(delays, || fetch_newer(kind)).await {
             Ok(found) => result.found.extend(found),
             Err(e) => {
                 warn!("Update check of the {} failed: {e}", kind.spec().name);
@@ -418,9 +434,16 @@ fn apply_check_choice(settings: &mut AppSettings, enabled: bool) {
 /// key, or while a check or an install runs. Skipped versions are not
 /// offered.
 pub fn check_automatically(app: &AppHandle) {
-    let mut settings = crate::settings::load_settings(app);
+    let settings = crate::settings::load_settings(app);
+    if startup_check_allowed(&settings) {
+        check_in_background(app, settings);
+    }
+}
+
+/// The check of `check_automatically`, without asking whether the user
+/// agreed (they did, or clicked "Check now").
+fn check_in_background(app: &AppHandle, mut settings: AppSettings) {
     if !data_set::is_available()
-        || !startup_check_allowed(&settings)
         || INSTALLING.load(Ordering::Acquire)
         || CHECKING.swap(true, Ordering::AcqRel)
     {
@@ -428,7 +451,7 @@ pub fn check_automatically(app: &AppHandle) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let result = check_all().await;
+        let result = check_all(&AUTOMATIC_RETRY_DELAYS).await;
         let report = result.report();
         history().record(report.clone(), true);
         let found: Vec<Pending> = result
@@ -505,11 +528,17 @@ pub fn skip_versions(app: &AppHandle, sets: &[SetVersion]) -> Result<(), String>
     crate::settings::save_settings(app, &settings)
 }
 
-/// "Check now" in the settings: also offers skipped versions.
-pub async fn check_now() -> Result<Option<UpdateOffer>, String> {
-    let result = check_all().await;
+/// "Check now" in the settings: also offers skipped versions. When a new
+/// version is still being published (signature and manifest from two
+/// uploads), the error says so and a background check keeps trying, then
+/// opens the update dialog (`OFFER_EVENT`) once the files match.
+pub async fn check_now(app: &AppHandle) -> Result<Option<UpdateOffer>, String> {
+    let result = check_all(&MANUAL_RETRY_DELAYS).await;
     history().record(result.report(), false);
     if result.found.is_empty() && !result.errors.is_empty() {
+        if result.errors.iter().any(|e| is_publishing_race(e)) {
+            check_in_background(app, crate::settings::load_settings(app));
+        }
         return Err(result.errors.join("; "));
     }
     let offer = offer_of(&result.found, |_| true);
@@ -840,11 +869,15 @@ mod tests {
         }
     }
 
-    /// Runs `retry_bad_signature` on `results`, one per attempt, and tells how many attempts it made.
-    async fn retried(mut results: Vec<Result<u8, SetError>>) -> (Result<u8, String>, usize) {
+    /// Runs `retry_bad_signature` with `retries` zero delays on `results`,
+    /// one per attempt, and tells how many attempts it made.
+    async fn retried(
+        retries: usize,
+        mut results: Vec<Result<u8, SetError>>,
+    ) -> (Result<u8, String>, usize) {
         results.reverse();
         let mut attempts = 0;
-        let result = retry_bad_signature(Duration::ZERO, || {
+        let result = retry_bad_signature(&vec![Duration::ZERO; retries], || {
             attempts += 1;
             let next = results.pop().expect("no attempt left");
             async move { next }
@@ -854,19 +887,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_bad_signature_is_checked_again_once() {
-        assert_eq!(retried(vec![Err(bad_signature()), Ok(7)]).await, (Ok(7), 2));
-        let (twice, attempts) = retried(vec![Err(bad_signature()), Err(bad_signature())]).await;
+    async fn a_bad_signature_is_checked_again_after_each_delay() {
+        assert_eq!(
+            retried(1, vec![Err(bad_signature()), Ok(7)]).await,
+            (Ok(7), 2)
+        );
+        // GitHub still serving mixed files after 10 s: the later tries succeed
+        let mixed = vec![Err(bad_signature()), Err(bad_signature()), Ok(7)];
+        assert_eq!(retried(4, mixed).await, (Ok(7), 3));
+        let (twice, attempts) = retried(1, vec![Err(bad_signature()), Err(bad_signature())]).await;
         assert_eq!(attempts, 2);
-        assert!(twice
-            .unwrap_err()
-            .ends_with(&format!("({PUBLISHING_HINT})")));
+        assert!(is_publishing_race(&twice.unwrap_err()));
+    }
+
+    #[test]
+    fn the_automatic_check_waits_minutes_for_a_publish() {
+        let total: Duration = AUTOMATIC_RETRY_DELAYS.iter().sum();
+        assert!(total >= Duration::from_secs(180), "{total:?}");
     }
 
     #[tokio::test]
     async fn other_results_are_not_checked_again() {
-        assert_eq!(retried(vec![Ok(7)]).await, (Ok(7), 1));
-        let (result, attempts) = retried(vec![Err(SetError::other("offline"))]).await;
+        assert_eq!(retried(1, vec![Ok(7)]).await, (Ok(7), 1));
+        let (result, attempts) = retried(1, vec![Err(SetError::other("offline"))]).await;
         assert_eq!((result, attempts), (Err("offline".to_string()), 1));
     }
 

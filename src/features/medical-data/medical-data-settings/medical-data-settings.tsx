@@ -13,6 +13,7 @@ import { ReleaseLinks } from '../release-links/release-links';
 import { MedicalDataUpdateDialog } from '../medical-data-update-dialog/medical-data-update-dialog';
 import { useMedicalDataStatus } from '../hooks/use-medical-data-status';
 import {
+    isMedicalDataPublishingRace,
     medicalDataCheckErrorMessage,
     medicalDataLastCheckLabel,
     medicalDataVersionLabel,
@@ -66,9 +67,18 @@ export const MedicalDataSettings = () => {
                 }
                 setOffer(found);
             } catch (e) {
-                toast.error(
-                    `${t('Failed to check for a medical rules update')}: ${medicalDataCheckErrorMessage(e, t)}`
-                );
+                if (isMedicalDataPublishingRace(e)) {
+                    // the backend keeps checking and opens the update dialog once the files match
+                    toast.info(
+                        t(
+                            'A new version is being published. Plumed keeps checking and will offer it in a few minutes, with its changes.'
+                        )
+                    );
+                } else {
+                    toast.error(
+                        `${t('Failed to check for a medical rules update')}: ${medicalDataCheckErrorMessage(e, t)}`
+                    );
+                }
             }
             refresh();
         });
