@@ -155,7 +155,7 @@ pub fn apply_settings(app: &AppHandle, before: Option<&BuiltInOptions>, after: &
 mod tests {
     use super::*;
     use crate::engine::confusion::ConfusionGroups;
-    use crate::engine::phrase_boost::list::parse_boost_list;
+    use crate::engine::phrase_boost::list::{parse_boost_list, DEFAULT_BOOST_MIN_P};
 
     #[test]
     fn turning_an_option_off_arms_nothing() {
@@ -180,14 +180,16 @@ mod tests {
             "{:?}",
             &list.warnings[..3.min(list.warnings.len())]
         );
-        assert_eq!(list.commitment, Some(0.5));
+        assert_eq!(list.commitment, None);
         assert!(
             list.phrases.len() > 70_000,
             "{} phrases",
             list.phrases.len()
         );
         let first = &list.phrases[0];
-        assert_eq!((first.weight, first.minp), (0.5, 0.01));
+        assert_eq!((first.weight, first.minp), (0.5, DEFAULT_BOOST_MIN_P));
+        let drug = list.phrases.iter().find(|p| p.phrase == "abacavir").unwrap();
+        assert_eq!((drug.weight, drug.minp), (1.5, DEFAULT_BOOST_MIN_P));
     }
 
     #[test]
