@@ -415,6 +415,32 @@ mod tests {
         );
     }
 
+    /// "de points" misheard for "deux points" (UltiMed v1/v2) is a lookahead
+    /// rule, so this also checks the fancy_regex fallback end to end.
+    #[test]
+    fn default_settings_turn_a_misheard_de_points_into_a_colon() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(out("Conclusion de points RAS"), "Conclusion : RAS");
+        assert_eq!(
+            out("Au total de points une pneumopathie"),
+            "Au total : une pneumopathie"
+        );
+        // Singular "point" is left out: the period rule (cf6dd67c) takes it.
+        for kept in [
+            "pas de points de suture",
+            "un nuage de points",
+            "son total de points à 24",
+            "stéréogramme de points aléatoires",
+            "Fermeture par de points séparés",
+        ] {
+            assert_eq!(out(kept), kept);
+        }
+    }
+
     #[test]
     fn default_settings_write_scores_and_days_compactly() {
         let out = |text: &str| {

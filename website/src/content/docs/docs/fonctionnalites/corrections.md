@@ -105,7 +105,7 @@ Vos règles de mise en forme : « dire ceci » donne « écrire cela ». Au dép
 
 ### Règles de dictée
 
-Une nouvelle installation contient 70 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
+Une nouvelle installation contient 74 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
 
 | Vous dites | Plumed écrit |
 | --- | --- |
@@ -124,6 +124,7 @@ Une nouvelle installation contient 70 règles de dictée médicale : unités, co
 - La liste : [dictation_rules.csv](https://github.com/PlumedOrg/Plumed/blob/medmain/src-tauri/medical-data/regex-fixes/dictation_rules.csv), d'UltiMed, avec pour chaque règle un exemple avant et après.
 - Comme les règles médicales, cette liste peut être mise à jour en ligne (même vérification, même fenêtre). Les règles que vous n'avez jamais modifiées suivent la nouvelle version ; celles que vous avez modifiées ou supprimées restent telles quelles.
 - **Revenir à la liste d'origine** remet exactement les règles de la version utilisée.
+- Les modèles UltiMed v1 et v2 écrivent souvent « de points » quand vous dites « deux points ». La règle « « de points » entendu au lieu de « deux points » », activée par défaut, le remplace par « : » (« Conclusion de points RAS » donne « Conclusion : RAS »), sauf là où il s'agit vraiment de points (« pas de points de suture », « nuage de points », « total de points »). Si elle vous gêne, désactivez-la dans Corrections > Formatage. Elle ne devrait plus être utile avec UltiMed v3.
 
 ## Grammaire
 
