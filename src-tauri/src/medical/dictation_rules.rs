@@ -8,11 +8,12 @@
 //! and read here, as is a newer one downloaded from the `dictation-rules`
 //! release. Written with Claude Code.
 //!
-//! CSV format: columns `id,remplacement,regex,example_pre,example_post`,
-//! blank lines and `#` comment lines ignored, `\n` in a replacement or an
-//! example is a newline. Two kinds of rows are skipped because Plumed's
-//! formatter (the `regex` crate) cannot run them: lookarounds, and a
-//! replacement ending in `\u` (uppercase the next letter).
+//! CSV format: columns `id,remplacement,regex,example_pre,example_post`
+//! and an optional `name` (display label, empty for most rules), blank lines
+//! and `#` comment lines ignored, `\n` in a replacement or an example is a
+//! newline. Rows whose replacement ends in `\u` (uppercase the next letter)
+//! are skipped: Plumed's formatter cannot do that. Lookarounds are fine, the
+//! formatter falls back to `fancy_regex` for them (`RuleRegex`).
 
 use crate::formatting_rules::types::{FormattingRule, MatchMode};
 use log::warn;
@@ -37,6 +38,7 @@ struct DictationRule {
     replacement: String,
     example_pre: String,
     example_post: String,
+    name: Option<String>,
 }
 
 /// Splits CSV `text` into records of fields (RFC 4180: a field in double
@@ -73,13 +75,6 @@ fn parse_records(text: &str) -> Vec<Vec<String>> {
     records
 }
 
-/// Same test as the converter: `(?=`, `(?!`, `(?<=` or `(?<!`.
-fn has_lookaround(trigger: &str) -> bool {
-    ["(?=", "(?!", "(?<=", "(?<!"]
-        .iter()
-        .any(|look| trigger.contains(look))
-}
-
 /// The rules of the CSV `text`, skipped rows left out.
 fn parse(text: &str) -> Vec<DictationRule> {
     // Blank and comment lines go before the CSV parsing, as in the rules
@@ -102,6 +97,7 @@ fn parse(text: &str) -> Vec<DictationRule> {
         warn!("Dictation rules: unexpected CSV header {header:?}");
         return Vec::new();
     };
+    let name_at = column("name");
     let newlines = |s: &str| s.replace("\\n", "\n");
     records
         .filter_map(|record| {
@@ -111,17 +107,20 @@ fn parse(text: &str) -> Vec<DictationRule> {
             if trigger.trim().is_empty() || replacement.is_empty() {
                 return None;
             }
-            if has_lookaround(trigger) || replacement.ends_with(UPPERCASE_MARKER) {
+            if replacement.ends_with(UPPERCASE_MARKER) {
                 return None;
             }
             let (example_pre, example_post) = (newlines(field(pre_at)), newlines(field(post_at)));
-            let name = format!("{ID_SOURCE_NAME}\0{example_pre}\0{example_post}");
+            let id_source = format!("{ID_SOURCE_NAME}\0{example_pre}\0{example_post}");
+            let name = name_at.map(field).map(str::trim).filter(|n| !n.is_empty());
             Some(DictationRule {
-                id: uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, name.as_bytes()).to_string(),
+                id: uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, id_source.as_bytes())
+                    .to_string(),
                 trigger: trigger.to_string(),
                 replacement: newlines(replacement),
                 example_pre,
                 example_post,
+                name: name.map(str::to_string),
             })
         })
         .collect()
@@ -137,7 +136,7 @@ pub(crate) fn rules_of(text: &str) -> Vec<FormattingRule> {
             replacement: rule.replacement,
             enabled: true,
             match_mode: MatchMode::Regex,
-            name: None,
+            name: rule.name,
         })
         .collect()
 }
@@ -219,8 +218,25 @@ mod tests {
                    e,\"x, \"\"y\"\"\\nz\",q,q,\"x, \"\"y\"\"\\nz\"\n";
         let rules = parse(csv);
         let triggers: Vec<&str> = rules.iter().map(|r| r.trigger.as_str()).collect();
-        assert_eq!(triggers, ["\\s+", "q"]);
-        assert_eq!(rules[1].replacement, "x, \"y\"\nz");
+        // The lookbehind row is kept: the formatter runs it with fancy_regex.
+        assert_eq!(triggers, ["(?<=a)b", "\\s+", "q"]);
+        assert_eq!(rules[2].replacement, "x, \"y\"\nz");
+    }
+
+    #[test]
+    fn the_optional_name_column_labels_rules() {
+        let csv = "id,remplacement,regex,example_pre,example_post,name\n\
+                   a,X,x,x,X,\" Mon nom \"\n\
+                   b,Y,y,y,Y,\n\
+                   c,Z,z,z,Z\n";
+        let names: Vec<Option<String>> = rules_of(csv).into_iter().map(|r| r.name).collect();
+        assert_eq!(names, [Some("Mon nom".to_string()), None, None]);
+        // Without the column (older sets), no names.
+        assert!(
+            rules_of("id,remplacement,regex,example_pre,example_post\na,X,x,x,X\n")[0]
+                .name
+                .is_none()
+        );
     }
 
     /// Rules writing a temporary form that a later rule undoes on purpose, so
