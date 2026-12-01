@@ -232,6 +232,11 @@ mod tests {
         "2224f6ea-d4e4-5e47-95b2-5fb1e196ffd5",
         // 3a464cb9-02b5: "9 h 5" -> "9h 05", glued to "9h05" by the next rule.
         "4cb3fb20-130c-5b7f-8329-e79ca54c6832",
+        // a94ff9da-b203, 8f2ff7a5-bdb4, 1e2aa3ae-0cff: "1h et demie" -> "1h 30",
+        // "2 h et quart" -> "2h 15", "8h pile" -> "8h 00", glued the same way.
+        "d1cd4670-30c4-5e21-a216-e1ce13f173e5",
+        "88b18a2d-f0b9-5b6e-9087-5af5bd78a231",
+        "05244cd5-e557-5a03-86e6-0e3f5c03e470",
     ];
 
     /// Every example whose output differs from the expected text, when run
@@ -363,6 +368,22 @@ mod tests {
             out("on se voit tout à l'heure"),
             "on se voit tout à l'heure"
         );
+    }
+
+    #[test]
+    fn default_settings_write_half_quarter_and_exact_hours() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(out("arrivé à 1h et demie"), "arrivé à 1h30");
+        assert_eq!(out("arrivé à deux heures et demie"), "arrivé à 2h30");
+        assert_eq!(out("revu à 14 h et quart"), "revu à 14h15");
+        assert_eq!(out("revu à dix-sept heures et quart"), "revu à 17h15");
+        assert_eq!(out("rendez-vous à 8 h pile"), "rendez-vous à 8h00");
+        assert_eq!(out("rendez-vous à huit heures pille"), "rendez-vous à 8h00");
+        assert_eq!(out("une pile de dossiers"), "une pile de dossiers");
     }
 
     #[test]
