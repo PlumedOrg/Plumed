@@ -429,13 +429,32 @@ mod tests {
             out("Au total de points une pneumopathie"),
             "Au total : une pneumopathie"
         );
-        // Singular "point" is left out: the period rule (cf6dd67c) takes it.
         for kept in [
+            "pas de point d'appel infectieux",
             "pas de points de suture",
             "un nuage de points",
             "son total de points à 24",
             "stéréogramme de points aléatoires",
             "Fermeture par de points séparés",
+        ] {
+            assert_eq!(out(kept), kept);
+        }
+    }
+
+    #[test]
+    fn default_settings_keep_the_noun_point() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim()
+                .to_string()
+        };
+        assert!(out("Apyrétique point le patient va bien").starts_with("Apyrétique."));
+        for kept in [
+            "pas de point d'appel infectieux",
+            "mise au point du traitement",
+            "point de côté droit",
+            "à quel point il souffre",
+            "un point noir",
         ] {
             assert_eq!(out(kept), kept);
         }
