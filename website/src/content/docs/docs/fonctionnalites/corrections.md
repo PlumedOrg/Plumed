@@ -105,13 +105,13 @@ Vos règles de mise en forme : « dire ceci » donne « écrire cela ». Au dép
 
 ### Règles de dictée
 
-Une nouvelle installation contient 63 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
+Une nouvelle installation contient 70 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
 
 | Vous dites | Plumed écrit |
 | --- | --- |
 | 15 mg par kilo par jour | 15 mg/kg/j |
 | 3 fois par jour | 3/j |
-| une heure par nuit | 1 h/nuit |
+| une heure par nuit | 1h/nuit |
 | EVA 5 sur 10 | EVA 5/10 |
 | J 5 | J5 |
 | 2 comprimés | 2 cp |

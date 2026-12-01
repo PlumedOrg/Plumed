@@ -230,6 +230,8 @@ mod tests {
     const TEMPORARY_FORM_RULES: &[&str] = &[
         // 7b0cbb3c-9ef7 in the rules repo, converted like every id.
         "2224f6ea-d4e4-5e47-95b2-5fb1e196ffd5",
+        // 3a464cb9-02b5: "9 h 5" -> "9h 05", glued to "9h05" by the next rule.
+        "4cb3fb20-130c-5b7f-8329-e79ca54c6832",
     ];
 
     /// Every example whose output differs from the expected text, when run
@@ -350,9 +352,9 @@ mod tests {
                 .trim_end()
                 .to_string()
         };
-        assert_eq!(out("dort une heure par nuit"), "dort 1 h/nuit");
-        assert_eq!(out("dort deux heures par jour"), "dort 2 h/j");
-        assert_eq!(out("sport trois heures par semaine"), "sport 3 h/sem");
+        assert_eq!(out("dort une heure par nuit"), "dort 1h/nuit");
+        assert_eq!(out("dort deux heures par jour"), "dort 2h/j");
+        assert_eq!(out("sport trois heures par semaine"), "sport 3h/sem");
         assert_eq!(out("se lève 3 fois par nuit"), "se lève 3/nuit");
         assert_eq!(out("se lève trois fois par nuit"), "se lève 3/nuit");
         assert_eq!(out("se lève une fois par nuit"), "se lève 1/nuit");
