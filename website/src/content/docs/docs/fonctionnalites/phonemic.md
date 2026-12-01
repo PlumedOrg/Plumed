@@ -20,7 +20,7 @@ PhoneMic est désactivé par défaut. Pour l'utiliser, choisissez la source **Ph
 
 ## Chiffrement
 
-L'audio passe par un serveur relais (`https://turn.plumed.fr` par défaut, modifiable), mais il est chiffré de bout en bout entre le téléphone et Plumed : le relais ne peut pas l'écouter. Le QR code contient un secret d'appairage que le relais ne voit jamais : il ne peut donc ni se faire passer pour le téléphone ni s'intercaler.
+L'audio passe par un serveur relais (`https://turn.plumed.fr` par défaut, ou le même serveur sous le nom `https://phonemic.plumed.olicorne.org` si votre réseau bloque plumed.fr ; modifiable), mais il est chiffré de bout en bout entre le téléphone et Plumed : le relais ne peut pas l'écouter. Le QR code contient un secret d'appairage que le relais ne voit jamais : il ne peut donc ni se faire passer pour le téléphone ni s'intercaler.
 
 Cette garantie suppose que le relais sert une page téléphone non modifiée (la page et son code de chiffrement viennent du relais). Plumed vérifie une fois par session que la page servie est identique à celle qu'il embarque, ce qui décourage une modification de masse mais pas une attaque ciblée : n'utilisez qu'un relais de confiance, ou hébergez le vôtre. Le relais voit en revanche les adresses IP et la taille des paquets chiffrés.
 

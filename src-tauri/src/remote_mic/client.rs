@@ -169,6 +169,47 @@ pub fn origin_of(server_url: &str) -> Result<String, String> {
     }
 }
 
+/// Plumed's relay, the default `remote_mic_url`.
+pub const DEFAULT_RELAY: &str = "https://turn.plumed.fr";
+
+/// The same relay under other domains, tried in order when the default one
+/// does not answer (networks blocking the young plumed.fr). Only for the
+/// default setting: a relay the user chose is never swapped for ours.
+const FALLBACK_RELAYS: [&str; 1] = ["https://phonemic.plumed.olicorne.org"];
+
+/// A relay that does not answer its version within this delay is skipped for
+/// the next one (a blocked domain can hang until the 45 s request timeout).
+const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Relays to try, in order, for the `remote_mic_url` setting.
+pub fn relay_origins(setting: &str) -> Result<Vec<String>, String> {
+    let origin = origin_of(setting)?;
+    match origin == DEFAULT_RELAY {
+        true => Ok(std::iter::once(DEFAULT_RELAY)
+            .chain(FALLBACK_RELAYS)
+            .map(str::to_owned)
+            .collect()),
+        false => Ok(vec![origin]),
+    }
+}
+
+/// The first relay of `origins` speaking our protocol and page version, else
+/// the last error (they are the same server, so a protocol answer from the
+/// first is repeated by the others).
+pub async fn connect(origins: &[String]) -> Result<RelayClient, ClientError> {
+    let mut last_error = ClientError::Invalid("no relay".to_string());
+    for origin in origins {
+        let client = RelayClient::new(origin.clone())?;
+        match tokio::time::timeout(VERSION_TIMEOUT, client.check_version()).await {
+            Ok(Ok(())) => return Ok(client),
+            Ok(Err(e)) => last_error = e,
+            Err(_) => last_error = ClientError::Network("timeout".to_string()),
+        }
+        log::warn!("PhoneMic relay {origin} unusable: {last_error}");
+    }
+    Err(last_error)
+}
+
 /// The link the phone scans:
 /// `<origin>/p/<page version>/#<room>.<phone secret>.<desktop public key>.<pairing secret>`,
 /// `pairing` being `Pairing::link_key`.
@@ -427,6 +468,46 @@ mod tests {
         );
         assert!(origin_of("http://turn.plumed.fr").is_err());
         assert!(origin_of("turn.plumed.fr").is_err());
+    }
+
+    #[test]
+    fn only_the_default_relay_falls_back_to_its_other_domains() {
+        assert_eq!(
+            relay_origins("https://turn.plumed.fr/").unwrap(),
+            [
+                "https://turn.plumed.fr",
+                "https://phonemic.plumed.olicorne.org"
+            ]
+        );
+        // A relay the user chose is never swapped for ours
+        assert_eq!(
+            relay_origins("https://relay.example.org").unwrap(),
+            ["https://relay.example.org"]
+        );
+        assert!(relay_origins("http://turn.plumed.fr").is_err());
+    }
+
+    #[tokio::test]
+    async fn connect_skips_an_unreachable_relay_for_the_next_one() {
+        let body = format!(r#"{{"protocol":"{PROTOCOL_VERSION}","pages":[{PAGE_VERSION}]}}"#);
+        let addr = one_shot(ok_answer(body.len(), body.as_bytes()), Duration::ZERO).await;
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        // Nothing listens on port 1
+        let origins = ["http://127.0.0.1:1".to_string(), format!("http://{addr}")];
+        let client = connect(&origins).await.unwrap();
+        assert_eq!(client.origin(), origins[1]);
+    }
+
+    #[tokio::test]
+    async fn connect_reports_the_last_relay_error() {
+        let answer = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".to_vec();
+        let addr = one_shot(answer, Duration::ZERO).await;
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let origins = ["http://127.0.0.1:1".to_string(), format!("http://{addr}")];
+        assert!(matches!(
+            connect(&origins).await,
+            Err(ClientError::ProtocolMismatch(None))
+        ));
     }
 
     #[tokio::test]

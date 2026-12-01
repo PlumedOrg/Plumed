@@ -1,5 +1,6 @@
 # Plumed server side, behind a reverse proxy that terminates TLS (Caddy on the
-# VPS): the PhoneMic relay (turn.plumed.fr -> 127.0.0.1:5174) and the model
+# VPS): the PhoneMic relay (turn.plumed.fr,
+# phonemic.plumed.olicorne.org -> 127.0.0.1:5174) and the model
 # relay (models.plumed.fr, models.plumed.olicorne.org -> 127.0.0.1:5175). See README.md.
 name: plumed_relay
 

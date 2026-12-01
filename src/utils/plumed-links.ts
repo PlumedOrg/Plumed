@@ -9,7 +9,7 @@ export const PLUMED_DICTATION_RULES_RELEASE_URL = `${PLUMED_RELEASES_URL}/tag/di
 export const PLUMED_NEW_ISSUE_URL = `${PLUMED_REPO_URL}/issues/new`;
 /** The documentation on plumed.fr (sources in website/), no trailing slash. */
 export const PLUMED_DOCS_URL = 'https://plumed.fr/docs';
-/** Plumed's phone microphone relay, built in (same default as `AppSettings::remote_mic_url` in Rust). */
+/** Plumed's phone microphone relay, built in (same as `DEFAULT_RELAY` in `remote_mic/client.rs`, the default `AppSettings::remote_mic_url`; phonemic.plumed.olicorne.org is its automatic fallback). */
 export const PLUMED_RELAY_URL = 'https://turn.plumed.fr';
 /**
  * The author's site. Links open with rel="noreferrer", so `ref` is what tells

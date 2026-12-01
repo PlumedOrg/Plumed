@@ -1,6 +1,6 @@
 //! Plumed fork: Tauri commands of the remote microphone (phone through a relay).
 
-use crate::remote_mic::client::{origin_of, RelayClient};
+use crate::remote_mic::client::relay_origins;
 use crate::remote_mic::session::{Command, RemoteMicState, Snapshot};
 use tauri::{command, AppHandle, State};
 
@@ -25,8 +25,7 @@ pub fn remote_mic_start(app: AppHandle, state: State<'_, RemoteMicState>) -> Res
     if !s.remote_mic_enabled {
         return Err("PhoneMic is disabled in the settings".to_string());
     }
-    let client = RelayClient::new(origin_of(&s.remote_mic_url)?).map_err(|e| e.to_string())?;
-    state.start(app, client)
+    state.start(app, relay_origins(&s.remote_mic_url)?)
 }
 
 #[command]

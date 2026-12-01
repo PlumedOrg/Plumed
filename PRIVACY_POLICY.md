@@ -60,7 +60,7 @@ Activé par défaut. Pour mieux reconnaître les dictées très courtes (moins d
 
 Cette fonctionnalité est expérimentale : attendez-vous à des bogues.
 
-PhoneMic (le microphone distant) permet à un téléphone, sur n'importe quel réseau, de servir de microphone, par l'intermédiaire d'un serveur relais (par défaut `https://turn.plumed.fr`, configurable). Il est **désactivé par défaut**, et rien n'est envoyé tant que vous n'avez pas cliqué sur « Connecter un téléphone ».
+PhoneMic (le microphone distant) permet à un téléphone, sur n'importe quel réseau, de servir de microphone, par l'intermédiaire d'un serveur relais (par défaut `https://turn.plumed.fr`, ou le même serveur sous le nom `https://phonemic.plumed.olicorne.org` si ce domaine est bloqué ; configurable). Il est **désactivé par défaut**, et rien n'est envoyé tant que vous n'avez pas cliqué sur « Connecter un téléphone ».
 
 - La page du téléphone et le relais sont propres à Plumed (code source dans `PhoneMic_server/`). L'audio est **chiffré de bout en bout** (ECDH P-256 et AES-256-GCM) entre le téléphone et Plumed : le relais transmet des paquets qu'il ne peut pas déchiffrer. Cela suppose que le relais serve une page de téléphone non modifiée : la page et son code de chiffrement proviennent du relais, donc un relais compromis pourrait servir une page qui divulgue l'audio.
 - Le QR code contient un secret d'appairage aléatoire que le relais ne voit jamais, et chaque nouveau téléphone doit être accepté d'un clic sur l'ordinateur avant que tout audio soit accepté. Cela empêche un relais de se faire passer pour le téléphone ou de s'interposer.
@@ -147,7 +147,7 @@ Responsable du traitement : Olivier Cornelis, mainteneur de Plumed, contact : ht
 - **Durées** : statistiques supprimées après 25 mois ; l'adresse IP n'est jamais enregistrée dans les statistiques, seulement dans le journal technique du serveur, effacé après 24 heures.
 - **Sécurité** : HTTPS, seule l'adresse d'envoi des statistiques est exposée. Les requêtes passent par le pare-feu applicatif CrowdSec : seule une requête reconnue comme une attaque fait enregistrer l'adresse IP dans sa liste de blocage, partagée avec la communauté CrowdSec (CrowdSec SAS, France).
 
-### Relais PhoneMic (turn.plumed.fr)
+### Relais PhoneMic (turn.plumed.fr, phonemic.plumed.olicorne.org)
 
 - **Finalité** : transmettre l'audio du téléphone vers Plumed sur l'ordinateur de l'utilisateur.
 - **Base légale** : exécution du service demandé par l'utilisateur (fonction désactivée par défaut, lancée par un clic sur « Connecter un téléphone »).

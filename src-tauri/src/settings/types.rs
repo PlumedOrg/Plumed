@@ -227,7 +227,7 @@ impl Default for AppSettings {
             meeting_backup_metadata: false,
             meeting_backup_persistent: false,
             remote_mic_enabled: false,
-            remote_mic_url: "https://turn.plumed.fr".to_string(),
+            remote_mic_url: crate::remote_mic::client::DEFAULT_RELAY.to_string(),
             remote_mic_prompt_version: String::new(),
             telemetry_enabled: false,
             telemetry_asked: false,

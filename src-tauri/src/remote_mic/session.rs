@@ -12,7 +12,8 @@
 
 use super::audio::transcribe_pcm;
 use super::client::{
-    phone_link, relay_is_newer, ClientError, RelayClient, Room, APP_OUTDATED, PROTOCOL_MISMATCH,
+    self, phone_link, relay_is_newer, ClientError, RelayClient, Room, APP_OUTDATED,
+    PROTOCOL_MISMATCH,
 };
 use super::protocol::{Event, Outgoing, Pairing, Step, Via, CANDIDATE_TTL};
 use log::{info, warn};
@@ -99,14 +100,15 @@ impl RemoteMicState {
         self.snapshot.lock().clone()
     }
 
-    pub fn start(&self, app: AppHandle, client: RelayClient) -> Result<(), String> {
+    /// `origins`: relays to try in order (`client::relay_origins`).
+    pub fn start(&self, app: AppHandle, origins: Vec<String>) -> Result<(), String> {
         let mut commands = self.commands.lock();
         if commands.as_ref().is_some_and(|tx| !tx.is_closed()) {
             return Err("PhoneMic is already running".to_string());
         }
         let (tx, rx) = mpsc::unbounded_channel();
         *commands = Some(tx);
-        tauri::async_runtime::spawn(run(app, client, rx));
+        tauri::async_runtime::spawn(run(app, origins, rx));
         Ok(())
     }
 
@@ -197,7 +199,7 @@ impl<R: Runtime> Ui<'_, R> {
     }
 }
 
-async fn run(app: AppHandle, client: RelayClient, mut commands: mpsc::UnboundedReceiver<Command>) {
+async fn run(app: AppHandle, origins: Vec<String>, mut commands: mpsc::UnboundedReceiver<Command>) {
     let ui = Ui { app: &app };
     ui.update(|s| {
         *s = Snapshot {
@@ -206,8 +208,8 @@ async fn run(app: AppHandle, client: RelayClient, mut commands: mpsc::UnboundedR
         }
     });
     // Before anything else: never talk to a relay on another protocol version
-    match client.check_version().await {
-        Ok(()) => {}
+    let client = match client::connect(&origins).await {
+        Ok(client) => client,
         Err(e) => {
             commands.close();
             match e {
@@ -221,7 +223,7 @@ async fn run(app: AppHandle, client: RelayClient, mut commands: mpsc::UnboundedR
             }
             return;
         }
-    }
+    };
     let recordings = spawn_transcriber(app.clone());
     let error = serve(&client, &mut commands, &ui, &recordings).await.err();
     // Nothing queued is pasted after a stop
