@@ -17,7 +17,7 @@ export const HistorySettings = () => {
                     {t('History persistence')}
                 </Typography.Title>
                 <Typography.Paragraph>
-                    {t('Store the last five transcriptions on disk. Disable to keep history in memory only.')}
+                    {t('Store the last five transcriptions on disk. They are still erased after one hour, and when Plumed closes or starts. Disable to keep history in memory only.')}
                 </Typography.Paragraph>
             </SettingsUI.Description>
             <Switch checked={persistHistory} onCheckedChange={setPersistHistory} />

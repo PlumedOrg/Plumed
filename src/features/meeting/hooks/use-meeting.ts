@@ -39,6 +39,17 @@ export const useMeeting = () => {
         setAnchors(savedAnchors);
     };
 
+    // Only setters and module state: safe to call from the listeners below.
+    const forgetLocally = () => {
+        setLines([]);
+        setProcessedSecs(0);
+        setMeetingRunning(false);
+        setStopping(false);
+        setFile(null);
+        savedAnchors = [];
+        setAnchors([]);
+    };
+
     useEffect(() => {
         invoke<MeetingSnapshot>('meeting_snapshot').then((snapshot) => {
             setLines(snapshot.lines);
@@ -59,6 +70,8 @@ export const useMeeting = () => {
             listen<MeetingLine[]>('meeting-lines-reset', (event) => setLines(event.payload)),
             listen<number>('meeting-progress', (event) => setProcessedSecs(event.payload)),
             listen('meeting-idle', () => setStopping(false)),
+            // Plumed: the backend forgot the transcript, idle for an hour (`retention.rs`)
+            listen('meeting-forgotten', forgetLocally),
         ];
         return () => {
             subscriptions.forEach((subscription) => void subscription.then((stop) => stop()));
@@ -111,13 +124,7 @@ export const useMeeting = () => {
 
     const reset = async () => {
         await invoke('meeting_reset');
-        setLines([]);
-        setProcessedSecs(0);
-        setMeetingRunning(false);
-        setStopping(false);
-        setFile(null);
-        savedAnchors = [];
-        setAnchors([]);
+        forgetLocally();
     };
 
     return { lines, processedSecs, running, starting, stopping, file, anchors, start, stop, reset };
