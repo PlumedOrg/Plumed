@@ -1,6 +1,6 @@
+use super::rule_regex::RuleRegex;
 use super::types::{FormattingSettings, MatchMode};
 use crate::history::{PipelineStep, StepTrace};
-use regex::Regex;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use text2num::{replace_numbers_in_text, Language};
@@ -160,7 +160,7 @@ const REGEX_CACHE_CAPACITY: usize = 4096;
 /// Compiled patterns keyed by their source, so each rule is compiled once
 /// instead of on every transcription. Invalid patterns are cached as `None`.
 struct RegexCache {
-    compiled: HashMap<String, Option<Regex>>,
+    compiled: HashMap<String, Option<RuleRegex>>,
     capacity: usize,
 }
 
@@ -172,15 +172,15 @@ impl RegexCache {
         }
     }
 
-    /// `Regex` clones are cheap (shared internals), so callers get their own handle.
-    fn get_or_compile(&mut self, pattern: &str) -> Option<Regex> {
+    /// Regex clones are cheap (shared internals), so callers get their own handle.
+    fn get_or_compile(&mut self, pattern: &str) -> Option<RuleRegex> {
         if let Some(compiled) = self.compiled.get(pattern) {
             return compiled.clone();
         }
         if self.compiled.len() >= self.capacity {
             self.compiled.clear();
         }
-        let compiled = Regex::new(pattern).ok();
+        let compiled = RuleRegex::new(pattern).ok();
         self.compiled.insert(pattern.to_string(), compiled.clone());
         compiled
     }
@@ -189,7 +189,7 @@ impl RegexCache {
 static REGEX_CACHE: LazyLock<Mutex<RegexCache>> =
     LazyLock::new(|| Mutex::new(RegexCache::new(REGEX_CACHE_CAPACITY)));
 
-fn cached_regex(pattern: &str) -> Option<Regex> {
+fn cached_regex(pattern: &str) -> Option<RuleRegex> {
     let mut cache = match REGEX_CACHE.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
@@ -216,17 +216,17 @@ pub(crate) fn apply_custom_rule(
                 escaped = escaped_trigger
             );
             match cached_regex(&pattern) {
-                Some(re) if replacement.is_empty() => re.replace_all(text, "").to_string(),
+                Some(re) if replacement.is_empty() => re.replace_all(text, "").into_owned(),
                 Some(re) => {
                     let escaped = replacement.replace("$", "$$");
                     let replacement = format!("${{pre}}{}", escaped);
-                    re.replace_all(text, replacement.as_str()).to_string()
+                    re.replace_all(text, &replacement).into_owned()
                 }
                 None => text.to_string(),
             }
         }
         MatchMode::Regex => match cached_regex(trigger) {
-            Some(re) => re.replace_all(text, replacement).to_string(),
+            Some(re) => re.replace_all(text, replacement).into_owned(),
             None => text.to_string(),
         },
     }
@@ -503,6 +503,19 @@ mod tests {
                 "#42"
             );
         }
+    }
+
+    #[test]
+    fn regex_mode_accepts_lookbehind() {
+        assert_eq!(
+            apply_custom_rule(
+                "plan de points 1, pas de points",
+                r"(?<!pas )de points",
+                ":",
+                &MatchMode::Regex
+            ),
+            "plan : 1, pas de points"
+        );
     }
 
     #[test]

@@ -53,7 +53,7 @@ impl Kind for DictationData {
         let rules = rules_of(&csv);
         let unusable = rules
             .iter()
-            .filter(|rule| regex::Regex::new(&rule.trigger).is_err())
+            .filter(|rule| crate::formatting_rules::RuleRegex::new(&rule.trigger).is_err())
             .count();
         check_unusable("dictation rules", unusable, rules.len())?;
         check_size("dictation rules", rules.len(), rules_of(BUNDLED_CSV).len())?;
