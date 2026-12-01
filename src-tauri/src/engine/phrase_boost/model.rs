@@ -82,6 +82,7 @@ mod tests {
             params.beam_width = width.parse().expect("PLUMED_BEAM_WIDTH");
         }
         let speed: f32 = env("PLUMED_SPEED").map_or(1.0, |s| s.parse().expect("PLUMED_SPEED"));
+        let shorten = env("PLUMED_SHORTEN_PAUSES").is_some_and(|v| v == "1");
         let wavs = read(env("PLUMED_BENCH_WAVS").expect("PLUMED_BENCH_WAVS"));
         let start = std::time::Instant::now();
         for wav in wavs.lines() {
@@ -90,6 +91,10 @@ mod tests {
                 .samples::<i16>()
                 .map(|s| s.expect("sample") as f32 / 32768.0)
                 .collect();
+            let samples = match shorten {
+                true => crate::audio::pause_shortening::shorten_pauses(&samples).0,
+                false => samples,
+            };
             let samples = crate::audio::time_stretch::time_stretch(&samples, speed);
             let result = engine
                 .transcribe_samples(pad_with_silence(&samples, 16000), Some(params.clone()))
