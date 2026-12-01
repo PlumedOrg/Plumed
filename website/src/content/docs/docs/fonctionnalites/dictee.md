@@ -49,3 +49,5 @@ La saisie directe du texte demande l'accès à `/dev/uinput`, par une règle ude
 ## Historique
 
 La page **Dicter** garde les dernières transcriptions. La flèche d'une transcription montre le texte complet et ce que chaque étape des [corrections](/docs/fonctionnalites/corrections/) a changé.
+
+L'historique et les enregistrements audio conservés sont effacés au bout d'une heure, ainsi qu'à la fermeture et au démarrage de Plumed, même avec « Persistance de l'historique » ou « Conserver les enregistrements audio ». Voir la [politique de confidentialité](/confidentialite/).

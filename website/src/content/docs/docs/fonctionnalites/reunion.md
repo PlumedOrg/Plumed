@@ -21,7 +21,7 @@ La page **Réunion** (barre latérale) transcrit une réunion de 4 heures au plu
    - **Fichier audio** (WAV, MP3, M4A, FLAC, OGG ; une barre montre l'avancement).
 3. Cliquer sur **Démarrer la réunion**. Les lignes apparaissent environ 30 secondes après avoir été prononcées, le temps de reconnaître l'intervenant.
 
-**Arrêter** puis relancer continue la même réunion (après une coupure, par exemple). **Nouvelle réunion** efface la transcription (cliquer deux fois).
+**Arrêter** puis relancer continue la même réunion (après une coupure, par exemple). **Nouvelle réunion** efface la transcription (cliquer deux fois). Sans sauvegarde, la transcription est aussi effacée une heure après la fin du dernier enregistrement, et à la fermeture de Plumed.
 
 Pendant une réunion, l'ordinateur ne se met pas en veille tout seul, et la dictée habituelle est refusée (l'indicateur l'affiche).
 

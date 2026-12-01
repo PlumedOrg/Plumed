@@ -8,7 +8,7 @@ Plumed est une application de bureau de reconnaissance vocale libre, qui place l
 
 - Rien n'est envoyé, sauf si vous acceptez les **statistiques d'utilisation anonymes** (désactivées par défaut, voir plus bas). Elles vont à une instance [Umami](https://umami.is) (logiciel libre de mesure d'audience) auto-hébergée par le mainteneur de Plumed sur un serveur en France, et à aucun service tiers.
 - Votre audio et vos transcriptions sont traités **localement** sur votre appareil.
-- Plumed ne conserve que ce dont il a besoin pour fonctionner (réglages, mots et règles personnalisés). Aucune transcription n'est écrite sur le disque par défaut.
+- Plumed ne conserve que ce dont il a besoin pour fonctionner (réglages, mots et règles personnalisés). Aucune transcription n'est écrite sur le disque par défaut, et les transcriptions et enregistrements audio sont effacés au bout d'une heure, ainsi qu'à la fermeture et au démarrage de Plumed (voir « Effacement automatique »).
 - Au premier lancement, Plumed télécharge le modèle de reconnaissance vocale que vous choisissez, depuis Hugging Face ou, si Hugging Face est inaccessible, depuis le relais de modèles de Plumed (`models.plumed.fr`, ou `models.plumed.olicorne.org` si ce domaine est bloqué). Il s'agit d'un simple téléchargement de fichiers, sans identifiant ; il a lieu une seule fois et le modèle est conservé lors des mises à jour.
 - Dès le démarrage, tant qu'ils manquent, Plumed télécharge aussi en arrière-plan les modèles de la page Réunion (distinction des intervenants et reconnaissance des voix, environ 134 Mo), depuis les mêmes sources et de la même manière, sans identifiant.
 - Au démarrage, puis une fois par jour s'il reste ouvert, Plumed vérifie les mises à jour en téléchargeant un petit fichier depuis GitHub, ou depuis le relais de Plumed (`models.plumed.fr`, ou `models.plumed.olicorne.org` si ce domaine est bloqué) si GitHub est inaccessible ; aucun identifiant n'est envoyé. Vous pouvez choisir les versions stables ou bêta, ou désactiver la vérification automatique, dans Paramètres > En ligne. Le téléchargement des mises à jour est soumis à votre accord.
@@ -38,7 +38,7 @@ Plumed stocke localement les éléments suivants dans le dossier de données de 
 - **Les règles médicales téléchargées** (dossier `medical-data/`, uniquement si vous avez choisi de télécharger une mise à jour des données médicales ; aucune donnée personnelle)
 - **Les modèles de reconnaissance vocale** (dossier `models/`, les fichiers de modèle que vous avez téléchargés et celui qui est utilisé ; aucune donnée personnelle)
 
-Par défaut, **aucune transcription n'est conservée sur le disque**. L'historique des transcriptions est conservé uniquement en mémoire et il est effacé à la fermeture de l'application. Si vous activez explicitement l'option « Persistance de l'historique », les 5 dernières transcriptions sont enregistrées sur le disque, dans le dossier de données de l'application. Chaque entrée de l'historique conserve aussi le texte obtenu après chaque étape de traitement (pour montrer sur la page d'accueil ce que chaque étape de correction a modifié) ; ces textes suivent exactement les mêmes règles : en mémoire uniquement par défaut, sur le disque uniquement avec « Persistance de l'historique », et uniquement pour ces 5 dernières transcriptions.
+Par défaut, **aucune transcription n'est conservée sur le disque**. L'historique des transcriptions est conservé uniquement en mémoire et il est effacé au bout d'une heure et à la fermeture de l'application. Si vous activez explicitement l'option « Persistance de l'historique », les 5 dernières transcriptions sont enregistrées sur le disque, dans le dossier de données de l'application, mais elles sont effacées de la même manière : au bout d'une heure, à la fermeture et au démarrage de Plumed. Chaque entrée de l'historique conserve aussi le texte obtenu après chaque étape de traitement (pour montrer sur la page d'accueil ce que chaque étape de correction a modifié) ; ces textes suivent exactement les mêmes règles : en mémoire uniquement par défaut, sur le disque uniquement avec « Persistance de l'historique », et uniquement pour ces 5 dernières transcriptions.
 
 Ces données locales ne sont pas transmises par défaut.
 
@@ -50,7 +50,17 @@ Le correcteur grammatical (Grammalecte, étape 7 des corrections) est intégré 
 
 Plumed n'écoute pas votre microphone en dehors d'une session d'enregistrement active.
 
-Pendant un enregistrement, l'audio est écrit dans un fichier WAV temporaire, dans un dossier `plumed_recordings` que seul votre compte utilisateur peut lire : sous Linux, dans le dossier d'exécution de la session (`$XDG_RUNTIME_DIR`, en mémoire, effacé à la déconnexion) lorsqu'il y en a un d'utilisable, sinon dans le dossier de cache de Plumed. Le fichier est supprimé après la transcription, sauf si vous avez activé « Conserver les enregistrements audio », qui conserve les 5 derniers.
+Pendant un enregistrement, l'audio est écrit dans un fichier WAV temporaire, dans un dossier `plumed_recordings` que seul votre compte utilisateur peut lire : sous Linux, dans le dossier d'exécution de la session (`$XDG_RUNTIME_DIR`, en mémoire, effacé à la déconnexion) lorsqu'il y en a un d'utilisable, sinon dans le dossier de cache de Plumed. Le fichier est supprimé après la transcription, sauf si vous avez activé « Conserver les enregistrements audio », qui conserve les 5 derniers, au plus une heure, et jamais au-delà de la fermeture de Plumed (ils sont aussi supprimés au démarrage, au cas où Plumed n'aurait pas pu les supprimer en se fermant).
+
+## Effacement automatique
+
+Pour que Plumed garde le moins de choses possible, les transcriptions et l'audio des dictées sont effacés **au bout d'une heure**, et tous **à la fermeture et au démarrage de Plumed** (le démarrage rattrape une fermeture brutale), même si vous avez activé « Persistance de l'historique » ou « Conserver les enregistrements audio » :
+
+- l'historique des transcriptions (en mémoire et, avec « Persistance de l'historique », sur le disque), y compris les textes de chaque étape de correction ;
+- les enregistrements audio conservés ;
+- la transcription d'une réunion en mémoire, une heure après la fin de son dernier enregistrement.
+
+La sauvegarde de la réunion, désactivée par défaut, fait exception : elle sert à reprendre une réunion après un plantage et suit ses propres règles (voir « Réunion »).
 
 ## Contexte pour les dictées courtes
 
@@ -93,7 +103,7 @@ Plumed permet d'exporter et d'importer les réglages sous forme de fichiers `.mu
 
 La page Réunion transcrit une réunion et distingue ses intervenants **sur votre ordinateur** : l'audio (microphone, PhoneMic ou fichier) n'est envoyé nulle part. Les modèles de distinction des intervenants et de reconnaissance des voix (environ 134 Mo) sont téléchargés en arrière-plan dès le démarrage de Plumed, une seule fois, depuis Hugging Face ou, à défaut, depuis le relais de modèles de Plumed (`models.plumed.fr`, ou `models.plumed.olicorne.org` si ce domaine est bloqué), comme le modèle de reconnaissance vocale. Les empreintes de voix calculées pour reconnaître les intervenants restent en mémoire et ne sont jamais enregistrées ni envoyées.
 
-Par défaut, la réunion est conservée **en mémoire uniquement** : son audio n'est jamais écrit sur le disque et sa transcription est effacée par « Nouvelle réunion » ou à la fermeture de Plumed.
+Par défaut, la réunion est conservée **en mémoire uniquement** : son audio n'est jamais écrit sur le disque et sa transcription est effacée par « Nouvelle réunion », une heure après la fin de son dernier enregistrement, ou à la fermeture de Plumed.
 
 Si vous activez la **sauvegarde de la réunion** (désactivée par défaut, sur la page Réunion), Plumed enregistre au fil de la réunion, selon vos choix, son audio (`audio.wav`), sa transcription (`transcript.json`) et sa progression (`meeting.json` : heure de début, de dernière sauvegarde, durée transcrite), pour pouvoir la reprendre après un plantage. Ces fichiers sont placés dans un dossier temporaire (`plumed-meeting-backup`) : en mémoire sous Linux (`/dev/shm`, effacé au redémarrage), dans le dossier temporaire du système sous Windows et macOS, ou dans le dossier de données de l'application (`meeting-backup`) si vous choisissez de la garder dans le dossier de l'application. Ils ne quittent jamais votre ordinateur et sont supprimés lorsque vous commencez une nouvelle réunion, cliquez sur « Nouvelle réunion » ou choisissez « Supprimer » au démarrage. Windows ne vidant jamais son dossier temporaire, Plumed y supprime au démarrage une sauvegarde qui n'a pas été modifiée depuis plus de 24 heures. Le dossier temporaire peut être lisible par l'administrateur de l'ordinateur : n'activez pas la sauvegarde sur un ordinateur partagé.
 

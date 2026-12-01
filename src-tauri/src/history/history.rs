@@ -136,3 +136,85 @@ pub fn clear_history(app: &AppHandle) -> Result<()> {
     let _ = app.emit("history-updated", ());
     Ok(())
 }
+
+/// Plumed fork (amnesic retention, written with Claude Code): forgets the
+/// entries recorded before `cutoff` (unix seconds), or every entry when
+/// `cutoff` is `None`, in memory and in `history.json` (whatever
+/// `persist_history` says, so a copy left by a former setting goes too).
+/// Forgetting everything deletes the file.
+pub fn forget_before(app: &AppHandle, cutoff: Option<i64>) -> Result<()> {
+    let mut changed = match memory_data().lock() {
+        Ok(mut guard) => drop_entries_before(&mut guard, cutoff),
+        Err(_) => false,
+    };
+    let path = get_history_file_path(app)?;
+    if path.exists() {
+        match cutoff {
+            None => {
+                fs::remove_file(&path)?;
+                changed = true;
+            }
+            Some(_) => {
+                let mut data = read_history(app)?;
+                if drop_entries_before(&mut data, cutoff) {
+                    write_history(app, &data)?;
+                    changed = true;
+                }
+            }
+        }
+    }
+    if changed {
+        let _ = app.emit("history-updated", ());
+    }
+    Ok(())
+}
+
+/// True when an entry was dropped.
+fn drop_entries_before(data: &mut HistoryData, cutoff: Option<i64>) -> bool {
+    let before = data.entries.len();
+    match cutoff {
+        Some(cutoff) => data.entries.retain(|entry| entry.timestamp >= cutoff),
+        None => data.entries.clear(),
+    }
+    data.entries.len() != before
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data(timestamps: &[i64]) -> HistoryData {
+        HistoryData {
+            entries: timestamps
+                .iter()
+                .enumerate()
+                .map(|(id, &timestamp)| HistoryEntry {
+                    id: id as u64,
+                    timestamp,
+                    text: format!("dictation {id}"),
+                    steps: Vec::new(),
+                })
+                .collect(),
+            next_id: timestamps.len() as u64,
+        }
+    }
+
+    #[test]
+    fn entries_older_than_the_cutoff_are_dropped() {
+        let mut history = data(&[300, 200, 100]);
+        assert!(drop_entries_before(&mut history, Some(200)));
+        let left: Vec<i64> = history.entries.iter().map(|e| e.timestamp).collect();
+        assert_eq!(left, vec![300, 200]);
+        // ids keep counting after a purge
+        assert_eq!(history.next_id, 3);
+        assert!(!drop_entries_before(&mut history, Some(200)));
+    }
+
+    #[test]
+    fn no_cutoff_drops_everything() {
+        let mut history = data(&[300, 200]);
+        assert!(drop_entries_before(&mut history, None));
+        assert!(history.entries.is_empty());
+        assert!(!drop_entries_before(&mut HistoryData::default(), None));
+    }
+}

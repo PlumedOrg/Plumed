@@ -162,22 +162,43 @@ pub fn cleanup_recordings(app: &tauri::AppHandle) -> Result<()> {
         return Ok(());
     }
 
-    if !recordings_dir.exists() {
+    remove_files_modified_before(&recordings_dir, None)?;
+    log::info!("Temporary audio files successfully cleaned up");
+
+    Ok(())
+}
+
+/// Plumed fork (amnesic retention): deletes the recordings last written
+/// before `cutoff`, or all of them when `cutoff` is `None`, whatever
+/// `keep_recordings` says.
+pub fn remove_recordings_before(
+    app: &tauri::AppHandle,
+    cutoff: Option<std::time::SystemTime>,
+) -> Result<()> {
+    remove_files_modified_before(&ensure_recordings_dir(app)?, cutoff)
+}
+
+/// Deletes the files of `dir` (not its folders) last modified before
+/// `cutoff`, or every file when `cutoff` is `None`.
+fn remove_files_modified_before(dir: &Path, cutoff: Option<std::time::SystemTime>) -> Result<()> {
+    if !dir.exists() {
         return Ok(());
     }
-
-    let entries =
-        std::fs::read_dir(&recordings_dir).context("Failed to read recordings directory")?;
-
+    let entries = std::fs::read_dir(dir).context("Failed to read recordings directory")?;
     for entry in entries.flatten() {
-        if entry.path().is_file() {
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        let old = match cutoff {
+            None => true,
+            Some(cutoff) => meta.modified().is_ok_and(|modified| modified < cutoff),
+        };
+        if meta.is_file() && old {
             if let Err(e) = std::fs::remove_file(entry.path()) {
                 warn!("Failed to delete {}: {}", entry.path().display(), e);
             }
         }
     }
-    log::info!("Temporary audio files successfully cleaned up");
-
     Ok(())
 }
 
@@ -337,6 +358,31 @@ pub(crate) fn normalize_text(text: &str) -> String {
 mod tests {
     use super::*;
     use std::f32::consts::PI;
+
+    #[test]
+    fn only_files_written_before_the_cutoff_are_removed() {
+        use std::time::{Duration, SystemTime};
+        let dir = std::env::temp_dir().join(format!("plumed_retention_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("folder")).unwrap();
+        let now = SystemTime::now();
+        let old = dir.join("old.wav");
+        std::fs::File::create(&old)
+            .unwrap()
+            .set_modified(now - Duration::from_secs(2 * 3600))
+            .unwrap();
+        let recent = dir.join("recent.wav");
+        std::fs::File::create(&recent).unwrap();
+
+        remove_files_modified_before(&dir, Some(now - Duration::from_secs(3600))).unwrap();
+        assert!(!old.exists());
+        assert!(recent.exists());
+
+        remove_files_modified_before(&dir, None).unwrap();
+        assert!(!recent.exists());
+        assert!(dir.join("folder").is_dir(), "folders are left alone");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_stereo_file_is_decoded_into_mono_blocks() {

@@ -38,6 +38,8 @@ pub const PROGRESS_EVENT: &str = "meeting-progress";
 pub const RUNNING_EVENT: &str = "meeting-running";
 /// The recording ended and all its audio is transcribed.
 pub const IDLE_EVENT: &str = "meeting-idle";
+/// Plumed fork: the idle transcript was forgotten after an hour (retention).
+pub const FORGOTTEN_EVENT: &str = "meeting-forgotten";
 
 #[derive(Serialize, Clone)]
 pub struct IndexedLine {

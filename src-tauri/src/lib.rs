@@ -20,6 +20,7 @@ mod meeting;
 mod model;
 mod overlay;
 mod remote_mic;
+mod retention;
 mod settings;
 mod shortcuts;
 mod stats;
@@ -370,6 +371,8 @@ pub fn run() {
             // wait for the model to load (the sidebar offered a new version
             // seconds after showing the old one).
             daily_checks::spawn(app.handle());
+            // Plumed: forget old audio and transcripts (see `retention.rs`).
+            retention::start(app.handle());
 
             let startup_handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -633,6 +636,7 @@ pub fn run() {
                 crate::utils::wayland_inject::shutdown();
                 crate::utils::enigo_session::shutdown(app_handle);
                 audio::output_volume::restore_pending(app_handle);
+                retention::on_exit(app_handle);
             }
         });
 }

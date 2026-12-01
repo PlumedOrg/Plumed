@@ -219,6 +219,28 @@ impl MeetingState {
         true
     }
 
+    /// Plumed fork (amnesic retention, written with Claude Code): whether a
+    /// meeting transcript is held in memory, and not being recorded or
+    /// transcribed.
+    pub fn holds_idle_transcript(&self) -> bool {
+        let recording = self.recording.lock();
+        !recording.as_ref().is_some_and(Recording::is_running) && self.meeting.lock().is_some()
+    }
+
+    /// Forgets the transcript in memory unless a recording started meanwhile
+    /// (checked under the recording lock that `start` takes first). The
+    /// backup keeps its own rules (crash recovery). The page clears itself
+    /// on `FORGOTTEN_EVENT`.
+    pub fn forget_idle_transcript(&self, app: &AppHandle) {
+        let recording = self.recording.lock();
+        if recording.as_ref().is_some_and(Recording::is_running) {
+            return;
+        }
+        if self.meeting.lock().take().is_some() {
+            let _ = app.emit(worker::FORGOTTEN_EVENT, ());
+        }
+    }
+
     /// A recording is running or its last chunks are still transcribed.
     pub fn is_running(&self) -> bool {
         self.recording
