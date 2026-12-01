@@ -1,3 +1,5 @@
+use super::types::DEFAULT_AUDIO_SPEED_PERCENT;
+
 // "all" shows every dictation. Anything else is "off", including the legacy
 // "command" and "command_llm" values: those only covered the removed Command
 // and Prompt modes, so they never showed a plain dictation.
@@ -21,6 +23,29 @@ pub fn migrate_legacy_paste_method(settings: &mut serde_json::Value) {
         object.insert("paste_method".to_string(), "ctrl_v".into());
         object.insert("auto_insert".to_string(), false.into());
     }
+}
+
+/// Plumed fork: settings saved while the audio speed defaulted to 60% move
+/// to the new default (80%, better on the UltiMed v1 benchmark), once. The
+/// flag makes a later choice of 60 stick. Other values stay.
+pub fn migrate_audio_speed_default(settings: &mut serde_json::Value) {
+    let Some(object) = settings.as_object_mut() else {
+        return;
+    };
+    if object.contains_key("audio_speed_80_migrated") {
+        return;
+    }
+    if object
+        .get("audio_speed_percent")
+        .and_then(serde_json::Value::as_u64)
+        == Some(60)
+    {
+        object.insert(
+            "audio_speed_percent".to_string(),
+            DEFAULT_AUDIO_SPEED_PERCENT.into(),
+        );
+    }
+    object.insert("audio_speed_80_migrated".to_string(), true.into());
 }
 
 /// Plumed fork: settings saved before the cancel shortcut defaulted to c
@@ -71,6 +96,25 @@ pub fn blank_cancel_inside_record(settings: &mut super::AppSettings) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_default_audio_speed_moves_to_80_once() {
+        let mut old = serde_json::json!({"audio_speed_percent": 60});
+        migrate_audio_speed_default(&mut old);
+        assert_eq!(old["audio_speed_percent"], 80);
+        assert_eq!(old["audio_speed_80_migrated"], true);
+
+        let mut chosen_again = serde_json::json!({
+            "audio_speed_percent": 60,
+            "audio_speed_80_migrated": true,
+        });
+        migrate_audio_speed_default(&mut chosen_again);
+        assert_eq!(chosen_again["audio_speed_percent"], 60);
+
+        let mut custom = serde_json::json!({"audio_speed_percent": 100});
+        migrate_audio_speed_default(&mut custom);
+        assert_eq!(custom["audio_speed_percent"], 100);
+    }
 
     #[test]
     fn old_default_cancel_shortcuts_move_to_c_once() {

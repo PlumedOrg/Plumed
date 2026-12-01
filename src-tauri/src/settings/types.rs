@@ -69,6 +69,9 @@ pub struct AppSettings {
     // 100 leaves it alone. Replaces the `slow_down_audio` switch (speed 0.8),
     // whose saved value is ignored.
     pub audio_speed_percent: u32,
+    // Plumed fork: the old default speed (60) was moved to 80 once (see
+    // `migrate_audio_speed_default`). Never exported.
+    pub audio_speed_80_migrated: bool,
     // Plumed fork: opt-in backup of the meeting in progress (audio, text,
     // metadata), in the temporary folder or, when persistent, in the app data
     // folder. Never exported: a settings file cannot start saving meetings.
@@ -129,7 +132,7 @@ pub struct AppSettings {
 /// there (keyboard layout detection can fail). Existing settings files keep
 /// their value, `paste_method` is always saved.
 /// Plumed fork: default of `audio_speed_percent`.
-pub const DEFAULT_AUDIO_SPEED_PERCENT: u32 = 60;
+pub const DEFAULT_AUDIO_SPEED_PERCENT: u32 = 80;
 /// Plumed fork: slowest `audio_speed_percent` accepted (the audio lasts four times as long).
 pub const MIN_AUDIO_SPEED_PERCENT: u32 = 25;
 
@@ -222,6 +225,7 @@ impl Default for AppSettings {
             block_cli_import: true,
             short_dictation_context: true,
             audio_speed_percent: DEFAULT_AUDIO_SPEED_PERCENT,
+            audio_speed_80_migrated: true,
             meeting_backup_audio: false,
             meeting_backup_text: false,
             meeting_backup_metadata: false,
@@ -300,11 +304,11 @@ mod tests {
     }
 
     #[test]
-    fn the_audio_is_slowed_to_60_percent_unless_saved_otherwise() {
-        assert_eq!(AppSettings::default().audio_speed_percent, 60);
+    fn the_audio_is_slowed_to_80_percent_unless_saved_otherwise() {
+        assert_eq!(AppSettings::default().audio_speed_percent, 80);
         // settings of the old switch (on or off) move to the new default
         let old: AppSettings = serde_json::from_str(r#"{"slow_down_audio":false}"#).unwrap();
-        assert_eq!(old.audio_speed_percent, 60);
+        assert_eq!(old.audio_speed_percent, 80);
         let saved: AppSettings = serde_json::from_str(r#"{"audio_speed_percent":100}"#).unwrap();
         assert_eq!(saved.audio_speed_percent, 100);
     }

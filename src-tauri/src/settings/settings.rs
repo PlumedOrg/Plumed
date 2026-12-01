@@ -2,8 +2,8 @@ use std::{fs, path::PathBuf};
 use tauri::{AppHandle, Manager};
 
 use super::helpers::{
-    blank_cancel_inside_record, migrate_cancel_shortcut_default, migrate_legacy_paste_method,
-    normalize_result_panel_mode,
+    blank_cancel_inside_record, migrate_audio_speed_default, migrate_cancel_shortcut_default,
+    migrate_legacy_paste_method, normalize_result_panel_mode,
 };
 use super::types::AppSettings;
 
@@ -58,6 +58,7 @@ fn parse_settings(content: &str) -> AppSettings {
     };
     migrate_legacy_paste_method(&mut value);
     migrate_cancel_shortcut_default(&mut value);
+    migrate_audio_speed_default(&mut value);
     let mut settings: AppSettings = serde_json::from_value(value).unwrap_or_default();
     blank_cancel_inside_record(&mut settings);
     settings

@@ -188,7 +188,11 @@ mod tests {
         );
         let first = &list.phrases[0];
         assert_eq!((first.weight, first.minp), (0.5, DEFAULT_BOOST_MIN_P));
-        let drug = list.phrases.iter().find(|p| p.phrase == "abacavir").unwrap();
+        let drug = list
+            .phrases
+            .iter()
+            .find(|p| p.phrase == "abacavir")
+            .unwrap();
         assert_eq!((drug.weight, drug.minp), (1.5, DEFAULT_BOOST_MIN_P));
     }
 
