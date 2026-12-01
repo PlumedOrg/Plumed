@@ -4,8 +4,8 @@
 //! SHA-256, then renamed into place; the `model.json` marker comes last.
 //!
 //! Hugging Face first (redirects only to its own https hosts), then the
-//! Plumed relay (`PLUMED_MODEL_RELAY_URL`, default `https://models.plumed.fr`)
-//! when the hub fails, with retries and backoff on each.
+//! Plumed relays (`DEFAULT_RELAY_URLS`, in order, or `PLUMED_MODEL_RELAY_URL`
+//! alone) when the hub fails, with retries and backoff on each.
 
 use super::catalog::{ModelFile, Variant};
 use super::store::{self, Source};
@@ -18,8 +18,13 @@ use tokio::sync::watch;
 
 /// No version, no system: nothing tells users apart.
 const USER_AGENT: &str = "Plumed";
-const DEFAULT_RELAY_URL: &str = "https://models.plumed.fr";
-/// Set at build time to use another relay (a test deployment).
+/// The same relay under two domains, tried in order: a young domain like
+/// plumed.fr is blocked by some hospital networks.
+const DEFAULT_RELAY_URLS: [&str; 2] = [
+    "https://models.plumed.fr",
+    "https://models.plumed.olicorne.org",
+];
+/// Set at build time to use only another relay (a test deployment).
 const RELAY_URL_OVERRIDE: Option<&str> = option_env!("PLUMED_MODEL_RELAY_URL");
 /// Tries per source and file before moving on.
 const ATTEMPTS: u32 = 3;
@@ -73,7 +78,8 @@ pub struct Progress {
 /// Where the files come from. Tests point both at a local server.
 pub struct Endpoints {
     pub hub: String,
-    pub relay: String,
+    /// Tried in order after the hub.
+    pub relays: Vec<String>,
     pub hub_redirect: fn(&reqwest::Url) -> bool,
     /// First retry delay, doubled at each retry.
     pub backoff: Duration,
@@ -83,39 +89,46 @@ impl Endpoints {
     pub fn public() -> Self {
         Self {
             hub: HUB_URL.to_owned(),
-            relay: relay_base().to_owned(),
+            relays: relay_bases().into_iter().map(str::to_owned).collect(),
             hub_redirect: |url| allowed_hub_host(url.scheme(), url.host_str().unwrap_or("")),
             backoff: Duration::from_secs(1),
         }
     }
 
-    fn url(&self, source: Source, variant: &Variant, file: &ModelFile) -> String {
+    /// The base urls of every source: the hub (route 0), then the relays.
+    fn bases(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.hub.as_str()).chain(self.relays.iter().map(String::as_str))
+    }
+
+    fn url(&self, route: usize, variant: &Variant, file: &ModelFile) -> String {
         let repo = &variant.family.repo;
-        match source {
-            Source::HuggingFace => format!(
-                "{}{}",
-                self.hub.trim_end_matches('/'),
-                hub_path(repo.repo, repo.revision, file.path)
-            ),
-            Source::Relay => format!(
-                "{}{}",
-                self.relay.trim_end_matches('/'),
-                relay_path(repo, file.path)
-            ),
-        }
+        let base = self.bases().nth(route).unwrap_or_default();
+        let path = match source_of(route) {
+            Source::HuggingFace => hub_path(repo.repo, repo.revision, file.path),
+            Source::Relay => relay_path(repo, file.path),
+        };
+        format!("{}{path}", base.trim_end_matches('/'))
     }
 }
 
-/// The relay base url of this build (also used by `app_update`).
-pub fn relay_base() -> &'static str {
-    relay_url(RELAY_URL_OVERRIDE)
+/// Route 0 is the hub, the others are relays.
+fn source_of(route: usize) -> Source {
+    match route {
+        0 => Source::HuggingFace,
+        _ => Source::Relay,
+    }
 }
 
-/// The relay base url: the build-time override unless it is empty.
-fn relay_url(over: Option<&'static str>) -> &'static str {
+/// The relay base urls of this build, in order (also used by `app_update`).
+pub fn relay_bases() -> Vec<&'static str> {
+    relay_urls(RELAY_URL_OVERRIDE)
+}
+
+/// The relay base urls: the build-time override alone unless it is empty.
+fn relay_urls(over: Option<&'static str>) -> Vec<&'static str> {
     match over.map(str::trim) {
-        Some(url) if !url.is_empty() => url,
-        _ => DEFAULT_RELAY_URL,
+        Some(url) if !url.is_empty() => vec![url],
+        _ => DEFAULT_RELAY_URLS.to_vec(),
     }
 }
 
@@ -211,14 +224,15 @@ enum Failure {
 struct Job<'a, F: FnMut(Progress)> {
     variant: &'static Variant,
     endpoints: &'a Endpoints,
-    hub: reqwest::Client,
-    relay: reqwest::Client,
+    /// One client per source, in `Endpoints::bases` order.
+    clients: Vec<reqwest::Client>,
     cancel: watch::Receiver<bool>,
     on_progress: F,
     meter: Meter,
     /// Bytes of finished files.
     done: u64,
-    source: Source,
+    /// The source in use (index in `clients`): later files start there.
+    route: usize,
 }
 
 /// Downloads `variant` into `root` and marks it installed. Returns the
@@ -240,26 +254,28 @@ pub async fn download(
     let mut job = Job {
         variant,
         endpoints,
-        hub: crate::utils::http::streaming_client(
-            &endpoints.hub,
-            USER_AGENT,
-            Some(endpoints.hub_redirect),
-        )
-        .map_err(network)?,
-        relay: crate::utils::http::streaming_client(&endpoints.relay, USER_AGENT, None)
+        clients: endpoints
+            .bases()
+            .enumerate()
+            .map(|(route, base)| {
+                let redirect = (route == 0).then_some(endpoints.hub_redirect);
+                crate::utils::http::streaming_client(base, USER_AGENT, redirect)
+            })
+            .collect::<Result<_, _>>()
             .map_err(network)?,
         cancel,
         on_progress,
         meter: Meter::new(Instant::now(), 0),
         done: 0,
-        source: Source::HuggingFace,
+        route: 0,
     };
     for file in variant.files {
         job.fetch_file(&dir, file).await?;
         job.done += file.size;
     }
-    store::write_marker(root, variant, job.source).map_err(DownloadError::io)?;
-    Ok(job.source)
+    let source = source_of(job.route);
+    store::write_marker(root, variant, source).map_err(DownloadError::io)?;
+    Ok(source)
 }
 
 impl<F: FnMut(Progress)> Job<'_, F> {
@@ -276,19 +292,15 @@ impl<F: FnMut(Progress)> Job<'_, F> {
         let mut last_error = DownloadError::Network {
             detail: "no source tried".to_owned(),
         };
-        // The hub first, then the relay, staying on the relay once there.
-        let sources: &[Source] = match self.source {
-            Source::HuggingFace => &[Source::HuggingFace, Source::Relay],
-            Source::Relay => &[Source::Relay],
-        };
-        for &source in sources {
-            self.source = source;
+        // The hub first, then each relay, staying on a relay once there.
+        for route in self.route..self.clients.len() {
+            self.route = route;
             for attempt in 0..ATTEMPTS {
                 if attempt > 0 {
                     self.pause(self.endpoints.backoff * 2u32.pow(attempt - 1))
                         .await?;
                 }
-                match self.attempt(source, file, &partial).await {
+                match self.attempt(route, file, &partial).await {
                     Ok(()) => return std::fs::rename(&partial, &target).map_err(DownloadError::io),
                     Err(Failure::Fatal(e)) => return Err(e),
                     Err(Failure::Retry(e)) => {
@@ -312,7 +324,7 @@ impl<F: FnMut(Progress)> Job<'_, F> {
     /// One request for the rest of `file`, appended to `partial`.
     async fn attempt(
         &mut self,
-        source: Source,
+        route: usize,
         file: &ModelFile,
         partial: &Path,
     ) -> Result<(), Failure> {
@@ -323,11 +335,7 @@ impl<F: FnMut(Progress)> Job<'_, F> {
             out = VerifiedFile::create(partial, file.size, file.sha256).map_err(fatal_io)?;
         }
         let start = out.written();
-        let client = match source {
-            Source::HuggingFace => &self.hub,
-            Source::Relay => &self.relay,
-        };
-        let mut request = client.get(self.endpoints.url(source, self.variant, file));
+        let mut request = self.clients[route].get(self.endpoints.url(route, self.variant, file));
         if start > 0 {
             request = request.header(reqwest::header::RANGE, format!("bytes={start}-"));
         }
@@ -389,7 +397,7 @@ impl<F: FnMut(Progress)> Job<'_, F> {
                 downloaded,
                 total: self.variant.total_size(),
                 speed,
-                source: self.source,
+                source: source_of(self.route),
             });
         }
     }

@@ -19,7 +19,7 @@
 //!   see AGENTS.FORK.md "Releases") is "no update yet", not an error, and
 //!   is not retried through the relay (it serves the same file).
 
-use crate::model::download::relay_base;
+use crate::model::download::relay_bases;
 use plumed_relay_protocol::models::safe_segment;
 use plumed_relay_protocol::releases::{
     ReleaseFile, GITHUB_API_URL, GITHUB_URL, LATEST_JSON, LISTING_API_PATH, RELAY_LISTING_PATH,
@@ -197,18 +197,25 @@ fn no_build_yet_is_no_update<T>(
     }
 }
 
-/// Looks for an update on `channel`: GitHub, then the relay.
+/// Looks for an update on `channel`: GitHub, then each relay in order.
 async fn check_channel(app: &AppHandle, channel: UpdateChannel) -> Result<Option<Update>, String> {
-    let relay = relay_base();
-    match check_on(app, channel, Route::GitHub, relay).await {
-        Ok(update) => Ok(update),
-        Err(github) => {
-            log::warn!("Update check on GitHub failed ({github}), trying the relay");
-            check_on(app, channel, Route::Relay, relay)
-                .await
-                .map_err(|relay| format!("GitHub: {github}; relay: {relay}"))
+    let relays = relay_bases();
+    // The GitHub route ignores the relay argument.
+    let mut errors = match check_on(app, channel, Route::GitHub, "").await {
+        Ok(update) => return Ok(update),
+        Err(github) => vec![format!("GitHub: {github}")],
+    };
+    for relay in relays {
+        log::warn!(
+            "Update check failed ({}), trying {relay}",
+            errors.join("; ")
+        );
+        match check_on(app, channel, Route::Relay, relay).await {
+            Ok(update) => return Ok(update),
+            Err(e) => errors.push(format!("{relay}: {e}")),
         }
     }
+    Err(errors.join("; "))
 }
 
 /// An update found by a check, as the frontend shows it: the sidebar button
@@ -280,21 +287,23 @@ pub async fn install(on_progress: impl Fn(u8)) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .take()
         .ok_or_else(|| "no update to install".to_owned())?;
-    let bytes = match download(&update, &on_progress).await {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            let Some(url) = through_relay(&update.download_url, relay_base()) else {
-                return Err(e.to_string());
-            };
-            log::warn!("Update download failed ({e}), trying the relay");
-            let mut relayed = update.clone();
-            relayed.download_url = url;
-            download(&relayed, &on_progress)
-                .await
-                .map_err(|e| e.to_string())?
-        }
+    let mut last_error = match download(&update, &on_progress).await {
+        Ok(bytes) => return update.install(bytes).map_err(|e| e.to_string()),
+        Err(e) => e.to_string(),
     };
-    update.install(bytes).map_err(|e| e.to_string())
+    for relay in relay_bases() {
+        let Some(url) = through_relay(&update.download_url, relay) else {
+            break;
+        };
+        log::warn!("Update download failed ({last_error}), trying {relay}");
+        let mut relayed = update.clone();
+        relayed.download_url = url;
+        match download(&relayed, &on_progress).await {
+            Ok(bytes) => return update.install(bytes).map_err(|e| e.to_string()),
+            Err(e) => last_error = e.to_string(),
+        }
+    }
+    Err(last_error)
 }
 
 async fn download(

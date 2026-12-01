@@ -43,7 +43,7 @@ export const sourceLabel = (source: ModelSource, t: Translate): string => {
         case 'hugging_face':
             return t('Hugging Face');
         case 'relay':
-            return t('the Plumed relay (models.plumed.fr)');
+            return t('the Plumed relay');
     }
 };
 

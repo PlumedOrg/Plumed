@@ -59,7 +59,7 @@ async fn serve(
     });
     let endpoints = Endpoints {
         hub: base.clone(),
-        relay: base,
+        relays: vec![base],
         hub_redirect: |_| false,
         backoff: Duration::from_millis(1),
     };
@@ -195,6 +195,32 @@ async fn falls_back_to_the_relay_and_stays_there() {
 }
 
 #[tokio::test]
+async fn tries_each_relay_in_order_and_stays_on_the_one_that_works() {
+    let (mut endpoints, log) = serve(|seen, _| match is_relay(seen) {
+        true => Reply::File,
+        false => Reply::Status(502),
+    })
+    .await;
+    // The first relay's paths start with /blocked, so they are not relay paths.
+    let base = endpoints.relays[0].clone();
+    endpoints.relays = vec![format!("{base}/blocked"), base];
+    let root = temp_root();
+    assert_eq!(run(&root, &endpoints).await, Ok(Source::Relay));
+    let log = log.lock().unwrap();
+    let blocked = log
+        .iter()
+        .filter(|s| s.path.starts_with("/blocked/"))
+        .count();
+    // Three hub tries and three blocked relay tries for the first file only.
+    assert_eq!(blocked, ATTEMPTS as usize);
+    assert_eq!(
+        log.iter().filter(|s| !is_relay(s)).count(),
+        2 * ATTEMPTS as usize
+    );
+    assert_eq!(log.iter().filter(|s| is_relay(s)).count(), 2);
+}
+
+#[tokio::test]
 async fn resumes_a_partial_file_with_a_range_request() {
     let (endpoints, log) = serve(|_, _| Reply::File).await;
     let root = temp_root();
@@ -302,10 +328,13 @@ async fn a_variant_that_cannot_run_is_refused() {
 }
 
 #[test]
-fn the_relay_override_applies_unless_empty() {
-    assert_eq!(relay_url(None), DEFAULT_RELAY_URL);
-    assert_eq!(relay_url(Some("  ")), DEFAULT_RELAY_URL);
-    assert_eq!(relay_url(Some("https://relay.test")), "https://relay.test");
+fn the_relay_override_replaces_both_relays_unless_empty() {
+    assert_eq!(relay_urls(None), DEFAULT_RELAY_URLS);
+    assert_eq!(relay_urls(Some("  ")), DEFAULT_RELAY_URLS);
+    assert_eq!(
+        relay_urls(Some("https://relay.test")),
+        ["https://relay.test"]
+    );
 }
 
 #[test]

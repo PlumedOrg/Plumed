@@ -40,7 +40,7 @@ export const OnlineSettings = () => {
                     </li>
                     <li>
                         {t(
-                            'Speech model: downloaded once, when you choose it (Model tab), from Hugging Face or else from the Plumed relay (models.plumed.fr). Like any website, they see your IP address, nothing else.'
+                            'Speech model: downloaded once, when you choose it (Model tab), from Hugging Face or else from the Plumed relay (models.plumed.fr, or models.plumed.olicorne.org when that domain is blocked). Like any website, they see your IP address, nothing else.'
                         )}
                     </li>
                     {medicalDataAvailable && (

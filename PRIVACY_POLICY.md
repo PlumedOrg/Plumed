@@ -1,6 +1,6 @@
 # Politique de confidentialité (Plumed)
 
-**Dernière mise à jour :** 27 novembre 2026
+**Dernière mise à jour :** 1er décembre 2026
 
 Plumed est une application de bureau de reconnaissance vocale libre, qui place la confidentialité au premier plan. Elle est conçue pour fonctionner sans connexion internet et pour garder vos données vocales sur votre appareil.
 
@@ -9,9 +9,9 @@ Plumed est une application de bureau de reconnaissance vocale libre, qui place l
 - Rien n'est envoyé, sauf si vous acceptez les **statistiques d'utilisation anonymes** (désactivées par défaut, voir plus bas). Elles vont à une instance [Umami](https://umami.is) (logiciel libre de mesure d'audience) auto-hébergée par le mainteneur de Plumed sur un serveur en France, et à aucun service tiers.
 - Votre audio et vos transcriptions sont traités **localement** sur votre appareil.
 - Plumed ne conserve que ce dont il a besoin pour fonctionner (réglages, mots et règles personnalisés). Aucune transcription n'est écrite sur le disque par défaut.
-- Au premier lancement, Plumed télécharge le modèle de reconnaissance vocale que vous choisissez, depuis Hugging Face ou, si Hugging Face est inaccessible, depuis le relais de modèles de Plumed (`models.plumed.fr`). Il s'agit d'un simple téléchargement de fichiers, sans identifiant ; il a lieu une seule fois et le modèle est conservé lors des mises à jour.
+- Au premier lancement, Plumed télécharge le modèle de reconnaissance vocale que vous choisissez, depuis Hugging Face ou, si Hugging Face est inaccessible, depuis le relais de modèles de Plumed (`models.plumed.fr`, ou `models.plumed.olicorne.org` si ce domaine est bloqué). Il s'agit d'un simple téléchargement de fichiers, sans identifiant ; il a lieu une seule fois et le modèle est conservé lors des mises à jour.
 - Dès le démarrage, tant qu'ils manquent, Plumed télécharge aussi en arrière-plan les modèles de la page Réunion (distinction des intervenants et reconnaissance des voix, environ 134 Mo), depuis les mêmes sources et de la même manière, sans identifiant.
-- Au démarrage, puis une fois par jour s'il reste ouvert, Plumed vérifie les mises à jour en téléchargeant un petit fichier depuis GitHub, ou depuis le relais de Plumed (`models.plumed.fr`) si GitHub est inaccessible ; aucun identifiant n'est envoyé. Vous pouvez choisir les versions stables ou bêta, ou désactiver la vérification automatique, dans Paramètres > En ligne. Le téléchargement des mises à jour est soumis à votre accord.
+- Au démarrage, puis une fois par jour s'il reste ouvert, Plumed vérifie les mises à jour en téléchargeant un petit fichier depuis GitHub, ou depuis le relais de Plumed (`models.plumed.fr`, ou `models.plumed.olicorne.org` si ce domaine est bloqué) si GitHub est inaccessible ; aucun identifiant n'est envoyé. Vous pouvez choisir les versions stables ou bêta, ou désactiver la vérification automatique, dans Paramètres > En ligne. Le téléchargement des mises à jour est soumis à votre accord.
 - Au premier lancement, Plumed demande s'il peut vérifier, à chaque démarrage puis une fois par jour, les mises à jour des règles médicales. Uniquement si vous acceptez (vous pouvez le modifier dans Paramètres > En ligne), il demande à GitHub, au démarrage puis une fois par jour, s'il existe de nouvelles règles médicales : un simple téléchargement d'un petit fichier signé, sans identifiant. Rien n'est contacté avant que vous ayez répondu. Les nouvelles règles ne sont téléchargées que lorsque vous cliquez sur « Télécharger ». Vous pouvez aussi les télécharger vous-même avec votre navigateur et les installer avec « Installer une mise à jour téléchargée », ce qui n'effectue aucune requête réseau.
 - Le site [plumed.fr](https://plumed.fr) mesure sa fréquentation avec [Umami](https://umami.is), auto-hébergé par le mainteneur de Plumed sur un serveur en France, sans cookie et sans conserver votre adresse IP (voir « Le site plumed.fr »).
 
@@ -91,7 +91,7 @@ Plumed permet d'exporter et d'importer les réglages sous forme de fichiers `.mu
 
 ## Réunion (expérimental)
 
-La page Réunion transcrit une réunion et distingue ses intervenants **sur votre ordinateur** : l'audio (microphone, PhoneMic ou fichier) n'est envoyé nulle part. Les modèles de distinction des intervenants et de reconnaissance des voix (environ 134 Mo) sont téléchargés en arrière-plan dès le démarrage de Plumed, une seule fois, depuis Hugging Face ou, à défaut, depuis le relais de modèles de Plumed (`models.plumed.fr`), comme le modèle de reconnaissance vocale. Les empreintes de voix calculées pour reconnaître les intervenants restent en mémoire et ne sont jamais enregistrées ni envoyées.
+La page Réunion transcrit une réunion et distingue ses intervenants **sur votre ordinateur** : l'audio (microphone, PhoneMic ou fichier) n'est envoyé nulle part. Les modèles de distinction des intervenants et de reconnaissance des voix (environ 134 Mo) sont téléchargés en arrière-plan dès le démarrage de Plumed, une seule fois, depuis Hugging Face ou, à défaut, depuis le relais de modèles de Plumed (`models.plumed.fr`, ou `models.plumed.olicorne.org` si ce domaine est bloqué), comme le modèle de reconnaissance vocale. Les empreintes de voix calculées pour reconnaître les intervenants restent en mémoire et ne sont jamais enregistrées ni envoyées.
 
 Par défaut, la réunion est conservée **en mémoire uniquement** : son audio n'est jamais écrit sur le disque et sa transcription est effacée par « Nouvelle réunion » ou à la fermeture de Plumed.
 
@@ -105,7 +105,7 @@ Lorsque vous utilisez des fonctionnalités liées au réseau, des métadonnées 
 
 Plumed peut accéder au réseau uniquement pour :
 
-- **Télécharger le modèle de reconnaissance vocale** (uniquement lorsque vous cliquez sur « Continuer » à l'étape du modèle de l'assistant du premier lancement, ou sur « Télécharger » dans Paramètres > Modèle) : les fichiers du modèle sont récupérés depuis Hugging Face, ou à défaut depuis le relais de modèles de Plumed (`models.plumed.fr`, exploité par le mainteneur de Plumed, qui relaie les mêmes fichiers depuis Hugging Face et n'enregistre ni les adresses IP ni les fichiers téléchargés). Aucun identifiant, cookie ou donnée d'utilisation n'est envoyé. Les fichiers sont vérifiés à l'aide d'empreintes SHA-256 intégrées à l'application.
+- **Télécharger le modèle de reconnaissance vocale** (uniquement lorsque vous cliquez sur « Continuer » à l'étape du modèle de l'assistant du premier lancement, ou sur « Télécharger » dans Paramètres > Modèle) : les fichiers du modèle sont récupérés depuis Hugging Face, ou à défaut depuis le relais de modèles de Plumed (`models.plumed.fr`, ou `models.plumed.olicorne.org` si ce domaine est bloqué ; le même serveur sous deux noms, exploité par le mainteneur de Plumed, qui relaie les mêmes fichiers depuis Hugging Face et n'enregistre ni les adresses IP ni les fichiers téléchargés). Aucun identifiant, cookie ou donnée d'utilisation n'est envoyé. Les fichiers sont vérifiés à l'aide d'empreintes SHA-256 intégrées à l'application.
 - **Vérifier les mises à jour** (s'exécute automatiquement au lancement puis une fois par jour si Plumed reste ouvert, jamais pour les commandes `plumed serve` et `plumed transcribe`, sauf si vous le désactivez dans Paramètres > En ligne)
 - **Télécharger et installer les mises à jour** (uniquement lorsque vous choisissez d'installer une mise à jour)
 - **Télécharger les modèles de distinction des intervenants et de reconnaissance des voix de la page Réunion** (en arrière-plan au démarrage tant qu'ils manquent, ou lorsque vous cliquez sur « Télécharger » sur cette page; mêmes sources et mêmes vérifications que le modèle de reconnaissance vocale)
@@ -158,7 +158,7 @@ Responsable du traitement : Olivier Cornelis, mainteneur de Plumed, contact : ht
 - **Durées** : chaque paquet est supprimé dès sa livraison, tout reste en mémoire ; ni adresse IP ni identifiant de salon ne sont journalisés. Seule une ligne par jour est journalisée : le nombre de salons ayant transporté de l'audio ce jour-là, répartis selon le format audio probable (Opus ou PCM), deviné d'après la taille des paquets chiffrés, sans rien qui permette de relier ce décompte à un salon ou à une personne.
 - **Sécurité** : HTTPS et chiffrement de bout en bout. Les requêtes passent par le pare-feu applicatif CrowdSec : seule une requête reconnue comme une attaque fait enregistrer l'adresse IP dans sa liste de blocage, partagée avec la communauté CrowdSec (CrowdSec SAS, France).
 
-### Relais des modèles et des mises à jour (models.plumed.fr)
+### Relais des modèles et des mises à jour (models.plumed.fr, models.plumed.olicorne.org)
 
 - **Finalité** : télécharger le modèle de reconnaissance vocale et vérifier les mises à jour quand Hugging Face ou GitHub sont inaccessibles.
 - **Base légale** : intérêt légitime (fournir l'application).

@@ -125,10 +125,10 @@ turn.plumed.fr {
 }
 ```
 
-Le relais de modèles a besoin de son propre bloc. `flush_interval -1` envoie chaque morceau dès son arrivée (pas de mise en tampon d'un fichier de 650 Mo), et il ne doit y avoir aucune directive `encode` dessus : la compression supprimerait `Content-Length` et casserait la reprise par `Range` :
+Le relais de modèles a besoin de son propre bloc. Plumed l'essaie sous deux noms, dans l'ordre (`models.plumed.fr` puis `models.plumed.olicorne.org`), car certains réseaux bloquent un domaine aussi jeune que plumed.fr. `flush_interval -1` envoie chaque morceau dès son arrivée (pas de mise en tampon d'un fichier de 650 Mo), et il ne doit y avoir aucune directive `encode` dessus : la compression supprimerait `Content-Length` et casserait la reprise par `Range` :
 
 ```
-models.plumed.fr {
+models.plumed.fr, models.plumed.olicorne.org {
     reverse_proxy 127.0.0.1:5175 {
         flush_interval -1
     }
@@ -139,4 +139,4 @@ Laissez le journal d'accès de Caddy désactivé sur les deux (il l'est tant qu'
 
 Ensuite, sur le serveur, dans une copie de ce répertoire : `cp env.example .env && sudo docker compose up -d --build`. Les deux conteneurs sont en lecture seule, non privilégiés (distroless, non-root, sans capabilities) et vérifient leur propre santé avec `plumed-relay --healthcheck` et `plumed-models --healthcheck`.
 
-Les mainteneurs déploient avec un `deploy.sh` local, ignoré par git, qui synchronise ce répertoire vers le VPS par rsync, construit les deux images, remplace les deux conteneurs et vérifie `https://turn.plumed.fr/healthz` et `https://models.plumed.fr/healthz`.
+Les mainteneurs déploient avec un `deploy.sh` local, ignoré par git, qui synchronise ce répertoire vers le VPS par rsync, construit les deux images, remplace les deux conteneurs et vérifie `https://turn.plumed.fr/healthz` et `https://models.plumed.fr/healthz` (le second nom pointe vers le même conteneur).
