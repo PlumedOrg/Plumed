@@ -11,7 +11,8 @@ use super::words::chunk_words;
 use crate::audio::chunking::ChunkJob;
 use crate::audio::helpers::resample;
 use crate::audio::pipeline::{
-    pad_with_silence, slow_down_speed, with_engine, INFERENCE_SILENCE_PAD_SECS,
+    pad_with_silence, shorten_pauses_if_enabled, slow_down_speed, with_engine,
+    INFERENCE_SILENCE_PAD_SECS,
 };
 use crate::audio::time_stretch::time_stretch;
 use crate::diarization::diarization::{DiarizationModel, SortformerStream, FRAME_SEC, SAMPLE_RATE};
@@ -169,7 +170,10 @@ impl Meeting {
         self.timeline += audio.len() - overlap;
 
         let speed = slow_down_speed(app);
-        let input = pad_with_silence(&time_stretch(&audio, speed), SAMPLE_RATE as u32);
+        // the diarization above keeps the original audio, only the
+        // transcription hears the shortened pauses
+        let (shortened, cuts) = shorten_pauses_if_enabled(app, audio);
+        let input = pad_with_silence(&time_stretch(&shortened, speed), SAMPLE_RATE as u32);
         let params = ParakeetInferenceParams {
             timestamp_granularity: TimestampGranularity::Word,
             ..Default::default()
@@ -181,6 +185,7 @@ impl Meeting {
             chunk_start,
             INFERENCE_SILENCE_PAD_SECS as f64,
             speed as f64,
+            &cuts,
         );
         debug!("Meeting chunk at {chunk_start:.1}s: {} words", words.len());
         self.core.add_chunk(

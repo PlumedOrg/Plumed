@@ -46,6 +46,10 @@ plumed --cancel          # annule l'enregistrement en cours
 
 La saisie directe du texte demande l'accès à `/dev/uinput`, par une règle udev que Plumed propose d'installer.
 
+## Longues pauses
+
+Quand vous vous arrêtez de parler plus d'une seconde au milieu d'une dictée (pour réfléchir, relire...), Plumed raccourcit ce silence à une seconde avant la transcription, sans toucher au début ni à la fin des mots. Le silence au début et à la fin de l'enregistrement est aussi raccourci. Cela vaut pour le microphone, PhoneMic, les fichiers audio et la page Réunion (dont les horodatages restent ceux de l'enregistrement d'origine). Désactivable dans **Paramètres > Audio > Raccourcir les longues pauses**.
+
 ## Historique
 
 La page **Dicter** garde les dernières transcriptions. La flèche d'une transcription montre le texte complet et ce que chaque étape des [corrections](/docs/fonctionnalites/corrections/) a changé.

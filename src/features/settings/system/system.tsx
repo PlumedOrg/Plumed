@@ -18,6 +18,7 @@ import { useTranslation } from '@/i18n';
 import { RecordModeSettings } from '@/features/settings/system/record-mode-settings/record-mode-settings.tsx';
 import { LogLevelSettings } from './log-level-settings/log-level-settings';
 import { KeepRecordingsSettings } from './keep-recordings-settings/keep-recordings-settings';
+import { ShortenPausesSettings } from './shorten-pauses-settings/shorten-pauses-settings';
 import { ShortDictationContextSettings } from './short-dictation-context-settings/short-dictation-context-settings';
 import { SlowDownAudioSettings } from './slow-down-audio-settings/slow-down-audio-settings';
 import { BlockCliImportSettings } from './block-cli-import-settings/block-cli-import-settings';
@@ -109,6 +110,8 @@ export const System = () => {
                     {activeTab === 'audio' && (
                         <SettingsUI.Container>
                             <SlowDownAudioSettings />
+                            <SettingsUI.Separator />
+                            <ShortenPausesSettings />
                             <SettingsUI.Separator />
                             <ShortDictationContextSettings />
                             <SettingsUI.Separator />

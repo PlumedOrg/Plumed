@@ -124,6 +124,7 @@ permissions = [
     "allow-set-local-api-port",
     "allow-regenerate-local-api-token",
     "allow-set-short-dictation-context",
+    "allow-set-shorten-pauses",
     "allow-set-audio-speed-percent",
     "allow-set-meeting-backup",
     "allow-set-remote-mic-url",

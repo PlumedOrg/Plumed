@@ -41,6 +41,10 @@ pub struct CutMap {
 }
 
 impl CutMap {
+    pub(crate) fn from_cuts(cuts: Vec<Cut>) -> Self {
+        Self { cuts }
+    }
+
     /// Input sample for output sample `out`: a sample right at a cut maps to
     /// after the removed part.
     pub fn to_input(&self, out: usize) -> usize {
@@ -222,7 +226,7 @@ fn apply_cuts(samples: &[f32], ranges: &[(usize, usize)]) -> (Vec<f32>, CutMap) 
         next = b + fade;
     }
     out.extend_from_slice(&samples[next..]);
-    (out, CutMap { cuts })
+    (out, CutMap::from_cuts(cuts))
 }
 
 #[cfg(test)]

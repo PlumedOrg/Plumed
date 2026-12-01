@@ -1,5 +1,6 @@
 //! Words with their time on the meeting timeline.
 
+use crate::audio::pause_shortening::CutMap;
 use crate::engine::transcription_engine::TranscriptionSegment;
 
 /// A recognized word, in seconds from the start of the meeting.
@@ -11,16 +12,21 @@ pub struct TimedWord {
 }
 
 /// Places a chunk's word segments on the meeting timeline. The engine saw the
-/// chunk with `pad_secs` of leading silence, played at `speed` (below 1 when
-/// the "slow down the audio" setting stretched it), so a time `t` in its
-/// output is `chunk_start + (t - pad_secs) * speed` in the meeting.
+/// chunk with long pauses shortened (`cuts`), played at `speed` (below 1 when
+/// the "slow down the audio" setting stretched it) and with `pad_secs` of
+/// leading silence, so a time `t` in its output is
+/// `chunk_start + cuts.to_input_secs((t - pad_secs) * speed)` in the meeting.
 pub fn chunk_words(
     segments: &[TranscriptionSegment],
     chunk_start: f64,
     pad_secs: f64,
     speed: f64,
+    cuts: &CutMap,
 ) -> Vec<TimedWord> {
-    let place = |t: f32| chunk_start + ((t as f64 - pad_secs) * speed).max(0.0);
+    let place = |t: f32| {
+        let shortened = ((t as f64 - pad_secs) * speed).max(0.0);
+        chunk_start + cuts.to_input_secs(shortened as f32) as f64
+    };
     segments
         .iter()
         .filter(|s| !s.text.trim().is_empty())
@@ -35,6 +41,7 @@ pub fn chunk_words(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::pause_shortening::Cut;
 
     fn segment(start: f32, end: f32, text: &str) -> TranscriptionSegment {
         TranscriptionSegment {
@@ -51,6 +58,7 @@ mod tests {
             100.0,
             0.25,
             1.0,
+            &CutMap::default(),
         );
         assert_eq!(
             words,
@@ -72,7 +80,13 @@ mod tests {
     #[test]
     fn slowed_down_audio_maps_back_to_real_time() {
         // 2 s into audio slowed to 0.8x is 1.6 s of real speech
-        let words = chunk_words(&[segment(2.25, 2.75, "oui")], 10.0, 0.25, 0.8);
+        let words = chunk_words(
+            &[segment(2.25, 2.75, "oui")],
+            10.0,
+            0.25,
+            0.8,
+            &CutMap::default(),
+        );
         assert!((words[0].start - 11.6).abs() < 1e-6);
         assert!((words[0].end - 12.0).abs() < 1e-6);
     }
@@ -84,8 +98,28 @@ mod tests {
             5.0,
             0.25,
             1.0,
+            &CutMap::default(),
         );
         assert_eq!(words.len(), 1);
         assert_eq!(words[0].start, 5.0);
+    }
+
+    #[test]
+    fn shortened_pauses_map_back_to_real_time() {
+        // 3 s of a 4 s pause were cut at 1.5 s: a word heard at 2 s was said at 5 s
+        let cuts = CutMap::from_cuts(vec![Cut {
+            at: 24_000,
+            removed: 48_000,
+        }]);
+        let words = chunk_words(
+            &[segment(0.75, 1.0, "avant"), segment(2.25, 2.5, "après")],
+            10.0,
+            0.25,
+            1.0,
+            &cuts,
+        );
+        assert!((words[0].start - 10.5).abs() < 1e-4);
+        assert!((words[1].start - 15.0).abs() < 1e-4);
+        assert!((words[1].end - 15.25).abs() < 1e-4);
     }
 }

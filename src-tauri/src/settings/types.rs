@@ -64,6 +64,9 @@ pub struct AppSettings {
     pub block_cli_import: bool,
     // Plumed fork: re-transcribe short dictations behind the previous one (RAM only).
     pub short_dictation_context: bool,
+    // Plumed fork: pauses longer than 1 s shortened to 1 s before final
+    // transcription (`audio::pause_shortening`).
+    pub shorten_pauses: bool,
     // Plumed fork: playback speed (pitch kept) of the audio before the final
     // transcription, in percent: 75 plays it at 75% of its speed (25% slower),
     // 100 leaves it alone. Replaces the `slow_down_audio` switch (speed 0.8),
@@ -224,6 +227,7 @@ impl Default for AppSettings {
             wayland_clipboard_fallback_dismissed: false,
             block_cli_import: true,
             short_dictation_context: true,
+            shorten_pauses: true,
             audio_speed_percent: DEFAULT_AUDIO_SPEED_PERCENT,
             audio_speed_80_migrated: true,
             meeting_backup_audio: false,
@@ -311,6 +315,15 @@ mod tests {
         assert_eq!(old.audio_speed_percent, 80);
         let saved: AppSettings = serde_json::from_str(r#"{"audio_speed_percent":100}"#).unwrap();
         assert_eq!(saved.audio_speed_percent, 100);
+    }
+
+    #[test]
+    fn long_pauses_are_shortened_unless_turned_off() {
+        assert!(AppSettings::default().shorten_pauses);
+        let old: AppSettings = serde_json::from_str(r#"{"sound_volume":42}"#).unwrap();
+        assert!(old.shorten_pauses);
+        let off: AppSettings = serde_json::from_str(r#"{"shorten_pauses":false}"#).unwrap();
+        assert!(!off.shorten_pauses);
     }
 
     #[test]

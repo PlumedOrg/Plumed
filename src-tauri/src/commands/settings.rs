@@ -111,6 +111,14 @@ pub fn set_block_cli_import(app: AppHandle, enabled: bool) -> Result<(), String>
     crate::settings::save_settings(&app, &s)
 }
 
+/// Plumed fork: "shorten long pauses" switch.
+#[command]
+pub fn set_shorten_pauses(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut s = crate::settings::load_settings(&app);
+    s.shorten_pauses = enabled;
+    crate::settings::save_settings(&app, &s)
+}
+
 #[command]
 pub fn set_short_dictation_context(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut s = crate::settings::load_settings(&app);

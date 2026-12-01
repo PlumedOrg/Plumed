@@ -49,7 +49,7 @@ pub fn process_chunk(
     if resampled.is_empty() {
         return ChunkOutcome::Empty;
     }
-    let resampled = slow_down_if_enabled(app, resampled);
+    let resampled = prepare_for_transcription(app, resampled);
     let padded = pad_with_silence(&resampled, 16000);
 
     let dictionary = app.state::<Dictionary>().get();
@@ -331,7 +331,7 @@ pub fn process_recording_from_samples(
     trace: &mut StepTrace,
 ) -> Result<String> {
     // 1. Transcribe directly from samples
-    let result = transcribe_samples_direct(app, slow_down_if_enabled(app, samples))?;
+    let result = transcribe_samples_direct(app, prepare_for_transcription(app, samples))?;
     let raw_text = result.text;
 
     if raw_text.trim().is_empty() {
@@ -362,8 +362,29 @@ pub(crate) fn slow_down_speed(app: &AppHandle) -> f32 {
     )
 }
 
-/// Plumed fork: applies the "audio speed" setting to 16 kHz samples.
-fn slow_down_if_enabled(app: &AppHandle, samples: Vec<f32>) -> Vec<f32> {
+/// Plumed fork: shortens long pauses when the setting is on (the map puts
+/// times back on the original timeline, empty when nothing was cut).
+pub(crate) fn shorten_pauses_if_enabled(
+    app: &AppHandle,
+    samples: Vec<f32>,
+) -> (Vec<f32>, crate::audio::pause_shortening::CutMap) {
+    if !crate::settings::load_settings(app).shorten_pauses {
+        return (samples, Default::default());
+    }
+    let (shortened, cuts) = crate::audio::pause_shortening::shorten_pauses(&samples);
+    if !cuts.is_empty() {
+        debug!(
+            "Shortened pauses: {:.1} s of silence removed",
+            cuts.removed_samples() as f32 / 16_000.0
+        );
+    }
+    (shortened, cuts)
+}
+
+/// Plumed fork: 16 kHz samples as the final transcription hears them: long
+/// pauses shortened, then the "audio speed" setting applied.
+fn prepare_for_transcription(app: &AppHandle, samples: Vec<f32>) -> Vec<f32> {
+    let (samples, _) = shorten_pauses_if_enabled(app, samples);
     let speed = slow_down_speed(app);
     if speed == 1.0 {
         return samples;
