@@ -1,4 +1,4 @@
-# Plumed 1.8.0-beta.3 (TODO)
+# Plumed 1.8.0-beta.3 (2026-12-02)
 
 Changements depuis la 1.8.0-beta.2 :
 
