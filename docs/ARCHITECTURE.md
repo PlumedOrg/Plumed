@@ -20,7 +20,7 @@ Backend modules (`src-tauri/src/`), one directory per feature: `audio/` (recordi
 
 Frontend (`src/`): `components/` shared UI primitives, `features/<feature>/` one folder per page or feature, `i18n/locales/` translations. Unit tests: vitest, `*.test.ts` next to the code (`pnpm test`, `vitest.config.ts`).
 
-Translations: i18next with English sentences as keys (punctuation matters, changing the sentence changes the key). Use `t('Check for updates')`, run `pnpm i18n:extract`, fill `src/i18n/locales/fr.json`. Interpolation: `{{variable}}` in both key and value. Keys stay flat (no nesting).
+Translations: i18next with English sentences as keys (punctuation matters, changing the sentence changes the key). Use `t('Check for updates')`, run `pnpm i18n:extract` (appends new keys with their English text, never removes or reorders, see `i18next.config.ts`), fill `src/i18n/locales/fr.json`. Keys passed through a variable (`t(label)`, Rust error strings, tutorial steps) are not extracted: add them to `fr.json` by hand. Plurals: write `_one` and `_other` by hand, and give the base key the `_other` value. Interpolation: `{{variable}}` in both key and value. Keys stay flat (no nesting).
 
 ## Speech engine
 
