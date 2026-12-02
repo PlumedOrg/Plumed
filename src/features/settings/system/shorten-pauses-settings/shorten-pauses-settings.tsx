@@ -9,7 +9,6 @@ export const ShortenPausesSettings = () => {
             settingKey="shorten_pauses"
             command="set_shorten_pauses"
             errorMessage={t('Failed to save the long pauses setting')}
-            defaultOn
             icon={Scissors}
             title={t('Shorten long pauses')}
             description={t(

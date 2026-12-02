@@ -9,7 +9,6 @@ export const ShortDictationContextSettings = () => {
             settingKey="short_dictation_context"
             command="set_short_dictation_context"
             errorMessage={t('Failed to save the short dictation setting')}
-            defaultOn
             icon={AudioLines}
             title={t('Context for short dictations')}
             description={t(

@@ -9,7 +9,6 @@ export const BlockCliImportSettings = () => {
             settingKey="block_cli_import"
             command="set_block_cli_import"
             errorMessage={t('Failed to save the command-line import setting')}
-            defaultOn
             icon={ShieldOff}
             title={t('Block command-line import')}
             description={t(
