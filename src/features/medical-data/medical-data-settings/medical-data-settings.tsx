@@ -105,7 +105,7 @@ export const MedicalDataSettings = () => {
                     ))}
                     <Typography.Paragraph className="text-xs">
                         {t(
-                            'At startup, asks GitHub whether newer signed rules exist for this model, and also newer dictation rules. Nothing is downloaded without your click, and your own edits are kept.'
+                            'At startup, asks GitHub (or else the Plumed relay) whether newer signed rules exist for this model, and also newer dictation rules. Nothing is downloaded without your click, and your own edits are kept.'
                         )}
                     </Typography.Paragraph>
                     <Typography.Paragraph className="text-xs" data-testid="medical-data-last-check">

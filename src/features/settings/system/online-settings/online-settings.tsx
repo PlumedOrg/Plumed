@@ -46,7 +46,7 @@ export const OnlineSettings = () => {
                     {medicalDataAvailable && (
                         <li>
                             {t(
-                                'Medical rules updates (below): at every start, then once a day if it stays open, Plumed asks GitHub whether newer signed medical lists exist. Off unless you agreed; nothing is downloaded without your click.'
+                                'Medical rules updates (below): at every start, then once a day if it stays open, Plumed asks GitHub (or else the Plumed relay) whether newer signed medical lists exist. Off unless you agreed; nothing is downloaded without your click.'
                             )}
                         </li>
                     )}

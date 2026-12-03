@@ -92,7 +92,7 @@ Toutes sauf l'adresse d'écoute peuvent être définies dans `.env`, `docker-com
 
 ### Versions de l'application
 
-Le même service relaie aussi les versions publiées de l'application, pour que la mise à jour automatique fonctionne là où github.com est bloqué (`models/src/releases.rs`, schéma dans `protocol/src/releases.rs`, partagé avec l'application). L'application interroge d'abord GitHub et n'utilise ces routes qu'en cas d'échec :
+Le même service relaie aussi les versions publiées de l'application, pour que la mise à jour automatique (et celle des règles médicales et de dictée, publiées dans les versions `medical-data` et `dictation-rules`) fonctionne là où github.com est bloqué (`models/src/releases.rs`, schéma dans `protocol/src/releases.rs`, partagé avec l'application). L'application interroge d'abord GitHub et n'utilise ces routes qu'en cas d'échec :
 
 - `GET /releases/latest/download/latest.json` : le manifeste de mise à jour de la dernière version stable, depuis `https://github.com/PlumedOrg/Plumed/releases/latest/download/latest.json`.
 - `GET /releases/download/<tag>/<asset>` : un fichier d'une version, depuis `https://github.com/PlumedOrg/Plumed/releases/download/<tag>/<asset>`. L'application réécrit vers cette route l'URL de l'installeur trouvée dans `latest.json` lorsqu'elle s'est rabattue sur le relais.

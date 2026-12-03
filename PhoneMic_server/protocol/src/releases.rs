@@ -1,7 +1,8 @@
 //! The Plumed app releases on GitHub, and the URL scheme of their routes on
 //! the Plumed model relay (`plumed-models`), which the app's updater falls
 //! back to when GitHub is unreachable. Shared by the relay and the app
-//! (`src-tauri/src/app_update.rs`). Written with Claude Code.
+//! (`src-tauri/src/app_update.rs`, and `src-tauri/src/medical/data_update.rs`
+//! for the `medical-data` and `dictation-rules` releases). Written with Claude Code.
 //!
 //! A relay path is the GitHub path without the `/<owner>/<name>` prefix, so
 //! the app turns a GitHub release URL into a relay URL by swapping the base:

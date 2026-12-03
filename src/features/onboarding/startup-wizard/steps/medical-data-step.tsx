@@ -28,7 +28,7 @@ export const MedicalDataStep = ({ onNext }: StepProps) => {
             icon={DatabaseZap}
             title={t('Check for medical rules updates?')}
             description={t(
-                'At each start, then once a day if Plumed stays open, it can check on GitHub whether newer medical correction lists are available: model correction rules, sound-alike word groups and medical vocabulary.'
+                'At each start, then once a day if Plumed stays open, it can check on GitHub (or else on the Plumed relay) whether newer medical correction lists are available: model correction rules, sound-alike word groups and medical vocabulary.'
             )}
             footer={
                 <>

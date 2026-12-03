@@ -5,15 +5,20 @@
 //! check (at startup, then daily) only runs once the user agreed to it, and
 //! fetches only the small signed manifests, with no identifier and no
 //! cookie; nothing else is downloaded without a click. A set can also be
-//! installed from files downloaded by hand, with the same checks. Written
+//! installed from files downloaded by hand, with the same checks. Files
+//! come from GitHub, else from the Plumed relays (see [`sources`]). Written
 //! with Claude Code.
 
 use super::data_set::{
-    self, diff::FileDiff, manifest::Manifest, ActiveData, DictationData, Kind, SetError, Spec,
-    StagedFile,
+    self,
+    diff::FileDiff,
+    manifest::{Manifest, ManifestFile},
+    ActiveData, DictationData, Kind, SetError, Spec, StagedFile,
 };
+use crate::model::download::relay_bases;
 use crate::settings::AppSettings;
 use log::warn;
+use plumed_relay_protocol::releases::{ReleaseFile, GITHUB_URL};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,10 +26,6 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
-/// Followed by the release name (`medical-data/`): releases that must never
-/// be the "latest" one (the app updater reads
-/// `releases/latest/download/latest.json`).
-const RELEASES_URL: &str = "https://github.com/PlumedOrg/Plumed/releases/download/";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 /// Per file: the dictionary rules are about 10 MB, institutional networks slow.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
@@ -69,8 +70,10 @@ impl SetKind {
         with_kind!(self, K => K::SPEC)
     }
 
-    fn release_url(self) -> String {
-        format!("{RELEASES_URL}{}/", self.spec().name)
+    /// The release carrying the set (`medical-data`), which must never be the
+    /// "latest" one (the app updater reads `releases/latest/download/latest.json`).
+    fn release(self) -> &'static str {
+        self.spec().name
     }
 
     fn active_version(self) -> String {
@@ -273,6 +276,59 @@ impl CheckResult {
     }
 }
 
+/// A place the release files are downloaded from.
+#[derive(Debug, Clone)]
+struct Source {
+    base: String,
+    /// github.com, whose paths start with the repository; the relays' do not.
+    github: bool,
+}
+
+impl Source {
+    fn url(&self, release: &str, file: &str) -> String {
+        let file = ReleaseFile::Asset {
+            tag: release.to_owned(),
+            asset: file.to_owned(),
+        };
+        let path = match self.github {
+            true => file.github_path(),
+            false => file.path(),
+        };
+        format!("{}{path}", self.base.trim_end_matches('/'))
+    }
+}
+
+/// GitHub, then each Plumed relay in order (they stream the same release
+/// files from GitHub, for networks blocking github.com). Safe: every file is
+/// checked against the signed manifest, so a relay can at worst hide an update.
+fn sources() -> Vec<Source> {
+    let relays = relay_bases().into_iter().map(|base| Source {
+        base: base.to_owned(),
+        github: false,
+    });
+    std::iter::once(Source {
+        base: GITHUB_URL.to_owned(),
+        github: true,
+    })
+    .chain(relays)
+    .collect()
+}
+
+/// The failures of the sources tried so far, logged as they come.
+#[derive(Default)]
+struct Failures(Vec<String>);
+
+impl Failures {
+    fn push(&mut self, source: &Source, error: String) {
+        warn!("{} failed: {error}", source.base);
+        self.0.push(format!("{}: {error}", source.base));
+    }
+
+    fn into_error(self) -> String {
+        self.0.join("; ")
+    }
+}
+
 /// Streams `url` to `on_chunk`, refusing more than `max` bytes. Returns the
 /// byte count.
 async fn fetch(
@@ -313,26 +369,12 @@ async fn fetch_small(client: &reqwest::Client, url: &str, max: u64) -> Result<Ve
 async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, SetError> {
     let key = data_set::public_key().ok_or("Data updates are not available")?;
     let app_version = data_set::app_version().ok_or("No app data folder")?;
-    let (spec, url) = (kind.spec(), kind.release_url());
-    let client = crate::utils::http::client(&url, CHECK_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
-    let bytes = fetch_small(
-        &client,
-        &format!("{url}{}", spec.manifest_file),
-        data_set::manifest::MAX_MANIFEST_SIZE,
-    )
-    .await?;
-    let signature = fetch_small(
-        &client,
-        &format!("{url}{}", spec.signature_file),
-        data_set::manifest::MAX_SIGNATURE_SIZE,
-    )
-    .await?;
-    let signature = String::from_utf8(signature).map_err(|e| e.to_string())?;
+    let (bytes, signature) = first_manifest(&sources(), kind.spec(), kind.release()).await?;
     let active = tauri::async_runtime::spawn_blocking(move || kind.active_version())
         .await
         .map_err(|e| e.to_string())?;
     let (manifest, newer) =
-        data_set::checked_manifest(spec, key, &bytes, &signature, app_version, &active)?;
+        data_set::checked_manifest(kind.spec(), key, &bytes, &signature, app_version, &active)?;
     Ok(newer.then_some(Pending {
         kind,
         manifest,
@@ -341,6 +383,42 @@ async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, SetError> {
         prompt: false,
         staged: None,
     }))
+}
+
+/// The manifest of a set and its signature, both from the first of `sources`
+/// that serves them (never mixed: they must match).
+async fn first_manifest(
+    sources: &[Source],
+    spec: &Spec,
+    release: &str,
+) -> Result<(Vec<u8>, String), String> {
+    let mut failures = Failures::default();
+    for source in sources {
+        match fetch_manifest(spec, release, source).await {
+            Ok(found) => return Ok(found),
+            Err(e) => failures.push(source, e),
+        }
+    }
+    Err(failures.into_error())
+}
+
+/// The manifest of a set and its signature, both from `source`.
+async fn fetch_manifest(
+    spec: &Spec,
+    release: &str,
+    source: &Source,
+) -> Result<(Vec<u8>, String), String> {
+    let url = source.url(release, spec.manifest_file);
+    let client = crate::utils::http::client(&url, CHECK_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
+    let bytes = fetch_small(&client, &url, data_set::manifest::MAX_MANIFEST_SIZE).await?;
+    let signature = fetch_small(
+        &client,
+        &source.url(release, spec.signature_file),
+        data_set::manifest::MAX_SIGNATURE_SIZE,
+    )
+    .await?;
+    let signature = String::from_utf8(signature).map_err(|e| e.to_string())?;
+    Ok((bytes, signature))
 }
 
 /// How long to wait before each new check when the signature does not match
@@ -555,8 +633,9 @@ struct DownloadProgress<'a> {
 }
 
 impl DownloadProgress<'_> {
-    fn add(&mut self, bytes: usize) {
-        self.downloaded += bytes as u64;
+    /// Negative when a failed attempt takes its bytes back.
+    fn add(&mut self, bytes: i64) {
+        self.downloaded = self.downloaded.saturating_add_signed(bytes);
         let percent = (self.downloaded * 100).checked_div(self.total);
         if percent != self.last_percent {
             self.last_percent = percent;
@@ -579,24 +658,70 @@ async fn download_files(
     staging: &Path,
     progress: &mut DownloadProgress<'_>,
 ) -> Result<(), String> {
-    let url = kind.release_url();
-    let client = crate::utils::http::client(&url, DOWNLOAD_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
+    download_files_from(
+        &sources(),
+        kind.release(),
+        manifest,
+        staging,
+        &mut |bytes| progress.add(bytes),
+    )
+    .await
+}
+
+/// [`download_files`] from `sources`, staying on the source that worked for
+/// the next files. A file failing on one source starts over from the next,
+/// and `on_bytes` gets the bytes of the failed attempt back (negative).
+async fn download_files_from(
+    sources: &[Source],
+    release: &str,
+    manifest: &Manifest,
+    staging: &Path,
+    on_bytes: &mut impl FnMut(i64),
+) -> Result<(), String> {
+    let mut first = 0;
     for file in &manifest.files {
-        let mut staged = StagedFile::create(staging, file)?;
-        fetch(
-            &client,
-            &format!("{url}{}", file.name),
-            file.size,
-            |chunk| {
-                staged.write(chunk)?;
-                progress.add(chunk.len());
-                Ok(())
-            },
-        )
-        .await?;
-        staged.finish()?;
+        let mut failures = Failures::default();
+        let mut done = false;
+        for (at, source) in sources.iter().enumerate().skip(first) {
+            match download_file(source, release, file, staging, on_bytes).await {
+                Ok(()) => {
+                    (first, done) = (at, true);
+                    break;
+                }
+                Err(e) => failures.push(source, e),
+            }
+        }
+        if !done {
+            return Err(failures.into_error());
+        }
     }
     Ok(())
+}
+
+/// Downloads `file` from `source` into `staging`, checked as it arrives.
+async fn download_file(
+    source: &Source,
+    release: &str,
+    file: &ManifestFile,
+    staging: &Path,
+    on_bytes: &mut impl FnMut(i64),
+) -> Result<(), String> {
+    let url = source.url(release, &file.name);
+    let client = crate::utils::http::client(&url, DOWNLOAD_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
+    let mut staged = StagedFile::create(staging, file)?;
+    let mut received = 0i64;
+    let result = fetch(&client, &url, file.size, |chunk| {
+        staged.write(chunk)?;
+        received += chunk.len() as i64;
+        on_bytes(chunk.len() as i64);
+        Ok(())
+    })
+    .await;
+    let result = result.and_then(|_| Ok(staged.finish()?));
+    if result.is_err() {
+        on_bytes(-received);
+    }
+    result
 }
 
 /// Runs one install at a time (download or manual install).
@@ -941,6 +1066,110 @@ mod tests {
             .await
             .unwrap_err()
             .contains("larger than announced"));
+    }
+
+    /// A source serving `files` under release `rules` (relay paths).
+    async fn source(files: Vec<(&str, &[u8])>) -> Source {
+        let files = files
+            .into_iter()
+            .map(|(name, body)| (format!("/releases/download/rules/{name}"), body.to_vec()))
+            .collect();
+        let addr = crate::utils::test_server::files(files).await;
+        Source {
+            base: format!("http://{addr}"),
+            github: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_manifest_comes_from_the_next_source_when_one_fails() {
+        let spec = SetKind::Dictation.spec();
+        let down = source(vec![]).await;
+        let manifest: &[u8] = b"{}";
+        let up = source(vec![
+            (spec.manifest_file, manifest),
+            (spec.signature_file, b"signed"),
+        ])
+        .await;
+        let got = first_manifest(&[down, up], spec, "rules").await;
+        assert_eq!(got, Ok((manifest.to_vec(), "signed".to_string())));
+    }
+
+    #[tokio::test]
+    async fn the_manifest_and_its_signature_never_come_from_two_sources() {
+        let spec = SetKind::Dictation.spec();
+        let only_manifest = source(vec![(spec.manifest_file, b"{}")]).await;
+        let only_signature = source(vec![(spec.signature_file, b"signed")]).await;
+        let got = first_manifest(&[only_manifest, only_signature], spec, "rules").await;
+        assert!(got.is_err(), "{got:?}");
+    }
+
+    #[tokio::test]
+    async fn each_file_is_downloaded_from_the_first_source_serving_it() {
+        let (a, b): (&[u8], &[u8]) = (b"first file", b"second file");
+        let entry = |name: &str, body: &[u8]| ManifestFile {
+            name: name.to_string(),
+            sha256: data_set::manifest::sha256_hex(body),
+            size: body.len() as u64,
+        };
+        let manifest = Manifest {
+            version: "2026.12.03.1".to_string(),
+            model: String::new(),
+            min_app_version: "0.1.0".to_string(),
+            notes: String::new(),
+            files: vec![entry("a.csv", a), entry("b.csv", b)],
+        };
+        // The first source serves a corrupted first file, so its bytes are
+        // counted, then taken back.
+        let corrupted = source(vec![("a.csv", b"first fiLe")]).await;
+        let good = source(vec![("a.csv", a), ("b.csv", b)]).await;
+        let staging = std::env::temp_dir().join(format!("plumed-staging-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&staging).unwrap();
+        let mut downloaded = 0i64;
+        let result = download_files_from(
+            &[corrupted, good],
+            "rules",
+            &manifest,
+            &staging,
+            &mut |bytes| downloaded += bytes,
+        )
+        .await;
+        let written = (
+            std::fs::read(staging.join("a.csv")),
+            std::fs::read(staging.join("b.csv")),
+        );
+        std::fs::remove_dir_all(&staging).unwrap();
+        assert_eq!(result, Ok(()));
+        assert_eq!(written.0.unwrap(), a);
+        assert_eq!(written.1.unwrap(), b);
+        assert_eq!(downloaded, (a.len() + b.len()) as i64);
+    }
+
+    #[tokio::test]
+    async fn a_file_no_source_serves_fails_the_download_with_every_error() {
+        let manifest = Manifest {
+            version: "2026.12.03.1".to_string(),
+            model: String::new(),
+            min_app_version: "0.1.0".to_string(),
+            notes: String::new(),
+            files: vec![ManifestFile {
+                name: "a.csv".to_string(),
+                sha256: data_set::manifest::sha256_hex(b"x"),
+                size: 1,
+            }],
+        };
+        let (one, two) = (source(vec![]).await, source(vec![]).await);
+        let bases = (one.base.clone(), two.base.clone());
+        let staging = std::env::temp_dir().join(format!("plumed-staging-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&staging).unwrap();
+        let result =
+            download_files_from(&[one, two], "rules", &manifest, &staging, &mut |_| {}).await;
+        std::fs::remove_dir_all(&staging).unwrap();
+        let error = result.unwrap_err();
+        assert!(
+            error.contains(&bases.0) && error.contains(&bases.1),
+            "{error}"
+        );
     }
 
     #[test]

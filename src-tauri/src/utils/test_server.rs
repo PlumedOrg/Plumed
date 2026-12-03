@@ -38,3 +38,31 @@ pub(crate) fn chunked_answer(body: &[u8]) -> Vec<u8> {
     answer.extend_from_slice(b"0\r\n\r\n");
     answer
 }
+
+/// Serves each of `files` (path, body) with a `200 OK` and anything else with
+/// a `404`, one request per connection, until the test ends.
+pub(crate) async fn files(files: Vec<(String, Vec<u8>)>) -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let read = sock.read(&mut buf).await.unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]);
+            let path = request.split(' ').nth(1).unwrap_or_default();
+            let answer = match files.iter().find(|(p, _)| p == path) {
+                Some((_, body)) => {
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    [head.as_bytes(), body].concat()
+                }
+                None => b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .to_vec(),
+            };
+            let _ = sock.write_all(&answer).await;
+        }
+    });
+    addr
+}
