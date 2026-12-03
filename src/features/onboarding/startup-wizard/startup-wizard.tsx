@@ -8,9 +8,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Page } from '@/components/page';
 import { useTranslation } from '@/i18n';
 import { useModelDownload } from '@/features/model/hooks/use-model-download';
+import { useModelDownloads } from '@/features/model/hooks/use-model-downloads';
+import { ModelDownloadsDialog } from '@/features/model/model-downloads-dialog/model-downloads-dialog';
+import { ModelDownloadsList } from '@/features/model/model-downloads-list/model-downloads-list';
 import { AppSettings } from '@/features/settings/settings.types';
 import { getDueSteps, StartupStep } from '../startup-prompts.helpers';
-import { DownloadDialog } from './download-dialog/download-dialog';
+import { DownloadFailure } from './download-failure/download-failure';
 import { MedicalDataStep } from './steps/medical-data-step';
 import { ModelStep } from './steps/model-step';
 import { TelemetryStep } from './steps/telemetry-step';
@@ -21,9 +24,11 @@ import { UpdateChannelStep } from './steps/update-channel-step';
 // while its question is unanswered, so existing users are not asked again.
 // The dialog cannot be dismissed: each step has its own way to answer or
 // postpone. Once done, a user who never opened the tutorial lands on it.
-// The model download started by the model step is owned here: if it is still
-// running (or failed) when the last step is answered, a blocking progress
-// dialog takes over until the model is there.
+// It also owns the downloads dialog that blocks the app while any model
+// downloads: while the wizard is open, the downloads show at its bottom
+// instead. The model download started by the model step is owned here: if it
+// failed when the last step is answered, the downloads dialog offers Retry or
+// another model until the model is there.
 export const StartupWizard = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -32,6 +37,8 @@ export const StartupWizard = () => {
     const [index, setIndex] = useState(0);
     const [open, setOpen] = useState(false);
     const download = useModelDownload(() => {});
+    const downloads = useModelDownloads();
+    // The wizard ended while the model step's download was not done yet.
     const [downloadOpen, setDownloadOpen] = useState(false);
     // The variant the model step asked for, null once it is installed or
     // given up: it decides whether the end of the wizard waits for it.
@@ -139,11 +146,18 @@ export const StartupWizard = () => {
 
     return (
         <>
-            <DownloadDialog
-                open={downloadOpen}
-                download={download}
-                onRetry={retryDownload}
-                onChooseAnother={chooseAnotherModel}
+            <ModelDownloadsDialog
+                downloads={downloads}
+                hidden={open}
+                failure={
+                    downloadOpen && !download.running && download.error != null ? (
+                        <DownloadFailure
+                            error={download.error}
+                            onRetry={retryDownload}
+                            onChooseAnother={chooseAnotherModel}
+                        />
+                    ) : null
+                }
             />
             <Dialog open={open}>
                 <DialogContent
@@ -175,6 +189,11 @@ export const StartupWizard = () => {
                             ))}
                         </div>
                     </div>
+                    {downloads.length > 0 && (
+                        <div className="border-t border-border pt-3">
+                            <ModelDownloadsList downloads={downloads} />
+                        </div>
+                    )}
                     {steps.length > 1 && (
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <Page.SecondaryButton

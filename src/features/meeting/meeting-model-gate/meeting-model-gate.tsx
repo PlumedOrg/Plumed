@@ -5,22 +5,27 @@ import { Page } from '@/components/page';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { useModelDownload } from '@/features/model/hooks/use-model-download';
-import { ModelDownloadProgress } from '@/features/model/model-download-progress/model-download-progress';
+import { useModelDownloads } from '@/features/model/hooks/use-model-downloads';
 import { downloadErrorMessage, formatBytes } from '@/features/model/model.helpers';
 import { ModelVariantStatus } from '@/features/model/types';
 
 const downloadMeetingModel = (variant: string) => invoke<ModelVariantStatus[]>('download_meeting_model', { variant });
 
 // Plumed fork (written with Claude Code): the meeting needs the speaker
-// diarization and voice models, downloaded on demand the first time.
+// diarization and voice models. Plumed downloads them at startup; this offers
+// the download again when that failed or was cancelled. The progress is in the
+// downloads dialog.
 export const MeetingModelGate = ({ children }: { children: ReactNode }) => {
     const { t, i18n } = useTranslation();
     const [models, setModels] = useState<ModelVariantStatus[] | null>(null);
     const download = useModelDownload<ModelVariantStatus[]>(setModels, downloadMeetingModel);
 
+    const downloadsRunning = useModelDownloads().length;
+
+    // read again whenever a download ends (the startup one included)
     useEffect(() => {
         invoke<ModelVariantStatus[]>('get_meeting_models_status').then(setModels);
-    }, []);
+    }, [downloadsRunning]);
 
     if (models == null) {
         return null;
@@ -29,7 +34,7 @@ export const MeetingModelGate = ({ children }: { children: ReactNode }) => {
     if (missing.length === 0) {
         return <>{children}</>;
     }
-    // one after the other: the backend downloads a single model at a time
+    // one after the other: the backend downloads one Réunion model at a time
     const downloadMissing = async () => {
         for (const model of missing) {
             if (!(await download.start(model.id))) {
@@ -51,17 +56,14 @@ export const MeetingModelGate = ({ children }: { children: ReactNode }) => {
                     }
                 )}
             </Typography.Paragraph>
-            {download.running ? (
-                <>
-                    <ModelDownloadProgress progress={download.progress} />
-                    <Page.SecondaryButton onClick={download.cancel}>{t('Cancel')}</Page.SecondaryButton>
-                </>
-            ) : (
-                <Page.PrimaryButton onClick={() => void downloadMissing()} data-testid="meeting-model-download">
-                    <Download />
-                    {t('Download')}
-                </Page.PrimaryButton>
-            )}
+            <Page.PrimaryButton
+                onClick={() => void downloadMissing()}
+                disabled={download.running}
+                data-testid="meeting-model-download"
+            >
+                <Download />
+                {t('Download')}
+            </Page.PrimaryButton>
             {!download.running && download.error != null && (
                 <Typography.Paragraph className="text-sm text-red-400">
                     {downloadErrorMessage(download.error, t, i18n.language)}

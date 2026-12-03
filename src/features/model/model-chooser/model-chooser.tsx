@@ -7,7 +7,6 @@ import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { ExperimentalModelDialog } from '../experimental-model-dialog/experimental-model-dialog';
 import { useModelDownload } from '../hooks/use-model-download';
-import { ModelDownloadProgress } from '../model-download-progress/model-download-progress';
 import { downloadErrorMessage, formatBytes, sourceLabel } from '../model.helpers';
 import { ModelStatus, ModelVariantStatus } from '../types';
 
@@ -24,7 +23,7 @@ const initialChoice = (status: ModelStatus): string =>
     status.active ?? status.downloading ?? status.variants.find((v) => v.installed != null)?.id ?? status.recommended;
 
 // Plumed fork (written with Claude Code): the model catalog with the actions
-// on the chosen variant (download, resume, cancel, use, delete). No check
+// on the chosen variant (download, resume, use, delete). No check
 // button: every file is hashed as it downloads, and a model that fails to load
 // is checked in full (`model::manager`). Shared
 // by the first launch dialog and the settings.
@@ -109,12 +108,9 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
     };
 
     const actions = (v: ModelVariantStatus) => {
+        // its progress and Cancel button are in the downloads dialog
         if (downloading) {
-            return (
-                <Button variant="secondary" size="sm" onClick={download.cancel} data-testid="model-cancel">
-                    {t('Cancel')}
-                </Button>
-            );
+            return null;
         }
         if (v.installed == null) {
             if (hideDownload) {
@@ -198,8 +194,6 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
                     </button>
                 ))}
             </div>
-
-            {downloading && <ModelDownloadProgress progress={download.progress} />}
 
             {!downloading && download.error != null && (
                 <Typography.Paragraph className="text-sm text-red-400" data-testid="model-error">

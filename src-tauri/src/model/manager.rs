@@ -1,9 +1,11 @@
 //! What the model commands do with the app (Plumed fork, written with Claude
-//! Code): one download at a time, the active choice, and reloading the
+//! Code): one speech model download at a time (the Réunion models download
+//! alongside it, see `downloads`), the active choice, and reloading the
 //! engine when the model in use changes.
 
 use super::catalog::{self, Variant};
-use super::download::{self, DownloadError, Endpoints};
+use super::download::DownloadError;
+use super::downloads;
 use super::memory;
 use super::store::{self, Source};
 use super::Model;
@@ -11,9 +13,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::watch;
 
-const PROGRESS_EVENT: &str = "model-download-progress";
 /// The installed or active model changed (download, switch, delete, damage).
 const CHANGED_EVENT: &str = "model-status-changed";
 
@@ -46,10 +46,10 @@ pub struct ModelStatus {
     pub variants: Vec<VariantStatus>,
 }
 
-/// The running download: its variant and how to cancel it.
-static RUNNING: Mutex<Option<(&'static str, watch::Sender<bool>)>> = Mutex::new(None);
+/// The speech model being downloaded (cancelled through `downloads`).
+static RUNNING: Mutex<Option<&'static str>> = Mutex::new(None);
 
-fn running() -> std::sync::MutexGuard<'static, Option<(&'static str, watch::Sender<bool>)>> {
+fn running() -> std::sync::MutexGuard<'static, Option<&'static str>> {
     RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -71,7 +71,7 @@ pub fn status(app: &AppHandle) -> ModelStatus {
     ModelStatus {
         active: model.active_variant().map(|v| v.id),
         dev: model.is_dev(),
-        downloading: running().as_ref().map(|(id, _)| *id),
+        downloading: *running(),
         recommended: catalog::recommended(memory::total_memory()).id,
         variants,
     }
@@ -109,27 +109,20 @@ pub async fn download(app: &AppHandle, id: &str) -> Result<ModelStatus, Download
     Ok(status(app))
 }
 
-/// Downloads `variant` into `root`, one download at a time, with progress
-/// events and cancellation.
+/// Downloads the speech model `variant` into `root`, one at a time.
 async fn fetch(
     app: &AppHandle,
     root: &std::path::Path,
     variant: &'static Variant,
 ) -> Result<(), DownloadError> {
-    let cancel = {
+    {
         let mut running = running();
         if running.is_some() {
             return Err(DownloadError::Busy);
         }
-        let (sender, receiver) = watch::channel(false);
-        *running = Some((variant.id, sender));
-        receiver
-    };
-    let progress_app = app.clone();
-    let result = download::download(root, variant, &Endpoints::public(), cancel, |p| {
-        let _ = progress_app.emit(PROGRESS_EVENT, p);
-    })
-    .await;
+        *running = Some(variant.id);
+    }
+    let result = downloads::run(app, root, variant).await;
     *running() = None;
     result.map(|_| ())
 }
@@ -149,33 +142,32 @@ pub fn auxiliary_dir(app: &AppHandle, variant: &'static Variant) -> Option<PathB
 /// page's own button waits for it instead of writing the same files.
 static AUXILIARY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Downloads the missing auxiliary models in the background from startup,
-/// so the Réunion page is ready when opened. Quiet: no progress event and not
-/// under the speech model's one-download lock, so both run in parallel (the
-/// auxiliary models are small next to a speech model). A failure is only
-/// logged; the page offers the download again.
+/// Downloads the missing auxiliary models from startup, so the Réunion page
+/// is ready when opened. Shown in the download dialog like every download,
+/// but not under the speech model's one-download lock, so both run in
+/// parallel. A failure or a cancel is only logged; the page offers the
+/// download again.
 pub fn prefetch_auxiliary(app: &AppHandle) {
     let Ok(root) = root(app) else {
         return;
     };
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _guard = AUXILIARY_LOCK.lock().await;
         for variant in catalog::AUXILIARY {
             if store::installed_source(&root, variant).is_some() {
                 continue;
             }
-            // never cancelled: the sender lives until the download ends
-            let (_never, cancel) = watch::channel(false);
-            match download::download(&root, variant, &Endpoints::public(), cancel, |_| {}).await {
-                Ok(_) => log::info!("Downloaded the {} model in the background", variant.id),
-                Err(e) => log::warn!("Background download of {} failed: {e:?}", variant.id),
+            match downloads::run(&app, &root, variant).await {
+                Ok(_) => log::info!("Downloaded the {} model at startup", variant.id),
+                Err(e) => log::warn!("Startup download of {} failed: {e:?}", variant.id),
             }
         }
     });
 }
 
 /// Downloads an auxiliary model, unless the prefetch got it meanwhile; the
-/// speech model in use is unchanged.
+/// speech model in use is unchanged, and a speech download may run meanwhile.
 pub async fn download_auxiliary(
     app: &AppHandle,
     variant: &'static Variant,
@@ -183,15 +175,9 @@ pub async fn download_auxiliary(
     let root = root(app).map_err(|detail| DownloadError::Io { detail })?;
     let _guard = AUXILIARY_LOCK.lock().await;
     if store::installed_source(&root, variant).is_none() {
-        fetch(app, &root, variant).await?;
+        downloads::run(app, &root, variant).await?;
     }
     Ok(variant_status(Some(&root), variant))
-}
-
-pub fn cancel() {
-    if let Some((_, sender)) = running().as_ref() {
-        let _ = sender.send(true);
-    }
 }
 
 /// Makes the installed `id` the model in use.
@@ -233,10 +219,7 @@ async fn reload_engine(app: &AppHandle) -> Result<(), String> {
 /// Deletes the files of `id` (installed or partly downloaded).
 pub async fn delete(app: &AppHandle, id: &str) -> Result<ModelStatus, String> {
     let variant = find(id)?;
-    if running()
-        .as_ref()
-        .is_some_and(|(running, _)| *running == variant.id)
-    {
+    if downloads::is_running(variant.id) {
         return Err("This model is being downloaded".to_owned());
     }
     let root = root(app)?;

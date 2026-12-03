@@ -48,3 +48,13 @@ export type ModelDownloadError =
     | { kind: 'busy' }
     | { kind: 'unavailable' }
     | { kind: 'io'; detail: string };
+
+/** A model download running now (`get_model_downloads`, `model-downloads` event). */
+export interface RunningModelDownload {
+    variant: string;
+    name: string;
+    /** Bytes. */
+    size: number;
+    /** Null until the first bytes arrive. */
+    progress: ModelDownloadProgress | null;
+}

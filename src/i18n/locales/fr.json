@@ -828,5 +828,8 @@
     "{{count}} rule(s)": "{{count}} règles",
     "{{count}} word(s) of the personal dictionary": "{{count}} mots du dictionnaire personnel",
     "{{count}} text template(s) on": "{{count}} textes types activés",
-    "Removes capitalization and punctuation for transcriptions of {{count}} word(s) or fewer.": "Supprime les majuscules et la ponctuation pour les transcriptions de {{count}} mots ou moins."
+    "Removes capitalization and punctuation for transcriptions of {{count}} word(s) or fewer.": "Supprime les majuscules et la ponctuation pour les transcriptions de {{count}} mots ou moins.",
+    "Cancel the download of {{name}}": "Annuler le téléchargement de {{name}}",
+    "Downloading models": "Téléchargement des modèles",
+    "Plumed downloads these models only once. The app is available again as soon as they are done.": "Plumed ne télécharge ces modèles qu'une seule fois. L'application est de nouveau disponible dès qu'ils sont terminés."
 }

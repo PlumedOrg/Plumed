@@ -13,7 +13,7 @@ La page **Réunion** (barre latérale) transcrit une réunion de 4 heures au plu
 
 ## Démarrer
 
-1. Les modèles de distinction des intervenants et de reconnaissance des voix (environ 134 Mo) sont téléchargés en arrière-plan dès le premier démarrage. S'ils manquent encore (par exemple sans connexion), cliquer sur **Télécharger**.
+1. Les modèles de distinction des intervenants et de reconnaissance des voix (environ 134 Mo) sont téléchargés dès le premier démarrage, en même temps que le modèle de reconnaissance vocale, dans une fenêtre qui affiche leur progression. S'ils manquent encore (par exemple sans connexion), cliquer sur **Télécharger**.
 2. Choisir la source :
    - **Microphone** ;
    - **Son de l'ordinateur + micro**, pour une visioconférence : ce que joue l'ordinateur est enregistré avec votre micro. Mettez un casque, sinon les autres participants sont entendus deux fois (par les haut-parleurs puis par le micro). Sous Linux, cela utilise `parec` (paquet `pulseaudio-utils`) ; sous macOS, il faut macOS 14.6 ou plus récent, et autoriser l'enregistrement audio du système la première fois ;

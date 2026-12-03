@@ -1,4 +1,5 @@
 use crate::model::download::DownloadError;
+use crate::model::downloads;
 use crate::model::manager::{self, ModelStatus};
 use crate::model::Model;
 use std::sync::Arc;
@@ -28,9 +29,15 @@ pub async fn download_model(app: AppHandle, variant: String) -> Result<ModelStat
     manager::download(&app, &variant).await
 }
 
+/// Every model download running now (speech and Réunion models).
 #[command]
-pub fn cancel_model_download() {
-    manager::cancel();
+pub fn get_model_downloads() -> Vec<downloads::Running> {
+    downloads::list()
+}
+
+#[command]
+pub fn cancel_model_download(variant: String) {
+    downloads::cancel(&variant);
 }
 
 #[command]

@@ -9,6 +9,7 @@ permissions = [
     "allow-get-model-status",
     "allow-download-model",
     "allow-cancel-model-download",
+    "allow-get-model-downloads",
     "allow-get-meeting-models-status",
     "allow-download-meeting-model",
     "allow-toggle-dictation-from-app",

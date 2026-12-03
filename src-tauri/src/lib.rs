@@ -463,6 +463,7 @@ pub fn run() {
             get_model_status,
             download_model,
             cancel_model_download,
+            get_model_downloads,
             get_meeting_models_status,
             download_meeting_model,
             toggle_dictation_from_app,
