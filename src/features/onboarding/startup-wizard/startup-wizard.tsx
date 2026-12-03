@@ -88,6 +88,11 @@ export const StartupWizard = () => {
     }, [t, steps, open]);
 
     const startDownload = (variant: string) => {
+        // Back to the model step then Continue: the first download goes on
+        // (shown at the bottom of the wizard, it can be cancelled there).
+        if (download.running) {
+            return;
+        }
         downloadVariant.current = variant;
         void download.start(variant).then((done) => {
             if (done) {
