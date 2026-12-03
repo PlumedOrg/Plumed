@@ -240,11 +240,6 @@ pub(crate) mod tests {
             folder_name(&catalog::VARIANTS[0]),
             "ultra-v1-int8-ce5160b5dcc9"
         );
-        // Unchanged since v2 was the only model, so existing installs keep it.
-        assert_eq!(
-            folder_name(catalog::find("ultra-int8").unwrap()),
-            "ultra-int8-675b4b8d7ee9"
-        );
     }
 
     #[test]
@@ -322,6 +317,8 @@ pub(crate) mod tests {
 
         fs::write(root.join(ACTIVE_FILE), r#"{"variant":"gone"}"#).unwrap();
         assert!(active(&root).is_none(), "no longer in the catalog");
+        fs::write(root.join(ACTIVE_FILE), r#"{"variant":"ultra-int8"}"#).unwrap();
+        assert!(active(&root).is_none(), "UltiMed v2, replaced by v2.1");
     }
 
     #[test]
@@ -329,7 +326,8 @@ pub(crate) mod tests {
         let root = temp_root();
         let current = variant_dir(&root, &catalog::VARIANTS[0]);
         let auxiliary = variant_dir(&root, &catalog::DIARIZATION);
-        let old = root.join("ultra-int8-000000000000");
+        // An UltiMed v2 install, gone from the catalog since v2.1 replaced it.
+        let old = root.join("ultra-int8-675b4b8d7ee9");
         fs::create_dir_all(&current).unwrap();
         fs::create_dir_all(&auxiliary).unwrap();
         fs::create_dir_all(&old).unwrap();

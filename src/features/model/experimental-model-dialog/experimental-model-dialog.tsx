@@ -11,7 +11,7 @@ interface ExperimentalModelDialogProps {
 }
 
 // Plumed fork (written with Claude Code): the warning shown when an
-// experimental model (UltiMed v2) is picked in the model chooser.
+// experimental model (UltiMed v2.1) is picked in the model chooser.
 export const ExperimentalModelDialog = ({ name, onKeep, onChooseAnyway }: ExperimentalModelDialogProps) => {
     const { t } = useTranslation();
     return (
@@ -33,7 +33,7 @@ export const ExperimentalModelDialog = ({ name, onKeep, onChooseAnyway }: Experi
                     </div>
                     <DialogDescription>
                         {t(
-                            '{{name}} is an experimental version: it often produces much worse results than UltiMed v1. Stick to UltiMed v1 until v2 is fixed or v3 is released.',
+                            '{{name}} is an experimental version, still being evaluated against UltiMed v1 (v2, which it replaces, often produced much worse results). Stick to UltiMed v1 unless you want to try it.',
                             { name: name ?? '' }
                         )}
                     </DialogDescription>

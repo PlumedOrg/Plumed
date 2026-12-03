@@ -10,8 +10,8 @@
 //! variant is installed under those local names whatever its quantization.
 
 use plumed_relay_protocol::models::{
-    ModelRepo, CAMPPLUS_VOICES, NEMOTRON_DIARIZATION, ULTIMED_V1_ULTRA, ULTIMED_V2_REDUX,
-    ULTIMED_V2_ULTRA,
+    ModelRepo, CAMPPLUS_VOICES, NEMOTRON_DIARIZATION, ULTIMED_V1_ULTRA, ULTIMED_V2_1_ULTRA,
+    ULTIMED_V2_REDUX,
 };
 use serde::Serialize;
 
@@ -64,10 +64,10 @@ pub const ULTRA_V1: Family = Family {
     repo: ULTIMED_V1_ULTRA,
 };
 
-pub const ULTRA: Family = Family {
-    id: "ultra",
-    name: "UltiMed v2 Ultra",
-    repo: ULTIMED_V2_ULTRA,
+pub const ULTRA_V2_1: Family = Family {
+    id: "ultra-v2.1",
+    name: "UltiMed v2.1 Ultra",
+    repo: ULTIMED_V2_1_ULTRA,
 };
 
 pub const REDUX: Family = Family {
@@ -107,18 +107,22 @@ const V1_DECODER_INT8: ModelFile = ModelFile {
     local_name: DECODER,
 };
 
-const ULTRA_DECODER_INT8: ModelFile = ModelFile {
+// TODO: the v2.1 sizes and SHA-256 come from the local release build of
+// 2026-12-03; check them against the files on the hub once the upload is done.
+const V2_1_DECODER_INT8: ModelFile = ModelFile {
     path: "int8/decoder_joint-model.int8.onnx",
     size: 18_203_490,
-    sha256: "e1070b64c54a42c14172a6c8ee7e61e56dc92fdb7c4691da46b3944aa844de23",
+    sha256: "6af91234ded61c8ebfd1ae92b8d40c6492d19eae598f246a6c2633420228da6d",
     local_name: DECODER,
 };
 
 /// Every variant, in the order the UI lists them (the first available one
-/// is the default, see `recommended`). v1 comes first; v2 is experimental (it
-/// often does much worse than v1), so it is listed last and warned about. The v2 ids keep their original names
-/// ("ultra-int8", "ultra-w4a8") so existing installs keep their model. Every
-/// model uses the same medical data (rules mined from v2, see `MODEL_ID`).
+/// is the default, see `recommended`). v1 comes first; v2.1 (the retrain that
+/// replaced v2, which often did much worse than v1) is experimental until it
+/// is benchmarked against v1, so it is listed last and warned about. A v2
+/// install ("ultra-int8", "ultra-w4a8") is no longer in the catalog, so it
+/// counts as no model installed. Every model uses the same medical data (rules
+/// mined from v2, see `MODEL_ID`).
 pub const VARIANTS: &[Variant] = &[
     Variant {
         id: "ultra-v1-int8",
@@ -161,43 +165,45 @@ pub const VARIANTS: &[Variant] = &[
         experimental: false,
     },
     Variant {
-        id: "ultra-int8",
-        family: &ULTRA,
-        name: "UltiMed v2 int8",
-        summary: "often much worse than v1 for now",
+        id: "ultra-v2.1-int8",
+        family: &ULTRA_V2_1,
+        name: "UltiMed v2.1 int8",
+        summary: "still being evaluated against v1",
         files: &[
             ModelFile {
                 path: "int8/encoder-model.int8.onnx",
-                size: 649_431_593,
-                sha256: "837c1689edd757b69f52b562b50667ab53f8d2693d58645108702c6621ca3fbd",
+                size: 649_431_592,
+                sha256: "d3b52eab89cb0358ed8b5b9562c475c2fbb8f102cec0d8aa99b34156513247fc",
                 local_name: ENCODER,
             },
-            ULTRA_DECODER_INT8,
+            V2_1_DECODER_INT8,
             NEMO128,
             VOCAB,
             CONFIG,
         ],
-        available: true,
+        // TODO: true once ULTIMED_V2_1_ULTRA pins the uploaded revision.
+        available: false,
         experimental: true,
     },
     Variant {
-        id: "ultra-w4a8",
-        family: &ULTRA,
-        name: "UltiMed v2 w4a8",
-        summary: "often much worse than v1 for now",
+        id: "ultra-v2.1-w4a8",
+        family: &ULTRA_V2_1,
+        name: "UltiMed v2.1 w4a8",
+        summary: "still being evaluated against v1",
         files: &[
             ModelFile {
                 path: "w4a8/encoder-model.w4a8.onnx",
-                size: 383_355_483,
-                sha256: "5de4e3498dd6ba5595e0e0166aa595c01e088c4982b73b49dc9c480ef167fd51",
+                size: 383_355_482,
+                sha256: "da2f0a91d4e5693a0fff7d3abd3d4fc24abf10bfcfea93a7a7ff89b68497df82",
                 local_name: ENCODER,
             },
-            ULTRA_DECODER_INT8,
+            V2_1_DECODER_INT8,
             NEMO128,
             VOCAB,
             CONFIG,
         ],
-        available: true,
+        // TODO: true once ULTIMED_V2_1_ULTRA pins the uploaded revision.
+        available: false,
         experimental: true,
     },
     // TODO: ONNX Runtime 1.31 runs the redux w2a8 encoder (1.23 refused its
@@ -394,11 +400,12 @@ mod tests {
         assert!(VARIANTS[first_experimental..]
             .iter()
             .all(|v| v.experimental));
-        // int8: 668 MB, w4a8: 402 MB, for v1 and v2 alike
+        // int8: 668 MB, w4a8: 402 MB, for v1 and v2.1 alike (v2.1 encoders
+        // are one byte smaller)
         assert_eq!(VARIANTS[0].total_size(), 667_868_883);
         assert_eq!(VARIANTS[1].total_size(), 401_792_773);
-        assert_eq!(find("ultra-int8").unwrap().total_size(), 667_868_883);
-        assert_eq!(find("ultra-w4a8").unwrap().total_size(), 401_792_773);
+        assert_eq!(find("ultra-v2.1-int8").unwrap().total_size(), 667_868_882);
+        assert_eq!(find("ultra-v2.1-w4a8").unwrap().total_size(), 401_792_772);
     }
 
     /// The dev fallback model (`scripts/fetch-ultimed-model.sh`) must be the

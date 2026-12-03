@@ -200,7 +200,7 @@ mod tests {
             arch: "x86_64",
             install_kind: Some("deb".to_string()),
             language: "fr".to_string(),
-            model: "ultra-int8",
+            model: "ultra-v1-int8",
         }
     }
 

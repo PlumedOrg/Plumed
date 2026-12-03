@@ -13,17 +13,28 @@ pub struct ModelRepo {
     pub revision: &'static str,
 }
 
-/// UltiMed v1, "ultra" family (int8 and w4a8 encoders): the default while v2
-/// is still being evaluated.
+/// UltiMed v1, "ultra" family (int8 and w4a8 encoders): the default while
+/// v2.1 is still being evaluated.
 pub const ULTIMED_V1_ULTRA: ModelRepo = ModelRepo {
     repo: "Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v1-onnx",
     revision: "ce5160b5dcc9481fae31a98c3ae0e94c6f12326d",
 };
 
-/// UltiMed v2, "ultra" family (int8 and w4a8 encoders).
+/// UltiMed v2, "ultra" family. No longer in the app's catalog (v2.1 replaced
+/// it), kept here only so the relay still serves released apps that offer it.
+/// The hub renamed the repository to the v2.1 id below and redirects this one.
 pub const ULTIMED_V2_ULTRA: ModelRepo = ModelRepo {
     repo: "Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v2-onnx",
     revision: "675b4b8d7ee9f3ee15a273e3037f76ddc3e730bb",
+};
+
+/// UltiMed v2.1, "ultra" family (int8 and w4a8 encoders): the retrain that
+/// replaces v2, experimental until it is benchmarked against v1.
+pub const ULTIMED_V2_1_ULTRA: ModelRepo = ModelRepo {
+    repo: "Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v2.1-onnx",
+    // TODO: pin the commit of the finished v2.1 upload. Until then the catalog
+    // marks the v2.1 variants unavailable, so nothing downloads this revision.
+    revision: "0000000000000000000000000000000000000000",
 };
 
 /// UltiMed v2, "redux" family (experimental, w2a8 encoder).
@@ -52,6 +63,7 @@ pub const CAMPPLUS_VOICES: ModelRepo = ModelRepo {
 /// `PLUMED_MODELS_REPOS` if the deployment overrides it).
 pub const MODEL_REPOS: &[ModelRepo] = &[
     ULTIMED_V1_ULTRA,
+    ULTIMED_V2_1_ULTRA,
     ULTIMED_V2_ULTRA,
     ULTIMED_V2_REDUX,
     NEMOTRON_DIARIZATION,
@@ -133,18 +145,18 @@ mod tests {
     #[test]
     fn urls_follow_the_documented_schemes() {
         assert_eq!(
-            relay_path(&ULTIMED_V2_ULTRA, "int8/x.onnx"),
-            "/models/Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v2-onnx/int8/x.onnx\
-             ?revision=675b4b8d7ee9f3ee15a273e3037f76ddc3e730bb"
+            relay_path(&ULTIMED_V1_ULTRA, "int8/x.onnx"),
+            "/models/Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v1-onnx/int8/x.onnx\
+             ?revision=ce5160b5dcc9481fae31a98c3ae0e94c6f12326d"
         );
         assert_eq!(
             hub_path(
-                ULTIMED_V2_ULTRA.repo,
-                ULTIMED_V2_ULTRA.revision,
+                ULTIMED_V1_ULTRA.repo,
+                ULTIMED_V1_ULTRA.revision,
                 "vocab.txt"
             ),
-            "/Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v2-onnx\
-             /resolve/675b4b8d7ee9f3ee15a273e3037f76ddc3e730bb/vocab.txt"
+            "/Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v1-onnx\
+             /resolve/ce5160b5dcc9481fae31a98c3ae0e94c6f12326d/vocab.txt"
         );
     }
 
