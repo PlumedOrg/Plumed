@@ -1,0 +1,3 @@
+# Plumed 1.9.2 (2026-12-04)
+
+- **Messages d'erreur de téléchargement plus précis** : quand le modèle ne peut être téléchargé ni depuis Hugging Face ni depuis les relais de Plumed, le message indique désormais, pour chaque source, le code HTTP renvoyé (par exemple `HTTP 403`) ou la vraie cause (délai dépassé, connexion refusée, nom de domaine introuvable, proxy demandant une authentification, certificat refusé), au lieu du seul « error sending request for url ». Il en va de même pour la vérification des mises à jour de l'application et des règles. Recopiez ce message dans votre signalement de bug : il permet de comprendre ce qui bloque sur votre réseau.
