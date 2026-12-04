@@ -14,6 +14,8 @@ export const PLUMED_NEW_ISSUE_URL = `${PLUMED_REPO_URL}/issues/new`;
 const plumedAddress = (user: string): string => [user, 'plumed.fr'].join('@');
 /** Where bug reports can be emailed instead of a GitHub issue (bug report dialog). */
 export const PLUMED_BUG_EMAIL = plumedAddress('bug');
+/** General contact address (About page; plumed.fr and the privacy policy spell it out). */
+export const PLUMED_CONTACT_EMAIL = plumedAddress('contact');
 /** The documentation on plumed.fr (sources in website/), no trailing slash. */
 export const PLUMED_DOCS_URL = 'https://plumed.fr/docs';
 /** Plumed's phone microphone relay, built in (same as `DEFAULT_RELAY` in `remote_mic/client.rs`, the default `AppSettings::remote_mic_url`; phonemic.plumed.olicorne.org is its automatic fallback). */

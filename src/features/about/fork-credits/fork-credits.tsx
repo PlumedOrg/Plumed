@@ -1,6 +1,6 @@
 import { ExternalLink } from '@/components/external-link';
 import { useTranslation } from '@/i18n';
-import { INTERHOP_URL } from '@/utils/plumed-links';
+import { INTERHOP_URL, PLUMED_CONTACT_EMAIL } from '@/utils/plumed-links';
 
 // Plumed fork credits (written with Claude Code). The text lives here in
 // both languages rather than in fr.json, so upstream locale files stay
@@ -20,6 +20,7 @@ const GRAMMALECTE_SOURCE = 'https://grammalecte.net/zip/Grammalecte-fr-v2.3.0.zi
 interface CreditsText {
     intro: [string, string, string];
     support: string;
+    contact: string;
     dataTitle: string;
     drugRules: [string, string];
     dictationRules: string;
@@ -35,6 +36,7 @@ const TEXT: Record<'fr' | 'en', CreditsText> = {
             '.',
         ],
         support: 'Supported by ',
+        contact: 'Contact: ',
         dataTitle: 'Bundled medical rules:',
         drugRules: [
             'Drug and medical term fix rules: ',
@@ -56,6 +58,7 @@ const TEXT: Record<'fr' | 'en', CreditsText> = {
             '.',
         ],
         support: "Avec le soutien d'",
+        contact: 'Contact : ',
         dataTitle: 'Règles médicales incluses :',
         drugRules: [
             'Règles de correction des médicaments et termes médicaux : ',
@@ -97,6 +100,10 @@ export const ForkCredits = () => {
                     InterHop.org
                 </ExternalLink>
                 .
+            </p>
+            <p>
+                {text.contact}
+                <span className="font-medium text-foreground select-all">{PLUMED_CONTACT_EMAIL}</span>
             </p>
             <div>
                 <p>{text.dataTitle}</p>
