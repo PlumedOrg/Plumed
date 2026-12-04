@@ -221,6 +221,28 @@ async fn tries_each_relay_in_order_and_stays_on_the_one_that_works() {
 }
 
 #[tokio::test]
+async fn a_failure_names_each_source_with_its_http_status_or_cause() {
+    let (mut endpoints, _) = serve(|seen, _| match is_relay(seen) {
+        true => Reply::Status(403),
+        false => Reply::Status(502),
+    })
+    .await;
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let refused = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    endpoints.relays.push(refused.clone());
+    let hub = endpoints.hub.trim_start_matches("http://").to_owned();
+    let Err(DownloadError::Network { detail }) = run(&temp_root(), &endpoints).await else {
+        panic!("expected a network error");
+    };
+    let refused = refused.trim_start_matches("http://");
+    let expected_start = format!("{hub}: HTTP 502; {hub}: HTTP 403; {refused}: ");
+    assert!(detail.starts_with(&expected_start), "{detail}");
+    assert!(detail.to_lowercase().contains("refused"), "{detail}");
+    assert!(!detail.contains("error sending request"), "{detail}");
+}
+
+#[tokio::test]
 async fn resumes_a_partial_file_with_a_range_request() {
     let (endpoints, log) = serve(|_, _| Reply::File).await;
     let root = temp_root();

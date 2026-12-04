@@ -101,26 +101,13 @@ fn probes() -> Vec<Probe> {
     list
 }
 
-/// The innermost cause of a request error ("dns error: ...", "connection
-/// refused"), more telling than reqwest's "error sending request for url".
-fn error_text(error: &reqwest::Error) -> String {
-    if error.is_timeout() {
-        return "timeout".to_owned();
-    }
-    let mut cause: &dyn std::error::Error = error;
-    while let Some(next) = cause.source() {
-        cause = next;
-    }
-    cause.to_string()
-}
-
 async fn check(probe: &Probe) -> Result<(), String> {
     let client = http::client(&probe.url, TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
     let response = client
         .get(&probe.url)
         .send()
         .await
-        .map_err(|e| error_text(&e))?;
+        .map_err(|e| http::error_cause(&e))?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!("HTTP {}", status.as_u16()));
@@ -128,7 +115,7 @@ async fn check(probe: &Probe) -> Result<(), String> {
     match probe.expect {
         Expect::Success => Ok(()),
         Expect::Healthy => {
-            let body = response.text().await.map_err(|e| error_text(&e))?;
+            let body = response.text().await.map_err(|e| http::error_cause(&e))?;
             match body.trim() == HEALTHY {
                 true => Ok(()),
                 false => Err("unexpected answer (proxy or captive portal?)".to_owned()),

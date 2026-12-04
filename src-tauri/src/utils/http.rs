@@ -68,3 +68,48 @@ fn builder(
         .redirect(redirect)
         .user_agent(user_agent)
 }
+
+/// Why a request failed, for messages a user can send back: `timeout`, else
+/// the chain of causes below reqwest's "error sending request for url (...)",
+/// which says nothing by itself ("client error (Connect): tcp connect error:
+/// Connection refused (os error 111)", "... tunnel error: proxy authorization
+/// required"). A cause already quoted by the one above it is skipped.
+pub fn error_cause(error: &reqwest::Error) -> String {
+    if error.is_timeout() {
+        return "timeout".to_owned();
+    }
+    let mut parts: Vec<String> = Vec::new();
+    let mut cause = std::error::Error::source(error);
+    while let Some(current) = cause {
+        let text = current.to_string();
+        if !parts.last().is_some_and(|above| above.contains(&text)) {
+            parts.push(text);
+        }
+        cause = current.source();
+    }
+    match parts.is_empty() {
+        true => error.to_string(),
+        false => parts.join(": "),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_refused_connection_says_so_instead_of_error_sending_request() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        let error = client(&url, Duration::from_secs(5), "test", 0)
+            .unwrap()
+            .get(&url)
+            .send()
+            .await
+            .unwrap_err();
+        let cause = error_cause(&error);
+        assert!(cause.to_lowercase().contains("refused"), "{cause}");
+        assert!(!cause.contains("error sending request"), "{cause}");
+    }
+}

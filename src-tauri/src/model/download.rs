@@ -63,6 +63,15 @@ impl DownloadError {
             detail: e.to_string(),
         }
     }
+
+    /// What went wrong with one source, for `Endpoints::every_source_failed`.
+    fn short(&self) -> String {
+        match self {
+            Self::Network { detail } => detail.clone(),
+            Self::Checksum { file } => format!("{file} damaged"),
+            other => format!("{other:?}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -98,6 +107,31 @@ impl Endpoints {
     /// The base urls of every source: the hub (route 0), then the relays.
     fn bases(&self) -> impl Iterator<Item = &str> {
         std::iter::once(self.hub.as_str()).chain(self.relays.iter().map(String::as_str))
+    }
+
+    /// `route`'s base without its scheme (`huggingface.co`), to name it in
+    /// error messages.
+    fn label(&self, route: usize) -> &str {
+        let base = self.bases().nth(route).unwrap_or_default();
+        base.split_once("://")
+            .map_or(base, |(_, rest)| rest)
+            .trim_end_matches('/')
+    }
+
+    /// The error once every source gave up on a file: the last source's, but
+    /// a network error lists each source's last failure ("huggingface.co:
+    /// HTTP 403; models.plumed.fr: timeout; ..."), so a user's screenshot
+    /// tells which source failed and how.
+    fn every_source_failed(&self, mut failures: Vec<(usize, DownloadError)>) -> DownloadError {
+        let detail = failures
+            .iter()
+            .map(|(route, e)| format!("{}: {}", self.label(*route), e.short()))
+            .collect::<Vec<_>>()
+            .join("; ");
+        match failures.pop() {
+            Some((_, DownloadError::Network { .. })) | None => DownloadError::Network { detail },
+            Some((_, other)) => other,
+        }
     }
 
     fn url(&self, route: usize, variant: &Variant, file: &ModelFile) -> String {
@@ -289,12 +323,11 @@ impl<F: FnMut(Progress)> Job<'_, F> {
             }
         }
         let partial = store::partial_path(dir, file.local_name);
-        let mut last_error = DownloadError::Network {
-            detail: "no source tried".to_owned(),
-        };
+        let mut failures = Vec::new();
         // The hub first, then each relay, staying on a relay once there.
         for route in self.route..self.clients.len() {
             self.route = route;
+            let mut last_error = None;
             for attempt in 0..ATTEMPTS {
                 if attempt > 0 {
                     self.pause(self.endpoints.backoff * 2u32.pow(attempt - 1))
@@ -305,12 +338,13 @@ impl<F: FnMut(Progress)> Job<'_, F> {
                     Err(Failure::Fatal(e)) => return Err(e),
                     Err(Failure::Retry(e)) => {
                         log::warn!("Model download of {} failed: {e:?}", file.path);
-                        last_error = e;
+                        last_error = Some(e);
                     }
                 }
             }
+            failures.extend(last_error.map(|e| (route, e)));
         }
-        Err(last_error)
+        Err(self.endpoints.every_source_failed(failures))
     }
 
     /// Waits `delay` unless cancelled meanwhile.
@@ -369,7 +403,7 @@ impl<F: FnMut(Progress)> Job<'_, F> {
     ) -> Result<T, Failure> {
         tokio::select! {
             result = future => result.map_err(|e| Failure::Retry(DownloadError::Network {
-                detail: e.to_string(),
+                detail: crate::utils::http::error_cause(&e),
             })),
             _ = self.cancel.wait_for(|c| *c) => Err(Failure::Fatal(DownloadError::Cancelled)),
         }
