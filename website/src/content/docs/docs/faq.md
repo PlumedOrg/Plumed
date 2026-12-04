@@ -59,13 +59,13 @@ Utilisez votre téléphone : avec [PhoneMic](/docs/fonctionnalites/phonemic/), i
 
 ## Que faire si j'ai un problème ?
 
-Consultez la page [Dépannage](/docs/depannage/), qui couvre les problèmes les plus courants. Si elle ne suffit pas, signalez le problème sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose) ou via [olicorne.org/fr/contact](https://olicorne.org/fr/contact).
+Consultez la page [Dépannage](/docs/depannage/), qui couvre les problèmes les plus courants. Si elle ne suffit pas, signalez le problème sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose) ou par e-mail : `contact` suivi de l'arobase (@) puis `plumed.fr`.
 
 ## Plumed reconnaît mal un mot que j'utilise souvent. Que faire ?
 
 Ajoutez-le au **dictionnaire personnel** (**Paramètres > Corrections > Dictionnaire personnel**) : il sera favorisé pendant la reconnaissance et écrit avec votre orthographe. Pour un nom de médicament mal reconnu, une [règle de correction](/docs/fonctionnalites/corrections/#règles-de-correction) convient mieux. Pour redicter un seul mot, le [contexte pour les dictées courtes](/docs/fonctionnalites/dictees-courtes/) aide le modèle.
 
-Si l'erreur revient malgré tout, signalez-la : ouvrez un ticket sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose) si vous avez un compte, sinon écrivez-moi via [olicorne.org/fr/contact](https://olicorne.org/fr/contact). Chaque retour permet d'améliorer Plumed pour tout le monde.
+Si l'erreur revient malgré tout, signalez-la : ouvrez un ticket sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose) si vous avez un compte, sinon écrivez-moi à `contact` suivi de l'arobase (@) puis `plumed.fr`. Chaque retour permet d'améliorer Plumed pour tout le monde.
 
 ## Puis-je retrouver mes réglages sur un autre ordinateur ?
 
