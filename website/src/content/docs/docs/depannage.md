@@ -29,7 +29,12 @@ Plumed n'est pas signé par un certificat payant. Voir les instructions de [l'in
 
 ## Signaler un problème
 
-Ouvrez un ticket sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose). Joignez si possible les journaux de l'application : **Paramètres > Avancé > Niveau de log**, puis le bouton qui ouvre le dossier des logs.
+Cliquez sur **Signaler un bug** en bas de la barre latérale. La fenêtre qui s'ouvre affiche des informations de débogage (version, système, principaux réglages, et quels serveurs de Plumed sont joignables depuis votre réseau), sans dictée, audio ni donnée personnelle. Copiez-les dans votre signalement, puis :
+
+- **Ouvrir un ticket GitHub** ouvre le formulaire avec ces informations déjà remplies ;
+- ou cliquez sur **E-mail**, qui copie l'adresse où envoyer votre signalement, et collez ces informations dans votre e-mail.
+
+Vous pouvez aussi ouvrir un ticket directement sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose). Joignez si possible les journaux de l'application : **Paramètres > Avancé > Niveau de log**, puis le bouton qui ouvre le dossier des logs.
 
 :::caution
 Aux niveaux **Debug** et **Trace**, les journaux peuvent contenir le texte de vos dictées. Relisez-les avant de les partager, et revenez ensuite au niveau par défaut.

@@ -831,5 +831,16 @@
     "Removes capitalization and punctuation for transcriptions of {{count}} word(s) or fewer.": "Supprime les majuscules et la ponctuation pour les transcriptions de {{count}} mots ou moins.",
     "Cancel the download of {{name}}": "Annuler le téléchargement de {{name}}",
     "Downloading models": "Téléchargement des modèles",
-    "Plumed downloads these models only once. The app is available again as soon as they are done.": "Plumed ne télécharge ces modèles qu'une seule fois. L'application est de nouveau disponible dès qu'ils sont terminés."
+    "Plumed downloads these models only once. The app is available again as soon as they are done.": "Plumed ne télécharge ces modèles qu'une seule fois. L'application est de nouveau disponible dès qu'ils sont terminés.",
+    "reachable": "accessible",
+    "probably blocked ({{error}})": "probablement bloqué ({{error}})",
+    "Email address {{email}} copied. Paste the debug information in your email too.": "Adresse {{email}} copiée. Collez aussi les informations de débogage dans votre e-mail.",
+    "Please include the debug information below in your report: it helps find the problem. It contains no dictation, audio or personal data.": "Merci de joindre à votre signalement les informations de débogage ci-dessous : elles aident à trouver le problème. Elles ne contiennent ni dictée, ni audio, ni donnée personnelle.",
+    "Testing the connections to GitHub, Hugging Face and the Plumed servers...": "Test des connexions à GitHub, Hugging Face et aux serveurs de Plumed...",
+    "The debug information could not be gathered.": "Les informations de débogage n'ont pas pu être rassemblées.",
+    "Connections": "Connexions",
+    "Debug information": "Informations de débogage",
+    "Email: {{email}}": "E-mail : {{email}}",
+    "Open a GitHub issue": "Ouvrir un ticket GitHub",
+    "Bug report: opening \"Report a bug\" tests whether GitHub, Hugging Face and the Plumed relays answer, with a plain download and no identifier, so the report can say which ones are blocked.": "Signalement de bug : ouvrir « Signaler un bug » teste si GitHub, Hugging Face et les relais de Plumed répondent, par un simple téléchargement sans identifiant, pour que le signalement indique ceux qui sont bloqués."
 }

@@ -7,6 +7,13 @@ export const PLUMED_MEDICAL_DATA_RELEASE_URL = `${PLUMED_RELEASES_URL}/tag/medic
 /** The signed dictation rules sets (a newer `dictation_rules.csv`), same distribution as the medical rules. */
 export const PLUMED_DICTATION_RULES_RELEASE_URL = `${PLUMED_RELEASES_URL}/tag/dictation-rules`;
 export const PLUMED_NEW_ISSUE_URL = `${PLUMED_REPO_URL}/issues/new`;
+/**
+ * An address at plumed.fr, joined at run time so the public repository never
+ * holds an address that crawlers harvest.
+ */
+const plumedAddress = (user: string): string => [user, 'plumed.fr'].join('@');
+/** Where bug reports can be emailed instead of a GitHub issue (bug report dialog). */
+export const PLUMED_BUG_EMAIL = plumedAddress('bug');
 /** The documentation on plumed.fr (sources in website/), no trailing slash. */
 export const PLUMED_DOCS_URL = 'https://plumed.fr/docs';
 /** Plumed's phone microphone relay, built in (same as `DEFAULT_RELAY` in `remote_mic/client.rs`, the default `AppSettings::remote_mic_url`; phonemic.plumed.olicorne.org is its automatic fallback). */

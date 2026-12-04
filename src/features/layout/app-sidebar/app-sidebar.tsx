@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useState } from 'react';
 import { Home, Settings, Info, Bug, SpellCheck, GraduationCap, Users, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
@@ -21,7 +22,8 @@ import { Separator } from '@/components/separator';
 import { useTranslation } from '@/i18n';
 import appIcon from '@/assets/app-icon.png';
 import { ExternalLink } from '@/components/external-link';
-import { AUTHOR_URL, INTERHOP_URL, PLUMED_NEW_ISSUE_URL } from '@/utils/plumed-links';
+import { AUTHOR_URL, INTERHOP_URL } from '@/utils/plumed-links';
+import { BugReportDialog } from '@/features/bug-report/bug-report-dialog';
 import { useTutorialProgress } from '@/features/tutorial/tutorial-progress';
 import { useMeetingRunning } from '@/features/meeting/hooks/use-meeting-running';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/tooltip';
@@ -117,6 +119,7 @@ export const AppSidebar = () => {
     const version = useGetVersion();
     const { isChecking, checkNow, medicalOffer, closeMedicalOffer } = useCheckAppUpdateNow({ alsoMedicalData: true });
     const offer = useAppUpdateOffer();
+    const [bugReportOpen, setBugReportOpen] = useState(false);
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
 
@@ -143,15 +146,16 @@ export const AppSidebar = () => {
             </SidebarContent>
             <SidebarFooter className="bg-background ">
                 <PageItems items={getBottomItems(t)} />
-                <a
-                    href={PLUMED_NEW_ISSUE_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-muted-foreground text-xs hover:text-foreground transition-colors flex items-center gap-2 px-2"
+                <button
+                    type="button"
+                    onClick={() => setBugReportOpen(true)}
+                    className="text-muted-foreground text-xs hover:text-foreground transition-colors flex items-center gap-2 px-2 cursor-pointer"
+                    data-testid="report-bug"
                 >
                     <Bug className="w-4 h-4" />
                     <span>{t('Report a bug')}</span>
-                </a>
+                </button>
+                <BugReportDialog open={bugReportOpen} onOpenChange={setBugReportOpen} />
                 <Link
                     to="/settings"
                     hash="about"

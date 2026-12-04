@@ -55,6 +55,11 @@ export const OnlineSettings = () => {
                             'PhoneMic, only if you turn it on, carries the audio of your phone through a relay, encrypted end to end.'
                         )}
                     </li>
+                    <li>
+                        {t(
+                            'Bug report: opening "Report a bug" tests whether GitHub, Hugging Face and the Plumed relays answer, with a plain download and no identifier, so the report can say which ones are blocked.'
+                        )}
+                    </li>
                     {telemetryAvailable && (
                         <li>
                             {t(

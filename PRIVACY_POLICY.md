@@ -1,6 +1,6 @@
 # Politique de confidentialité (Plumed)
 
-**Dernière mise à jour :** 3 décembre 2026
+**Dernière mise à jour :** 4 décembre 2026
 
 Plumed est une application de bureau de reconnaissance vocale libre, qui place la confidentialité au premier plan. Elle est conçue pour fonctionner sans connexion internet et pour garder vos données vocales sur votre appareil.
 
@@ -121,6 +121,7 @@ Plumed peut accéder au réseau uniquement pour :
 - **Télécharger les modèles de distinction des intervenants et de reconnaissance des voix de la page Réunion** (au démarrage tant qu'ils manquent, dans une fenêtre qui permet de l'annuler, ou lorsque vous cliquez sur « Télécharger » sur cette page ; mêmes sources et mêmes vérifications que le modèle de reconnaissance vocale)
 - **PhoneMic, le microphone distant** (uniquement après que vous l'avez activé et cliqué sur « Connecter un téléphone » ; voir plus haut)
 - **Les statistiques d'utilisation anonymes** (uniquement si vous les avez acceptées ; voir plus haut)
+- **Tester les connexions pour un signalement de bug** (uniquement lorsque vous ouvrez la fenêtre « Signaler un bug ») : Plumed vérifie si GitHub, Hugging Face et les relais de Plumed (`models.plumed.fr`, `models.plumed.olicorne.org`, `turn.plumed.fr`, `phonemic.plumed.olicorne.org`) répondent, par un simple téléchargement d'un petit fichier, sans identifiant. Les informations de débogage affichées (version, système, principaux réglages, résultat de ces tests) ne sont envoyées nulle part : c'est vous qui choisissez de les copier dans un ticket GitHub ou un e-mail.
 - **Vérifier les mises à jour des données médicales** (au lancement puis une fois par jour, depuis GitHub ou, si GitHub est inaccessible, depuis le relais de Plumed, uniquement après que vous l'avez accepté au premier lancement ou avec « Rechercher les mises à jour des règles médicales au démarrage et chaque jour » ; aucun identifiant, cookie ou donnée d'utilisation n'est envoyé) et **les télécharger** (uniquement lorsque vous cliquez sur « Télécharger »)
 
 Les vérifications de mises à jour n'incluent ni votre audio ni vos transcriptions.
