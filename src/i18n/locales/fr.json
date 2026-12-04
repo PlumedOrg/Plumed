@@ -842,5 +842,7 @@
     "Debug information": "Informations de débogage",
     "Email: {{email}}": "E-mail : {{email}}",
     "Open a GitHub issue": "Ouvrir un ticket GitHub",
-    "Bug report: opening \"Report a bug\" tests whether GitHub, Hugging Face and the Plumed relays answer, with a plain download and no identifier, so the report can say which ones are blocked.": "Signalement de bug : ouvrir « Signaler un bug » teste si GitHub, Hugging Face et les relais de Plumed répondent, par un simple téléchargement sans identifiant, pour que le signalement indique ceux qui sont bloqués."
+    "Bug report: opening \"Report a bug\" tests whether GitHub, Hugging Face and the Plumed relays answer, with a plain download and no identifier, so the report can say which ones are blocked.": "Signalement de bug : ouvrir « Signaler un bug » teste si GitHub, Hugging Face et les relais de Plumed répondent, par un simple téléchargement sans identifiant, pour que le signalement indique ceux qui sont bloqués.",
+    "Never include patient data.": "Ne joignez jamais de données de patients.",
+    "No names, dates of birth or dictated text about a patient, not even in a screenshot: GitHub issues are public, and an email is not a secure channel for health data.": "Ni nom, ni date de naissance, ni texte dicté concernant un patient, pas même dans une capture d'écran : les tickets GitHub sont publics, et un e-mail n'est pas un canal sécurisé pour des données de santé."
 }
