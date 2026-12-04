@@ -18,7 +18,8 @@ use crate::formatting_rules::BuiltInOptions;
 use crate::settings::AppSettings;
 use chrono::{Local, NaiveDate};
 use log::{info, warn};
-use payload::{count_bucket, known_value, Environment, FeatureFlags};
+use payload::{count_bucket, known_value};
+pub(crate) use payload::{Environment, FeatureFlags};
 use serde_json::Value;
 use state::TelemetryState;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,7 +69,7 @@ fn today() -> NaiveDate {
     Local::now().date_naive()
 }
 
-fn environment(app: &AppHandle, settings: &AppSettings) -> Environment {
+pub(crate) fn environment(app: &AppHandle, settings: &AppSettings) -> Environment {
     Environment {
         version: app.package_info().version.to_string(),
         update_channel: settings.app_update_channel.as_str(),
@@ -82,7 +83,7 @@ fn environment(app: &AppHandle, settings: &AppSettings) -> Environment {
     }
 }
 
-fn feature_flags(app: &AppHandle, settings: &AppSettings) -> FeatureFlags {
+pub(crate) fn feature_flags(app: &AppHandle, settings: &AppSettings) -> FeatureFlags {
     let defaults = crate::medical::default_formatting_rules();
     let (rule_count, built_in) = crate::formatting_rules::load(app)
         .map(|formatting| {

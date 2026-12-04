@@ -105,6 +105,7 @@ permissions = [
     "allow-set-grammar-rules",
     "allow-reset-grammar-rules",
     "allow-get-medical-data-status",
+    "allow-get-bug-report",
     "allow-get-medical-data-offer",
     "allow-dismiss-medical-data-offer",
     "allow-skip-medical-data-version",

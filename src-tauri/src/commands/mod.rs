@@ -1,4 +1,5 @@
 pub mod app_update;
+pub mod bug_report;
 pub mod clipboard;
 pub mod dictation;
 pub mod dictionary;
@@ -22,6 +23,7 @@ pub mod telemetry;
 pub mod tutorial;
 
 pub use app_update::*;
+pub use bug_report::*;
 pub use clipboard::*;
 pub use dictation::*;
 pub use dictionary::*;

@@ -2,6 +2,7 @@
 
 mod app_update;
 mod audio;
+mod bug_report;
 pub mod cli;
 mod clipboard;
 mod commands;
@@ -559,6 +560,7 @@ pub fn run() {
             set_grammar_rules,
             reset_grammar_rules,
             get_medical_data_status,
+            get_bug_report,
             get_medical_data_offer,
             dismiss_medical_data_offer,
             skip_medical_data_version,
