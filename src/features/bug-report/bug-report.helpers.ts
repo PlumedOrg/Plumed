@@ -19,10 +19,10 @@ const ISSUE_TEMPLATE = 'bug_report.yml';
 
 /**
  * A new GitHub issue on the bug report form with the version and the debug
- * information (in the "Debug logs" field) already filled in. Blank issues are
+ * information (in the "Informations de débogage" field) already filled in. Blank issues are
  * disabled (`config.yml`), so the template must be named.
  */
 export const newIssueUrl = (version: string, toml: string): string => {
-    const params = new URLSearchParams({ template: ISSUE_TEMPLATE, version, logs: toml });
+    const params = new URLSearchParams({ template: ISSUE_TEMPLATE, version, debug: toml });
     return `${PLUMED_NEW_ISSUE_URL}?${params.toString()}`;
 };

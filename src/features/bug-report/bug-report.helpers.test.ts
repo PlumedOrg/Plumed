@@ -8,6 +8,6 @@ describe('newIssueUrl', () => {
         expect(url.origin + url.pathname).toBe('https://github.com/PlumedOrg/Plumed/issues/new');
         expect(url.searchParams.get('template')).toBe('bug_report.yml');
         expect(url.searchParams.get('version')).toBe('1.9.0');
-        expect(url.searchParams.get('logs')).toBe(toml);
+        expect(url.searchParams.get('debug')).toBe(toml);
     });
 });
