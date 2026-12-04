@@ -37,6 +37,12 @@ Toutes : le texte est écrit là où se trouve le curseur, que ce soit un logici
 
 Windows, macOS (13.4 ou plus récent) ou Linux. La reconnaissance utilise le processeur, sans carte graphique nécessaire. Les dictées courtes sont transcrites en une fraction de seconde sur un ordinateur récent, un peu plus sur une machine ancienne.
 
+## Plumed fonctionne-t-il sur un téléphone (Android, iPhone) ?
+
+Non, Plumed est une application pour ordinateur. Votre téléphone peut en revanche lui servir de micro grâce à [PhoneMic](/docs/fonctionnalites/phonemic/).
+
+Si vous pensez qu'une version pour téléphone serait utile et pouvez expliquer pourquoi (dans quelle situation vous l'utiliseriez, ce que PhoneMic ne permet pas), [écrivez-moi](https://olicorne.org/fr/contact).
+
 ## Puis-je utiliser Plumed dans une autre langue que le français ?
 
 En partie. Le modèle d'origine est [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA, qui reconnaît 25 langues européennes. Je l'ai ré-entraîné sur le jeu de données [UltiMed](https://github.com/UltiMed-Org) pour améliorer le français médical, puis Plumed a reçu de nombreuses optimisations pour le français médical, dont des règles de correction écrites en dur.
