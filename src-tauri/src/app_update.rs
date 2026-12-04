@@ -139,10 +139,10 @@ async fn fetch_listing(url: &str) -> Result<Vec<Release>, String> {
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
-        .map_err(|e| e.to_string())?
+        .map_err(|e| crate::utils::http::error_cause(&e))?
         .json()
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| crate::utils::http::error_cause(&e))
 }
 
 /// The `latest.json` the channel follows.

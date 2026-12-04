@@ -337,7 +337,11 @@ async fn fetch(
     max: u64,
     mut on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
 ) -> Result<u64, String> {
-    let mut response = client.get(url).send().await.map_err(|e| e.to_string())?;
+    let mut response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| crate::utils::http::error_cause(&e))?;
     if !response.status().is_success() {
         return Err(format!("HTTP {} for {url}", response.status()));
     }
@@ -345,7 +349,11 @@ async fn fetch(
         return Err(format!("{url} is larger than announced"));
     }
     let mut received = 0u64;
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| crate::utils::http::error_cause(&e))?
+    {
         received += chunk.len() as u64;
         if received > max {
             return Err(format!("{url} is larger than announced"));
