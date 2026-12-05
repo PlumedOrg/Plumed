@@ -1,0 +1,4 @@
+# Plumed 1.9.4 (2026-12-05)
+
+- **Mise à jour hors ligne de l'application sans vérification préalable** : plus besoin que Plumed ait d'abord trouvé la mise à jour. Dans Paramètres > En ligne (ou après un échec d'installation), « Mise à jour hors ligne » ouvre une fenêtre avec deux boutons : l'un pour choisir l'installateur téléchargé dans le navigateur, l'autre pour son fichier de signature (`.sig`, publié à côté de l'installateur sur la page des versions). Plumed vérifie la signature, que l'installateur est bien celui de cet ordinateur et qu'il n'est pas plus ancien que la version installée, puis l'installe.
+- **Vérification de la signature désactivable** : une case « Ignorer la vérification de la signature (déconseillé) », décochée par défaut, permet d'installer sans le fichier `.sig`. Rien ne prouve alors que le fichier vient de Plumed : n'utilisez qu'un installateur de la page des versions de Plumed.
