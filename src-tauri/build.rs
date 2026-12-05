@@ -70,8 +70,32 @@ fn link_clang_runtime_on_macos() {
     println!("cargo:rustc-link-lib=static=clang_rt.osx");
 }
 
+/// Plumed fork: the commit time of the source as `PLUMED_SOURCE_TIMESTAMP`
+/// (Unix seconds), read by the offline app update to refuse installers signed
+/// before this build (downgrades). Left unset outside a git checkout.
+fn emit_source_timestamp() {
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    };
+    if let Some(dir) = git(&["rev-parse", "--absolute-git-dir"]) {
+        println!("cargo:rerun-if-changed={dir}/HEAD");
+        if let Some(head) = git(&["symbolic-ref", "-q", "HEAD"]) {
+            println!("cargo:rerun-if-changed={dir}/{head}");
+        }
+    }
+    if let Some(time) = git(&["log", "-1", "--format=%ct"]).filter(|t| !t.is_empty()) {
+        println!("cargo:rustc-env=PLUMED_SOURCE_TIMESTAMP={time}");
+    }
+}
+
 fn main() {
     link_clang_runtime_on_macos();
+    emit_source_timestamp();
     println!("cargo:rerun-if-changed={LIB_RS}");
     let lib_rs = fs::read_to_string(LIB_RS).expect("cannot read src/lib.rs");
     let commands = handler_commands(&lib_rs);

@@ -42,17 +42,15 @@ pub async fn install_app_update(on_progress: Channel<u8>) -> Result<(), String> 
     .await
 }
 
-/// "Offline update": installs the offered update from the installer the user
-/// downloaded with a browser, once its signature matches `latest.json`.
-/// Off the main thread: the installer weighs tens of megabytes.
+/// "Offline update": installs the installer the user downloaded with a
+/// browser, checked against its picked `.sig` (or the last check's
+/// signature) unless `skip_signature` (see `app_update::offline`).
 #[command]
 pub async fn install_app_update_offline(
     app: AppHandle,
-    path: PathBuf,
+    installer: PathBuf,
+    signature: Option<PathBuf>,
+    skip_signature: bool,
 ) -> Result<(), app_update::OfflineInstallError> {
-    tauri::async_runtime::spawn_blocking(move || app_update::install_from_file(&app, &path))
-        .await
-        .map_err(|e| app_update::OfflineInstallError::Install {
-            detail: e.to_string(),
-        })?
+    app_update::install_offline(&app, installer, signature, skip_signature).await
 }

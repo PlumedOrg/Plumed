@@ -26,11 +26,13 @@ use plumed_relay_protocol::releases::{
     ReleaseFile, GITHUB_API_URL, GITHUB_URL, LATEST_JSON, LISTING_API_PATH, RELAY_LISTING_PATH,
 };
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
+
+mod offline;
+pub use offline::{install as install_offline, OfflineInstallError};
 
 /// No version, no system: nothing tells users apart.
 const USER_AGENT: &str = "Plumed";
@@ -208,6 +210,12 @@ async fn check_channel(app: &AppHandle, channel: UpdateChannel) -> Result<Option
         Err(github) => vec![format!("GitHub: {github}")],
     };
     for relay in relays {
+        // `dangerousInsecureTransportProtocol` (for the offline update's
+        // loopback check) lets the updater take http: online sources must not.
+        if !relay.starts_with("https://") {
+            log::warn!("Skipping the update relay {relay}: not https");
+            continue;
+        }
         log::warn!(
             "Update check failed ({}), trying {relay}",
             errors.join("; ")
@@ -318,47 +326,9 @@ pub async fn install(on_progress: impl Fn(u8)) -> Result<(), String> {
     Err(last_error)
 }
 
-/// Why an installer the user picked ("Offline update") was not installed.
-#[derive(Serialize, Debug, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum OfflineInstallError {
-    /// No check found an update, so there is no signature to check against.
-    NoUpdate,
-    /// Not the installer `latest.json` announced for this computer (the
-    /// signature does not match).
-    WrongFile,
-    Io {
-        detail: String,
-    },
-    Install {
-        detail: String,
-    },
-}
-
-/// Installs the offered update from the installer the user downloaded with a
-/// browser ("Offline update", for networks where the app reaches no source but
-/// the browser does). Same check as a download: the file must carry the
-/// signature `latest.json` gave for this platform, made with our key.
-pub fn install_from_file(app: &AppHandle, path: &Path) -> Result<(), OfflineInstallError> {
-    let update = PENDING
-        .lock()
-        .ok()
-        .and_then(|pending| pending.clone())
-        .ok_or(OfflineInstallError::NoUpdate)?;
-    let bytes = std::fs::read(path).map_err(|e| OfflineInstallError::Io {
-        detail: e.to_string(),
-    })?;
-    verify_installer(&bytes, &update.signature, &updater_pubkey(app))?;
-    update
-        .install(bytes)
-        .map_err(|e| OfflineInstallError::Install {
-            detail: e.to_string(),
-        })
-}
-
 /// `plugins.updater.pubkey` of `tauri.conf.json`, the key every installer is
 /// checked against.
-fn updater_pubkey<R: tauri::Runtime>(app: &AppHandle<R>) -> String {
+pub(super) fn updater_pubkey<R: tauri::Runtime>(app: &AppHandle<R>) -> String {
     app.config()
         .plugins
         .0
@@ -370,12 +340,13 @@ fn updater_pubkey<R: tauri::Runtime>(app: &AppHandle<R>) -> String {
 }
 
 /// The updater's own check (`tauri_plugin_updater`'s `verify_signature`, not
-/// public): key and signature are base64 of the minisign text files.
+/// public): key and signature are base64 of the minisign text files. Gives
+/// the trusted comment (`timestamp:...\tfile:...`).
 fn verify_installer(
     bytes: &[u8],
     signature: &str,
     pubkey: &str,
-) -> Result<(), OfflineInstallError> {
+) -> Result<String, OfflineInstallError> {
     let text = |b64: &str| {
         let decoded = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
         String::from_utf8(decoded).ok()
@@ -383,8 +354,10 @@ fn verify_installer(
     let key = text(pubkey).and_then(|k| minisign_verify::PublicKey::decode(&k).ok());
     let signature = text(signature).and_then(|s| minisign_verify::Signature::decode(&s).ok());
     match (key, signature) {
-        (Some(key), Some(signature)) if key.verify(bytes, &signature, true).is_ok() => Ok(()),
-        _ => Err(OfflineInstallError::WrongFile),
+        (Some(key), Some(signature)) if key.verify(bytes, &signature, true).is_ok() => {
+            Ok(signature.trusted_comment().to_owned())
+        }
+        _ => Err(OfflineInstallError::BadSignature),
     }
 }
 
@@ -433,7 +406,7 @@ pub fn set_channel(app: &AppHandle, channel: UpdateChannel) -> Result<(), String
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::settings::AppSettings;
 
@@ -598,25 +571,42 @@ mod tests {
     /// the installer must carry a valid signature from the app's key.
     /// Fixtures: a throwaway minisign key pair (secret key discarded),
     /// base64 encoded as `tauri signer` and `latest.json` expect.
-    mod signature {
+    #[test]
+    fn every_online_update_source_is_https() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let endpoints = config["plugins"]["updater"]["endpoints"]
+            .as_array()
+            .unwrap();
+        let sources = endpoints
+            .iter()
+            .map(|e| e.as_str().unwrap())
+            .chain([GITHUB_URL, GITHUB_API_URL])
+            .chain(relay_bases());
+        for source in sources {
+            assert!(source.starts_with("https://"), "{source}");
+        }
+    }
+
+    pub(crate) mod signature {
         use super::*;
         use axum::{routing::get, Router};
 
         const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/updater/");
         const ASSET: &str = "Plumed_setup.bin";
 
-        fn fixture(name: &str) -> String {
+        pub(crate) fn fixture(name: &str) -> String {
             std::fs::read_to_string(format!("{FIXTURES}{name}"))
                 .unwrap()
                 .trim()
                 .to_owned()
         }
 
-        fn installer() -> Vec<u8> {
+        pub(crate) fn installer() -> Vec<u8> {
             std::fs::read(format!("{FIXTURES}installer.bin")).unwrap()
         }
 
-        fn mock_app(pubkey: &str) -> tauri::App<tauri::test::MockRuntime> {
+        pub(crate) fn mock_app(pubkey: &str) -> tauri::App<tauri::test::MockRuntime> {
             let mut context = tauri::test::mock_context(tauri::test::noop_assets());
             context
                 .config_mut()
@@ -716,20 +706,23 @@ mod tests {
         fn a_downloaded_installer_is_checked_like_a_download() {
             let key = fixture("key.pub.b64");
             let signature = fixture("installer.sig.b64");
-            assert_eq!(verify_installer(&installer(), &signature, &key), Ok(()));
+            assert_eq!(
+                verify_installer(&installer(), &signature, &key),
+                Ok("throwaway test key".to_owned())
+            );
             let mut tampered = installer();
             tampered[0] ^= 1;
             assert_eq!(
                 verify_installer(&tampered, &signature, &key),
-                Err(OfflineInstallError::WrongFile)
+                Err(OfflineInstallError::BadSignature)
             );
             assert_eq!(
                 verify_installer(&installer(), &signature, &fixture("other-key.pub.b64")),
-                Err(OfflineInstallError::WrongFile)
+                Err(OfflineInstallError::BadSignature)
             );
             assert_eq!(
                 verify_installer(&installer(), "not base64", &key),
-                Err(OfflineInstallError::WrongFile)
+                Err(OfflineInstallError::BadSignature)
             );
         }
 
