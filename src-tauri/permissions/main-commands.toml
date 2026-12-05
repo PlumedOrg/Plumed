@@ -119,6 +119,7 @@ permissions = [
     "allow-medical-data-question-due",
     "allow-take-medical-data-check-failure",
     "allow-install-medical-data-files",
+    "allow-get-rules-download-links",
     "allow-set-log-level",
     "allow-set-keep-recordings",
     "allow-set-remove-hesitations",

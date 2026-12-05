@@ -574,6 +574,7 @@ pub fn run() {
             medical_data_question_due,
             take_medical_data_check_failure,
             install_medical_data_files,
+            get_rules_download_links,
             set_log_level,
             set_keep_recordings,
             set_remove_hesitations,

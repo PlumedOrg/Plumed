@@ -2,7 +2,7 @@
 //! `medical::data_update`). Written with Claude Code.
 
 use crate::medical::data_set::{diff::FileDiff, SetError};
-use crate::medical::data_update::{self, DataChange, DataStatus, SetVersion, UpdateOffer};
+use crate::medical::data_update::{self, DataChange, DataStatus, SetKind, SetVersion, UpdateOffer};
 use std::path::PathBuf;
 use tauri::{command, AppHandle};
 
@@ -85,4 +85,10 @@ pub async fn install_medical_data_files(
     paths: Vec<PathBuf>,
 ) -> Result<DataChange, SetError> {
     data_update::install_picked(&app, paths).await
+}
+
+/// Direct download links of the `kind` rules release, for the offline update.
+#[command]
+pub fn get_rules_download_links(kind: SetKind) -> Vec<String> {
+    data_update::download_links(kind)
 }

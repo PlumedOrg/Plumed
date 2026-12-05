@@ -285,6 +285,13 @@ struct Source {
 }
 
 impl Source {
+    fn github() -> Self {
+        Source {
+            base: GITHUB_URL.to_owned(),
+            github: true,
+        }
+    }
+
     fn url(&self, release: &str, file: &str) -> String {
         let file = ReleaseFile::Asset {
             tag: release.to_owned(),
@@ -306,12 +313,20 @@ fn sources() -> Vec<Source> {
         base: base.to_owned(),
         github: false,
     });
-    std::iter::once(Source {
-        base: GITHUB_URL.to_owned(),
-        github: true,
-    })
-    .chain(relays)
-    .collect()
+    std::iter::once(Source::github()).chain(relays).collect()
+}
+
+/// Direct GitHub links to every file of the `kind` release (data files, then
+/// the manifest and its signature), to download them with a browser for an
+/// offline update. The publishing script uploads every allowed file.
+pub fn download_links(kind: SetKind) -> Vec<String> {
+    let spec = kind.spec();
+    let github = Source::github();
+    spec.allowed
+        .iter()
+        .chain([&spec.manifest_file, &spec.signature_file])
+        .map(|file| github.url(spec.name, file))
+        .collect()
 }
 
 /// The failures of the sources tried so far, logged as they come.
@@ -993,6 +1008,25 @@ pub fn set_check_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn download_links_point_at_every_release_file() {
+        let base = "https://github.com/PlumedOrg/Plumed/releases/download";
+        assert_eq!(
+            download_links(SetKind::Dictation),
+            [
+                "dictation_rules.csv",
+                "dictation_rules_manifest.json",
+                "dictation_rules_manifest.json.minisig",
+            ]
+            .map(|file| format!("{base}/dictation-rules/{file}"))
+        );
+        let medical = download_links(SetKind::Medical);
+        assert_eq!(medical.len(), SetKind::Medical.spec().allowed.len() + 2);
+        assert!(medical
+            .iter()
+            .all(|url| url.starts_with(&format!("{base}/medical-data/"))));
+    }
 
     fn bad_signature() -> SetError {
         SetError::BadSignature {
