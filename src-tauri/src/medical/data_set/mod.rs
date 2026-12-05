@@ -14,6 +14,8 @@ pub mod diff;
 mod disk;
 mod error;
 pub mod manifest;
+mod picked;
+pub use picked::holds_manifest;
 #[cfg(test)]
 mod tests;
 
@@ -502,8 +504,8 @@ fn install_in<K: Kind>(
 }
 
 /// Installs a set from files the user downloaded by hand (the manifest, its
-/// signature and the data files, any other file is ignored), with the same
-/// checks as an online update.
+/// signature and the data files, found by content whatever their names, any
+/// other file is ignored), with the same checks as an online update.
 pub fn install_picked<K: Kind>(paths: &[PathBuf]) -> Result<Arc<K>, SetError> {
     let (context, key) = context()?;
     let active = active::<K>().version().to_string();
@@ -525,29 +527,12 @@ fn install_picked_in<K: Kind>(
     active: &str,
     paths: &[PathBuf],
 ) -> Result<K, SetError> {
-    let spec = K::SPEC;
-    let picked: HashMap<String, PathBuf> = paths
-        .iter()
-        .filter_map(|path| Some((path.file_name()?.to_str()?.to_string(), path.clone())))
-        .collect();
-    let read_small = |name: &str, max: u64| -> Result<Vec<u8>, SetError> {
-        let path = picked.get(name).ok_or(SetError::MissingFile {
-            name: name.to_string(),
-        })?;
-        if std::fs::metadata(path).map_err(SetError::other)?.len() > max {
-            return Err(SetError::invalid(format!("{name} too large")));
-        }
-        std::fs::read(path).map_err(SetError::other)
-    };
-    let manifest = read_small(spec.manifest_file, manifest::MAX_MANIFEST_SIZE)?;
-    let signature = String::from_utf8(read_small(
-        spec.signature_file,
-        manifest::MAX_SIGNATURE_SIZE,
-    )?)
-    .map_err(|e| SetError::BadSignature {
-        detail: e.to_string(),
-    })?;
-    let (parsed, newer) = checked_manifest(spec, key, &manifest, &signature, app_version, active)?;
+    let picked::SignedManifest {
+        manifest,
+        signature,
+        parsed,
+        newer,
+    } = picked::signed_manifest(K::SPEC, key, app_version, active, paths)?;
     if !newer {
         return Err(SetError::NotNewer {
             version: parsed.version,
@@ -555,7 +540,7 @@ fn install_picked_in<K: Kind>(
         });
     }
     let staging = disk::new_staging(dir)?;
-    if let Err(e) = disk::stage_picked(&staging, &parsed, &picked) {
+    if let Err(e) = disk::stage_picked(&staging, &parsed, paths) {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(e);
     }

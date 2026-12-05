@@ -421,11 +421,13 @@ type Tampering = (
 fn tampered_or_incomplete_downloads_are_refused() {
     let key = TestKey::new(7);
     let files = rule_files();
-    let tamperings: [Tampering; 6] = [
+    let tamperings: [Tampering; 5] = [
         (
+            // The one file whose content no other file shares: picked files
+            // are matched by hash, so a twin would stand in for it.
             "data file changed",
-            |d, _| fs::write(d.join("drug_fix_rules.jsonl"), "{}").unwrap(),
-            |e| matches!(e, SetError::FileMismatch { name } if name == "drug_fix_rules.jsonl"),
+            |d, _| fs::write(d.join("plumed_fix_rules.jsonl"), "{}").unwrap(),
+            |e| matches!(e, SetError::FileMismatch { name } if name == "plumed_fix_rules.jsonl"),
         ),
         (
             "manifest changed",
@@ -445,24 +447,13 @@ fn tampered_or_incomplete_downloads_are_refused() {
         ),
         (
             "data file not picked",
-            |_, paths| paths.retain(|p| !p.ends_with("manual_fix_rules.jsonl")),
-            |e| matches!(e, SetError::MissingFile { name } if name == "manual_fix_rules.jsonl"),
+            |_, paths| paths.retain(|p| !p.ends_with("plumed_fix_rules.jsonl")),
+            |e| matches!(e, SetError::MissingFile { name } if name == "plumed_fix_rules.jsonl"),
         ),
         (
             "signature not picked",
             |_, paths| paths.retain(|p| !p.ends_with(SPEC.signature_file)),
             |e| matches!(e, SetError::MissingFile { name } if name == SPEC.signature_file),
-        ),
-        (
-            "renamed by the browser",
-            |_, paths| {
-                for path in paths.iter_mut().filter(|p| p.ends_with(SPEC.manifest_file)) {
-                    let renamed = path.with_file_name("manifest(1).json");
-                    fs::rename(&path, &renamed).unwrap();
-                    *path = renamed;
-                }
-            },
-            |e| matches!(e, SetError::MissingFile { name } if name == SPEC.manifest_file),
         ),
     ];
     for (what, tamper, expected) in tamperings {
@@ -481,6 +472,44 @@ fn tampered_or_incomplete_downloads_are_refused() {
         fs::remove_dir_all(dir).unwrap();
         fs::remove_dir_all(downloads).unwrap();
     }
+}
+
+/// Browsers rename a download that already exists ("manifest (1).json"):
+/// picked files are found by content, so renamed ones still install, and a
+/// stale manifest under the published name does not hide the right one.
+#[test]
+fn browser_renamed_downloads_are_installed() {
+    let (dir, downloads) = (temp_dir(), temp_dir());
+    let key = TestKey::new(9);
+    let files = rule_files();
+    let mut paths = write_downloads(
+        &downloads,
+        &key,
+        &manifest_for("2099.01.01", &files),
+        &files,
+    );
+    for path in &mut paths {
+        let name = path.file_name().unwrap().to_str().unwrap().to_string();
+        let renamed = path.with_file_name(name.replacen('.', " (1).", 1));
+        fs::rename(&path, &renamed).unwrap();
+        *path = renamed;
+    }
+    // An older download left under the published name, signed by another key.
+    let stale = serde_json::to_vec(&manifest_for("2098.01.01", &files)).unwrap();
+    fs::write(downloads.join(SPEC.manifest_file), &stale).unwrap();
+    fs::write(
+        downloads.join(SPEC.signature_file),
+        TestKey::new(10).sign(&stale),
+    )
+    .unwrap();
+    paths.push(downloads.join(SPEC.manifest_file));
+    paths.push(downloads.join(SPEC.signature_file));
+    assert_eq!(
+        install_picked_test(&dir, &key, &paths).as_deref(),
+        Ok("2099.01.01")
+    );
+    fs::remove_dir_all(dir).unwrap();
+    fs::remove_dir_all(downloads).unwrap();
 }
 
 #[test]

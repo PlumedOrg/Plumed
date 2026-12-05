@@ -128,22 +128,17 @@ fn staged_error(name: &str, e: VerifyError) -> SetError {
     }
 }
 
-/// Copies the files of `manifest` from `picked` (file name to path, as the
-/// user chose them) into `staging`, checking each one.
+/// Copies the files of `manifest` from the files the user picked (found by
+/// size and hash, see [`super::picked::data_file`]) into `staging`, checking
+/// each one again while copying.
 pub fn stage_picked(
     staging: &Path,
     manifest: &Manifest,
-    picked: &HashMap<String, PathBuf>,
+    picked: &[PathBuf],
 ) -> Result<(), SetError> {
     for entry in &manifest.files {
-        let path = picked.get(&entry.name).ok_or(SetError::MissingFile {
-            name: entry.name.clone(),
-        })?;
+        let path = super::picked::data_file(entry, picked)?;
         let mut staged = StagedFile::create(staging, entry)?;
-        // Size first, so a wrong file is never read whole.
-        if fs::metadata(path).map_err(SetError::other)?.len() != entry.size {
-            return Err(staged_error(&entry.name, VerifyError::Mismatch));
-        }
         staged.write(&fs::read(path).map_err(SetError::other)?)?;
         staged.finish()?;
     }

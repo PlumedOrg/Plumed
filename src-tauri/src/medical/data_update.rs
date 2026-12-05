@@ -868,12 +868,10 @@ pub async fn preview(app: &AppHandle, sets: &[SetVersion]) -> Result<Vec<FileDif
     .await
 }
 
-/// Whether the files the user picked hold a set of `kind` (its manifest).
+/// Whether the files the user picked hold a set of `kind` (a manifest of it,
+/// whatever its file name).
 fn is_picked(kind: SetKind, paths: &[PathBuf]) -> bool {
-    let manifest = kind.spec().manifest_file;
-    paths
-        .iter()
-        .any(|path| path.file_name().is_some_and(|name| name == manifest))
+    data_set::holds_manifest(kind.spec(), paths)
 }
 
 /// "Install a downloaded update": verifies and activates the sets among the
