@@ -876,5 +876,6 @@
     "Choose the signature file (.sig)": "Choisissez le fichier de signature (.sig)",
     "Optional for version {{version}}: its signature is already known.": "Facultatif pour la version {{version}} : sa signature est déjà connue.",
     "Skip the signature check (not recommended)": "Ignorer la vérification de la signature (déconseillé)",
-    "Nothing then proves the file comes from Plumed. Use only an installer from the Plumed releases page.": "Rien ne prouve alors que le fichier vient de Plumed. N'utilisez qu'un installateur de la page des versions de Plumed."
+    "Nothing then proves the file comes from Plumed. Use only an installer from the Plumed releases page.": "Rien ne prouve alors que le fichier vient de Plumed. N'utilisez qu'un installateur de la page des versions de Plumed.",
+    "Your network goes through a proxy asking for a login, which Plumed cannot do yet. Download the files with your browser, then use the offline update.": "Votre réseau passe par un proxy qui demande une identification, ce que Plumed ne sait pas encore faire. Téléchargez les fichiers avec votre navigateur, puis utilisez la mise à jour hors ligne."
 }
