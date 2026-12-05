@@ -4,6 +4,7 @@ import { ExternalLink } from '@/components/external-link';
 import { SettingsUI } from '@/components/settings-ui';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
+import { AppOfflineActions } from '@/features/update-checker/app-offline-actions/app-offline-actions';
 import { AppUpdateChannelSelect } from '@/features/update-checker/app-update-channel-select/app-update-channel-select';
 import { useCheckAppUpdateNow } from '@/features/update-checker/hooks/use-check-app-update-now';
 import { PLUMED_LATEST_RELEASE_URL, PLUMED_RELEASES_URL } from '@/utils/plumed-links';
@@ -49,6 +50,10 @@ export const AppUpdateSettings = () => {
                     {t('Release notes')}
                 </ExternalLink>
                 <ExternalLink href={PLUMED_RELEASES_URL}>{t('Open the releases page')}</ExternalLink>
+            </div>
+            <div className="flex flex-col gap-2 px-4 pb-4">
+                <Typography.Paragraph className="text-xs">{t('No access to GitHub from Plumed?')}</Typography.Paragraph>
+                <AppOfflineActions withBugReport={false} data-testid="app-update-settings-offline" />
             </div>
         </>
     );

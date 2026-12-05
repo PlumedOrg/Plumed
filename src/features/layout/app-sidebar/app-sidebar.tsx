@@ -17,6 +17,7 @@ import { MedicalDataUpdateDialog } from '@/features/medical-data/medical-data-up
 import { useAppUpdateOffer } from '@/features/update-checker/hooks/use-app-update-offer';
 import { UpdateChecker } from '../../update-checker/update-checker';
 import { AppUpdateDialog } from '@/features/update-checker/app-update-dialog/app-update-dialog';
+import { OfflineAppUpdateDialog } from '@/features/update-checker/offline-app-update-dialog/offline-app-update-dialog';
 import { Separator } from '@/components/separator';
 import { useTranslation } from '@/i18n';
 import appIcon from '@/assets/app-icon.png';
@@ -183,6 +184,7 @@ export const AppSidebar = () => {
             </SidebarFooter>
             <MedicalDataUpdateDialog offer={medicalOffer} onClose={closeMedicalOffer} />
             <AppUpdateDialog />
+            <OfflineAppUpdateDialog />
         </Sidebar>
     );
 };
