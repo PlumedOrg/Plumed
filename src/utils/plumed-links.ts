@@ -2,10 +2,6 @@
 export const PLUMED_REPO_URL = 'https://github.com/PlumedOrg/Plumed';
 export const PLUMED_RELEASES_URL = `${PLUMED_REPO_URL}/releases`;
 export const PLUMED_LATEST_RELEASE_URL = `${PLUMED_RELEASES_URL}/latest`;
-/** The signed medical rules sets (rules, sound-alike groups, vocabulary), see `src-tauri/medical-data/SOURCE.md`. */
-export const PLUMED_MEDICAL_DATA_RELEASE_URL = `${PLUMED_RELEASES_URL}/tag/medical-data`;
-/** The signed dictation rules sets (a newer `dictation_rules.csv`), same distribution as the medical rules. */
-export const PLUMED_DICTATION_RULES_RELEASE_URL = `${PLUMED_RELEASES_URL}/tag/dictation-rules`;
 export const PLUMED_NEW_ISSUE_URL = `${PLUMED_REPO_URL}/issues/new`;
 /**
  * An address at plumed.fr, joined at run time so the public repository never

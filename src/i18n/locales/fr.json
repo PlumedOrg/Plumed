@@ -877,5 +877,14 @@
     "Optional for version {{version}}: its signature is already known.": "Facultatif pour la version {{version}} : sa signature est déjà connue.",
     "Skip the signature check (not recommended)": "Ignorer la vérification de la signature (déconseillé)",
     "Nothing then proves the file comes from Plumed. Use only an installer from the Plumed releases page.": "Rien ne prouve alors que le fichier vient de Plumed. N'utilisez qu'un installateur de la page des versions de Plumed.",
-    "Your network goes through a proxy asking for a login, which Plumed cannot do yet. Download the files with your browser, then use the offline update.": "Votre réseau passe par un proxy qui demande une identification, ce que Plumed ne sait pas encore faire. Téléchargez les fichiers avec votre navigateur, puis utilisez la mise à jour hors ligne."
+    "Your network goes through a proxy asking for a login, which Plumed cannot do yet. Download the files with your browser, then use the offline update.": "Votre réseau passe par un proxy qui demande une identification, ce que Plumed ne sait pas encore faire. Téléchargez les fichiers avec votre navigateur, puis utilisez la mise à jour hors ligne.",
+    "When Plumed cannot download by itself, download the files with your browser, then choose them here. Plumed checks them before installing.": "Quand Plumed ne peut pas télécharger lui-même, téléchargez les fichiers avec votre navigateur, puis choisissez-les ici. Plumed les vérifie avant de les installer.",
+    "Plumed application": "Application Plumed",
+    "Speech recognition models": "Modèles de reconnaissance vocale",
+    "1. Download these files with your browser:": "1. Téléchargez ces fichiers avec votre navigateur :",
+    "Open all": "Tout ouvrir",
+    "2. Choose the downloaded files:": "2. Choisissez les fichiers téléchargés :",
+    "Installed.": "Installé.",
+    "Choose the files": "Choisir les fichiers",
+    "Medical and dictation rules": "Règles médicales et de dictée"
 }
