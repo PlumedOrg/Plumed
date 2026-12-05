@@ -139,7 +139,8 @@ impl Endpoints {
         let base = self.bases().nth(route).unwrap_or_default();
         let path = match source_of(route) {
             Source::HuggingFace => hub_path(repo.repo, repo.revision, file.path),
-            Source::Relay => relay_path(repo, file.path),
+            // `source_of` never gives `Offline` (a marker value only).
+            Source::Relay | Source::Offline => relay_path(repo, file.path),
         };
         format!("{}{path}", base.trim_end_matches('/'))
     }

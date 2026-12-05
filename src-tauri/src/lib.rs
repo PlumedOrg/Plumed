@@ -467,6 +467,8 @@ pub fn run() {
             get_model_downloads,
             get_meeting_models_status,
             download_meeting_model,
+            get_model_download_links,
+            install_model_offline,
             toggle_dictation_from_app,
             is_dictation_recording,
             transcribe_audio_file,

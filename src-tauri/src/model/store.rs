@@ -30,6 +30,8 @@ const REVISION_PREFIX: usize = 12;
 pub enum Source {
     HuggingFace,
     Relay,
+    /// Files the user downloaded with a browser and picked (`offline`).
+    Offline,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

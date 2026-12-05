@@ -1,7 +1,7 @@
 // Plumed fork (written with Claude Code): the shapes of the model commands
 // and events (see src-tauri/src/model/manager.rs and download.rs).
 
-export type ModelSource = 'hugging_face' | 'relay';
+export type ModelSource = 'hugging_face' | 'relay' | 'offline';
 
 export interface ModelVariantStatus {
     id: string;
@@ -58,3 +58,10 @@ export interface RunningModelDownload {
     /** Null until the first bytes arrive. */
     progress: ModelDownloadProgress | null;
 }
+
+/** Why an offline install (files picked by the user) installed nothing. */
+export type OfflineInstallError =
+    | { kind: 'missing'; files: string[] }
+    | { kind: 'busy' }
+    | { kind: 'unavailable' }
+    | { kind: 'io'; detail: string };

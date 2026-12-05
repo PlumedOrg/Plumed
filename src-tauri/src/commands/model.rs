@@ -1,6 +1,7 @@
 use crate::model::download::DownloadError;
 use crate::model::downloads;
 use crate::model::manager::{self, ModelStatus};
+use crate::model::offline::{self, OfflineInstallError};
 use crate::model::Model;
 use std::sync::Arc;
 use tauri::{command, AppHandle, State};
@@ -72,4 +73,24 @@ pub async fn download_meeting_model(
         .ok_or(DownloadError::Unavailable)?;
     manager::download_auxiliary(&app, found).await?;
     Ok(get_meeting_models_status(app))
+}
+
+/// Hugging Face links downloading each file of `variant` (speech or Réunion
+/// model) in the browser, for an offline install.
+#[command]
+pub fn get_model_download_links(variant: String) -> Vec<String> {
+    crate::model::catalog::all_variants()
+        .find(|v| v.id == variant)
+        .map(offline::download_links)
+        .unwrap_or_default()
+}
+
+/// Installs `variant` from the files the user downloaded and picked.
+#[command]
+pub async fn install_model_offline(
+    app: AppHandle,
+    variant: String,
+    paths: Vec<std::path::PathBuf>,
+) -> Result<(), OfflineInstallError> {
+    manager::install_offline(&app, &variant, paths).await
 }

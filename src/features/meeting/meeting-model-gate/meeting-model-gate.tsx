@@ -6,9 +6,9 @@ import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { useModelDownload } from '@/features/model/hooks/use-model-download';
 import { useModelDownloads } from '@/features/model/hooks/use-model-downloads';
-import { downloadErrorParts, formatBytes } from '@/features/model/model.helpers';
+import { formatBytes } from '@/features/model/model.helpers';
+import { ModelDownloadFailure } from '@/features/model/model-download-failure/model-download-failure';
 import { ModelVariantStatus } from '@/features/model/types';
-import { ErrorLines } from '@/components/error-lines';
 
 const downloadMeetingModel = (variant: string) => invoke<ModelVariantStatus[]>('download_meeting_model', { variant });
 
@@ -23,10 +23,14 @@ export const MeetingModelGate = ({ children }: { children: ReactNode }) => {
 
     const downloadsRunning = useModelDownloads().length;
 
+    const readStatus = () => {
+        invoke<ModelVariantStatus[]>('get_meeting_models_status')
+            .then(setModels)
+            .catch((e) => console.error('Failed to read the meeting models:', e));
+    };
+
     // read again whenever a download ends (the startup one included)
-    useEffect(() => {
-        invoke<ModelVariantStatus[]>('get_meeting_models_status').then(setModels);
-    }, [downloadsRunning]);
+    useEffect(readStatus, [downloadsRunning]);
 
     if (models == null) {
         return null;
@@ -66,7 +70,14 @@ export const MeetingModelGate = ({ children }: { children: ReactNode }) => {
                 {t('Download')}
             </Page.PrimaryButton>
             {!download.running && download.error != null && (
-                <ErrorLines {...downloadErrorParts(download.error, t, i18n.language)} />
+                <ModelDownloadFailure
+                    error={download.error}
+                    variants={missing.map((model) => model.id)}
+                    onInstalled={() => {
+                        download.reset();
+                        readStatus();
+                    }}
+                />
             )}
         </div>
     );

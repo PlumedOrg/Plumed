@@ -12,6 +12,8 @@ permissions = [
     "allow-get-model-downloads",
     "allow-get-meeting-models-status",
     "allow-download-meeting-model",
+    "allow-get-model-download-links",
+    "allow-install-model-offline",
     "allow-toggle-dictation-from-app",
     "allow-is-dictation-recording",
     "allow-transcribe-audio-file",

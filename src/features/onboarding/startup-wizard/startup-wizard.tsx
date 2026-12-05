@@ -128,6 +128,12 @@ export const StartupWizard = () => {
         }
     };
 
+    // Installed from downloaded files: the dialog closes as after a download.
+    const installedOffline = () => {
+        downloadVariant.current = null;
+        download.reset();
+    };
+
     const chooseAnotherModel = () => {
         downloadVariant.current = null;
         setDownloadOpen(false);
@@ -155,10 +161,15 @@ export const StartupWizard = () => {
                 downloads={downloads}
                 hidden={open}
                 failure={
-                    downloadOpen && !download.running && download.error != null ? (
+                    downloadOpen &&
+                    !download.running &&
+                    download.error != null &&
+                    downloadVariant.current !== null ? (
                         <DownloadFailure
                             error={download.error}
+                            variant={downloadVariant.current}
                             onRetry={retryDownload}
+                            onInstalled={installedOffline}
                             onChooseAnother={chooseAnotherModel}
                         />
                     ) : null

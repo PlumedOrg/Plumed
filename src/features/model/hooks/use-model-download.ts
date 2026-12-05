@@ -30,7 +30,10 @@ export const useModelDownload = <S = ModelStatus>(
         }
     };
 
-    return { error, running, start };
+    /** Forgets the failure (the model was installed another way). */
+    const reset = () => setError(null);
+
+    return { error, running, start, reset };
 };
 
 export type ModelDownload = ReturnType<typeof useModelDownload>;

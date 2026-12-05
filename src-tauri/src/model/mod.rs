@@ -4,5 +4,6 @@ pub mod downloads;
 pub mod manager;
 pub mod memory;
 pub mod model;
+pub mod offline;
 pub mod store;
 pub use model::*;

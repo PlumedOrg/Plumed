@@ -7,9 +7,9 @@ import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { ExperimentalModelDialog } from '../experimental-model-dialog/experimental-model-dialog';
 import { useModelDownload } from '../hooks/use-model-download';
-import { downloadErrorParts, formatBytes, sourceLabel } from '../model.helpers';
+import { ModelDownloadFailure } from '../model-download-failure/model-download-failure';
+import { formatBytes, sourceLabel } from '../model.helpers';
 import { ModelStatus, ModelVariantStatus } from '../types';
-import { ErrorLines } from '@/components/error-lines';
 
 interface ModelChooserProps {
     status: ModelStatus;
@@ -81,6 +81,13 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
                 toast.error(`${t('Failed to delete the model')}: ${String(e)}`);
             }
         });
+
+    const installedOffline = () => {
+        download.reset();
+        invoke<ModelStatus>('get_model_status')
+            .then(onStatus)
+            .catch((e) => console.error('Failed to read the model status:', e));
+    };
 
     const stateLabel = (v: ModelVariantStatus): string => {
         if (!v.available) {
@@ -196,8 +203,8 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
                 ))}
             </div>
 
-            {!downloading && download.error != null && (
-                <ErrorLines {...downloadErrorParts(download.error, t, i18n.language)} data-testid="model-error" />
+            {!downloading && download.error != null && variant != null && (
+                <ModelDownloadFailure error={download.error} variants={[variant.id]} onInstalled={installedOffline} />
             )}
 
             {variant?.installed != null && (

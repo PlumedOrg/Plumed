@@ -7,6 +7,7 @@ use super::catalog::{self, Variant};
 use super::download::DownloadError;
 use super::downloads;
 use super::memory;
+use super::offline::{self, OfflineInstallError};
 use super::store::{self, Source};
 use super::Model;
 use serde::Serialize;
@@ -178,6 +179,41 @@ pub async fn download_auxiliary(
         downloads::run(app, &root, variant).await?;
     }
     Ok(variant_status(Some(&root), variant))
+}
+
+/// Installs `id` (a speech or Réunion model) from files the user downloaded
+/// with a browser (see `offline`). A speech model becomes the model in use,
+/// like after a download.
+pub async fn install_offline(
+    app: &AppHandle,
+    id: &str,
+    paths: Vec<PathBuf>,
+) -> Result<(), OfflineInstallError> {
+    let variant = catalog::all_variants()
+        .find(|v| v.id == id && v.available)
+        .ok_or(OfflineInstallError::Unavailable)?;
+    if downloads::is_running(variant.id) {
+        return Err(OfflineInstallError::Busy);
+    }
+    let root = root(app).map_err(|detail| OfflineInstallError::Io { detail })?;
+    // Hashing hundreds of MB: off the async runtime.
+    let installed_root = root.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        offline::install_picked(&installed_root, variant, &paths)
+    })
+    .await
+    .map_err(|e| OfflineInstallError::Io {
+        detail: e.to_string(),
+    })??;
+    match catalog::find(variant.id) {
+        Some(speech) => activate(app, &root, speech)
+            .await
+            .map_err(|detail| OfflineInstallError::Io { detail }),
+        None => {
+            let _ = app.emit(CHANGED_EVENT, ());
+            Ok(())
+        }
+    }
 }
 
 /// Makes the installed `id` the model in use.

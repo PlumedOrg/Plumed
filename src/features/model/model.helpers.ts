@@ -1,6 +1,6 @@
 // Plumed fork (written with Claude Code): what the model screens show.
 import { formatData } from '@/features/home/statistics/statistics.helpers';
-import { ModelDownloadError, ModelDownloadProgress, ModelSource, ModelStatus } from './types';
+import { ModelDownloadError, ModelDownloadProgress, ModelSource, ModelStatus, OfflineInstallError } from './types';
 import { formatPercent } from '@/utils/format-percent';
 
 type Translate = (key: string, options?: Record<string, string>) => string;
@@ -44,10 +44,13 @@ export const sourceLabel = (source: ModelSource, t: Translate): string => {
             return t('Hugging Face');
         case 'relay':
             return t('the Plumed relay');
+        case 'offline':
+            return t('files you downloaded');
     }
 };
 
-const isDownloadError = (error: unknown): error is ModelDownloadError =>
+/** A typed backend error (serialized with a `kind` tag). */
+const isKindError = <E extends { kind: string }>(error: unknown): error is E =>
     typeof error === 'object' && error != null && 'kind' in error;
 
 /** Why the download stopped, in the user's language, for `ErrorLines`. */
@@ -58,7 +61,7 @@ export interface DownloadErrorParts {
 }
 
 export const downloadErrorParts = (error: unknown, t: Translate, language: string): DownloadErrorParts => {
-    if (!isDownloadError(error)) {
+    if (!isKindError<ModelDownloadError>(error)) {
         return { title: t('The download failed.'), detail: String(error) };
     }
     switch (error.kind) {
@@ -77,6 +80,23 @@ export const downloadErrorParts = (error: unknown, t: Translate, language: strin
             return { title: t('Download cancelled.') };
         case 'busy':
             return { title: t('Another model is being downloaded.') };
+        case 'unavailable':
+            return { title: t('This model is not available yet.') };
+        case 'io':
+            return { title: t('The model could not be saved.'), detail: error.detail };
+    }
+};
+
+/** Why the offline install installed nothing, for `ErrorLines`. */
+export const offlineInstallErrorParts = (error: unknown, t: Translate): DownloadErrorParts => {
+    if (!isKindError<OfflineInstallError>(error)) {
+        return { title: t('Nothing was installed.'), detail: String(error) };
+    }
+    switch (error.kind) {
+        case 'missing':
+            return { title: t('Files missing or damaged:'), detail: error.files.join('; ') };
+        case 'busy':
+            return { title: t('This model is being downloaded.') };
         case 'unavailable':
             return { title: t('This model is not available yet.') };
         case 'io':
