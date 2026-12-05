@@ -23,7 +23,7 @@ export const ExperimentalModelDialog = ({ name, onKeep, onChooseAnyway }: Experi
                 }
             }}
         >
-            <DialogContent className="max-w-lg" overlayClassName="backdrop-blur-sm" data-testid="experimental-model">
+            <DialogContent className="max-w-lg" data-testid="experimental-model">
                 <DialogHeader className="space-y-3">
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 bg-amber-500/15 rounded-full flex items-center justify-center flex-shrink-0">

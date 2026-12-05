@@ -23,7 +23,6 @@ export const ModelDownloadsDialog = ({ downloads, failure, hidden = false }: Mod
         <Dialog open={!hidden && (downloads.length > 0 || failure != null)}>
             <DialogContent
                 className="max-w-lg"
-                overlayClassName="backdrop-blur-sm"
                 hideCloseButton
                 onEscapeKeyDown={(event) => event.preventDefault()}
                 onInteractOutside={(event) => event.preventDefault()}

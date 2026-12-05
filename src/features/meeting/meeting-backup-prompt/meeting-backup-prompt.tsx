@@ -55,7 +55,6 @@ export const MeetingBackupPrompt = () => {
         <Dialog open={backup != null}>
             <DialogContent
                 className="max-w-lg"
-                overlayClassName="backdrop-blur-sm"
                 hideCloseButton
                 onEscapeKeyDown={(e) => e.preventDefault()}
                 onPointerDownOutside={(e) => e.preventDefault()}

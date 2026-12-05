@@ -42,7 +42,6 @@ export const PhoneMicDialogs = ({ choice }: { choice: PhoneMicChoice }) => {
             <Dialog open={choice.sessionOpen} onOpenChange={choice.setSessionOpen}>
                 <DialogContent
                     className="w-[calc(100vw-2rem)] max-w-2xl max-h-[90vh] overflow-y-auto"
-                    overlayClassName="backdrop-blur-sm"
                     data-testid="phone-mic-dialog"
                 >
                     <DialogHeader className="space-y-2">

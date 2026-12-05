@@ -155,3 +155,12 @@
         display: none;
     }
 }
+
+/*
+ * A modal dialog sets pointer-events: none on <body>; toasts inherit it and
+ * their close button stops working. Toasts float above dialogs, so they stay
+ * clickable (`DialogContent` ignores clicks inside them, `dialog.helpers.ts`).
+ */
+.Toastify__toast-container {
+    pointer-events: auto;
+}

@@ -167,7 +167,6 @@ export const StartupWizard = () => {
             <Dialog open={open}>
                 <DialogContent
                     className="max-w-lg"
-                    overlayClassName="backdrop-blur-sm"
                     hideCloseButton
                     onEscapeKeyDown={(event) => event.preventDefault()}
                     onInteractOutside={(event) => event.preventDefault()}

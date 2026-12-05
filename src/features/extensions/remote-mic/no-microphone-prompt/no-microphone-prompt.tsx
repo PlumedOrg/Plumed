@@ -35,7 +35,7 @@ export const NoMicrophonePrompt = ({ onUsePhone }: { onUsePhone: () => void }) =
 
     return (
         <Dialog open={open} onOpenChange={(isOpen) => !isOpen && void answer(false)}>
-            <DialogContent className="max-w-lg" overlayClassName="backdrop-blur-sm" data-testid="no-microphone-prompt">
+            <DialogContent className="max-w-lg" data-testid="no-microphone-prompt">
                 <DialogHeader className="space-y-3">
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 bg-sky-500/15 rounded-full flex items-center justify-center flex-shrink-0">

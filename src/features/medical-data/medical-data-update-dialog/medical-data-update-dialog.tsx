@@ -86,7 +86,7 @@ export const MedicalDataUpdateDialog = ({ offer, onClose, onInstalled }: Medical
                 }
             }}
         >
-            <DialogContent className="max-w-lg" overlayClassName="backdrop-blur-sm" data-testid="medical-data-update">
+            <DialogContent className="max-w-lg" data-testid="medical-data-update">
                 <DialogHeader className="space-y-3">
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 bg-sky-500/15 rounded-full flex items-center justify-center flex-shrink-0">

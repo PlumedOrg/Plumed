@@ -46,11 +46,7 @@ export const WaylandCliSetupDialog = ({ open, onClose }: WaylandCliSetupDialogPr
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent
-                className="max-w-xl"
-                overlayClassName="backdrop-blur-sm"
-                data-testid="wayland-cli-setup-dialog"
-            >
+            <DialogContent className="max-w-xl" data-testid="wayland-cli-setup-dialog">
                 <DialogHeader className="space-y-3">
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 bg-sky-500/15 rounded-full flex items-center justify-center flex-shrink-0">
