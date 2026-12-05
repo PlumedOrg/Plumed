@@ -18,6 +18,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REDIRECTS: usize = 5;
 /// What the relays answer on `/healthz`.
 const HEALTHY: &str = "ok";
+/// Most of a `/healthz` answer read (a proxy page can be large).
+const MAX_HEALTHZ_BODY: u64 = 64 * 1024;
 
 /// What a probe accepts as a working connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,15 +47,22 @@ pub struct Connection {
     pub millis: u64,
     /// Why it failed (`HTTP 403`, `timeout`, the network error).
     pub error: Option<String>,
+    /// Whether the answer came through Windows' own HTTP stack (the fallback
+    /// for proxies asking for a Windows login, `utils::http`).
+    pub via_winhttp: bool,
 }
 
 impl Connection {
-    /// One line for the report: `ok (120 ms)` or
-    /// `probably blocked: HTTP 403 (80 ms)`.
+    /// One line for the report: `ok (120 ms)`, `ok (120 ms, via WinHTTP)`
+    /// or `probably blocked: HTTP 403 (80 ms)`.
     pub fn describe(&self) -> String {
+        let via = match self.via_winhttp {
+            true => ", via WinHTTP",
+            false => "",
+        };
         match &self.error {
-            None => format!("ok ({} ms)", self.millis),
-            Some(error) => format!("probably blocked: {error} ({} ms)", self.millis),
+            None => format!("ok ({} ms{via})", self.millis),
+            Some(error) => format!("probably blocked: {error} ({} ms{via})", self.millis),
         }
     }
 }
@@ -101,24 +110,29 @@ fn probes() -> Vec<Probe> {
     list
 }
 
-async fn check(probe: &Probe) -> Result<(), String> {
-    let client = http::client(&probe.url, TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
-    let response = client
-        .get(&probe.url)
-        .send()
-        .await
-        .map_err(|e| http::error_cause(&e))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!("HTTP {}", status.as_u16()));
+/// Whether `probe` gets through, and whether through WinHTTP: `Ok(via)`,
+/// or the error with whether the answer came through WinHTTP.
+async fn check(probe: &Probe) -> Result<bool, (String, bool)> {
+    let client =
+        http::client(&probe.url, TIMEOUT, USER_AGENT, MAX_REDIRECTS).map_err(|e| (e, false))?;
+    let response = client.get(&probe.url, &[]).await.map_err(|e| (e, false))?;
+    let via = response.via_winhttp();
+    if !response.is_success() {
+        return Err((format!("HTTP {}", response.status()), via));
     }
     match probe.expect {
-        Expect::Success => Ok(()),
+        Expect::Success => Ok(via),
         Expect::Healthy => {
-            let body = response.text().await.map_err(|e| http::error_cause(&e))?;
-            match body.trim() == HEALTHY {
-                true => Ok(()),
-                false => Err("unexpected answer (proxy or captive portal?)".to_owned()),
+            let body = response
+                .bytes(MAX_HEALTHZ_BODY)
+                .await
+                .map_err(|e| (e, via))?;
+            match String::from_utf8_lossy(&body).trim() == HEALTHY {
+                true => Ok(via),
+                false => Err((
+                    "unexpected answer (proxy or captive portal?)".to_owned(),
+                    via,
+                )),
             }
         }
     }
@@ -127,11 +141,17 @@ async fn check(probe: &Probe) -> Result<(), String> {
 async fn run(probe: Probe) -> Connection {
     let started = Instant::now();
     let result = check(&probe).await;
+    let millis = started.elapsed().as_millis() as u64;
+    let (error, via_winhttp) = match result {
+        Ok(via) => (None, via),
+        Err((error, via)) => (Some(error), via),
+    };
     Connection {
         host: probe.host,
-        ok: result.is_ok(),
-        millis: started.elapsed().as_millis() as u64,
-        error: result.err(),
+        ok: error.is_none(),
+        millis,
+        error,
+        via_winhttp,
     }
 }
 
@@ -183,8 +203,14 @@ mod tests {
             ok: true,
             millis: 120,
             error: None,
+            via_winhttp: false,
         };
         assert_eq!(ok.describe(), "ok (120 ms)");
+        let windows = Connection {
+            via_winhttp: true,
+            ..ok.clone()
+        };
+        assert_eq!(windows.describe(), "ok (120 ms, via WinHTTP)");
         let blocked = Connection {
             ok: false,
             error: Some("HTTP 403".into()),
@@ -204,6 +230,6 @@ mod tests {
         }
         let addr = files(Vec::new()).await;
         let probe = probe(format!("http://{addr}/healthz"), Expect::Healthy);
-        assert_eq!(check(&probe).await, Err("HTTP 404".to_owned()));
+        assert_eq!(check(&probe).await, Err(("HTTP 404".to_owned(), false)));
     }
 }

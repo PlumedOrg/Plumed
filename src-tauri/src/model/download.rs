@@ -260,7 +260,7 @@ struct Job<'a, F: FnMut(Progress)> {
     variant: &'static Variant,
     endpoints: &'a Endpoints,
     /// One client per source, in `Endpoints::bases` order.
-    clients: Vec<reqwest::Client>,
+    clients: Vec<crate::utils::http::Client>,
     cancel: watch::Receiver<bool>,
     on_progress: F,
     meter: Meter,
@@ -370,12 +370,14 @@ impl<F: FnMut(Progress)> Job<'_, F> {
             out = VerifiedFile::create(partial, file.size, file.sha256).map_err(fatal_io)?;
         }
         let start = out.written();
-        let mut request = self.clients[route].get(self.endpoints.url(route, self.variant, file));
-        if start > 0 {
-            request = request.header(reqwest::header::RANGE, format!("bytes={start}-"));
-        }
-        let mut response = self.until_cancelled(request.send()).await?;
-        match (response.status().as_u16(), start) {
+        let range = match start {
+            0 => Vec::new(),
+            _ => vec![("range", format!("bytes={start}-"))],
+        };
+        let url = self.endpoints.url(route, self.variant, file);
+        let client = &self.clients[route];
+        let mut response = until_cancelled(&mut self.cancel, client.get(&url, &range)).await?;
+        match (response.status(), start) {
             (200, 0) => {}
             // The server ignored the range: take the whole file again.
             (200, _) => {
@@ -388,7 +390,7 @@ impl<F: FnMut(Progress)> Job<'_, F> {
                 }))
             }
         }
-        while let Some(chunk) = self.until_cancelled(response.chunk()).await? {
+        while let Some(chunk) = until_cancelled(&mut self.cancel, response.chunk()).await? {
             match out.write(&chunk) {
                 Ok(()) => self.report(out.written()),
                 Err(e) => return Err(self.write_failure(e, file, partial)),
@@ -396,18 +398,6 @@ impl<F: FnMut(Progress)> Job<'_, F> {
         }
         out.finish()
             .map_err(|e| self.write_failure(e, file, partial))
-    }
-
-    async fn until_cancelled<T>(
-        &mut self,
-        future: impl std::future::Future<Output = reqwest::Result<T>>,
-    ) -> Result<T, Failure> {
-        tokio::select! {
-            result = future => result.map_err(|e| Failure::Retry(DownloadError::Network {
-                detail: crate::utils::http::error_cause(&e),
-            })),
-            _ = self.cancel.wait_for(|c| *c) => Err(Failure::Fatal(DownloadError::Cancelled)),
-        }
     }
 
     /// A wrong hash or size discards the partial file (the next try starts
@@ -438,11 +428,21 @@ impl<F: FnMut(Progress)> Job<'_, F> {
     }
 }
 
-fn content_range_starts_at(response: &reqwest::Response, start: u64) -> bool {
+/// `future`'s result, or `Cancelled` once `cancel` turns true. Not a method:
+/// the client it awaits is borrowed from the job.
+async fn until_cancelled<T>(
+    cancel: &mut watch::Receiver<bool>,
+    future: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, Failure> {
+    tokio::select! {
+        result = future => result.map_err(|detail| Failure::Retry(DownloadError::Network { detail })),
+        _ = cancel.wait_for(|c| *c) => Err(Failure::Fatal(DownloadError::Cancelled)),
+    }
+}
+
+fn content_range_starts_at(response: &crate::utils::http::Response, start: u64) -> bool {
     response
-        .headers()
-        .get(reqwest::header::CONTENT_RANGE)
-        .and_then(|v| v.to_str().ok())
+        .header("content-range")
         .is_some_and(|v| v.starts_with(&format!("bytes {start}-")))
 }
 

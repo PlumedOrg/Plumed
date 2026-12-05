@@ -223,6 +223,7 @@ async fn send(app: &AppHandle, website_id: &str) -> Result<(), String> {
     let client = crate::utils::http::client(ENDPOINT, SEND_TIMEOUT, &user_agent, 0)?;
     for body in &bodies {
         let response = client
+            .reqwest_only()
             .post(ENDPOINT)
             .json(body)
             .send()

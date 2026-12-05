@@ -35,6 +35,7 @@ const ConnectionLine = ({ connection }: { connection: Connection }) => {
             <span>
                 {connection.ok ? t('reachable') : t('probably blocked ({{error}})', { error: connection.error ?? '' })}
             </span>
+            {connection.via_winhttp && <span>{t('(through the Windows proxy login)')}</span>}
         </li>
     );
 };

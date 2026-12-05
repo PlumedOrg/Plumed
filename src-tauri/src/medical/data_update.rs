@@ -347,28 +347,20 @@ impl Failures {
 /// Streams `url` to `on_chunk`, refusing more than `max` bytes. Returns the
 /// byte count.
 async fn fetch(
-    client: &reqwest::Client,
+    client: &crate::utils::http::Client,
     url: &str,
     max: u64,
     mut on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
 ) -> Result<u64, String> {
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| crate::utils::http::error_cause(&e))?;
-    if !response.status().is_success() {
+    let mut response = client.get(url, &[]).await?;
+    if !response.is_success() {
         return Err(format!("HTTP {} for {url}", response.status()));
     }
     if response.content_length().is_some_and(|len| len > max) {
         return Err(format!("{url} is larger than announced"));
     }
     let mut received = 0u64;
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| crate::utils::http::error_cause(&e))?
-    {
+    while let Some(chunk) = response.chunk().await? {
         received += chunk.len() as u64;
         if received > max {
             return Err(format!("{url} is larger than announced"));
@@ -378,7 +370,11 @@ async fn fetch(
     Ok(received)
 }
 
-async fn fetch_small(client: &reqwest::Client, url: &str, max: u64) -> Result<Vec<u8>, String> {
+async fn fetch_small(
+    client: &crate::utils::http::Client,
+    url: &str,
+    max: u64,
+) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     fetch(client, url, max, |chunk| {
         bytes.extend_from_slice(chunk);

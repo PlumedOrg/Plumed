@@ -6,6 +6,8 @@ export interface Connection {
     ok: boolean;
     millis: number;
     error: string | null;
+    /** Answered through Windows' own HTTP stack (proxy asking for a Windows login). */
+    via_winhttp: boolean;
 }
 
 /** What `get_bug_report` returns. */

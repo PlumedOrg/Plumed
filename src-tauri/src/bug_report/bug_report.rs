@@ -27,6 +27,9 @@ struct Facts {
     data: Option<DataStatus>,
     linux: Option<LinuxFacts>,
     connections: Vec<Connection>,
+    /// Windows proxy settings (`utils::winhttp::diagnostics`), `None` on
+    /// other systems.
+    windows_proxy: Option<Vec<(String, String)>>,
 }
 
 struct LinuxFacts {
@@ -51,6 +54,24 @@ fn linux_facts() -> Option<LinuxFacts> {
     None
 }
 
+/// The proxy settings of Windows, redacted (counts and kinds, never a host),
+/// and what the automatic configuration picks for GitHub. Reads the system
+/// settings and may run the PAC file or WPAD lookup Windows is set to use.
+#[cfg(windows)]
+async fn windows_proxy() -> Option<Vec<(String, String)>> {
+    use plumed_relay_protocol::releases::{ReleaseFile, GITHUB_URL};
+    let url = format!("{GITHUB_URL}{}", ReleaseFile::LatestJson.github_path());
+    let lines = tokio::task::spawn_blocking(move || crate::utils::winhttp::diagnostics(&url))
+        .await
+        .unwrap_or_else(|e| vec![("error".to_owned(), e.to_string())]);
+    Some(lines)
+}
+
+#[cfg(not(windows))]
+async fn windows_proxy() -> Option<Vec<(String, String)>> {
+    None
+}
+
 /// "2026.12.01.1 (downloaded)" or "2026.11.30.1 (bundled)".
 fn data_version(bundled: &str, downloaded: Option<&str>) -> String {
     match downloaded {
@@ -66,6 +87,7 @@ fn toml(settings: &AppSettings, facts: &Facts) -> String {
         data,
         linux,
         connections,
+        windows_proxy,
     } = facts;
     let mut t = Toml::default();
     t.comment("Plumed debug information (no dictation, audio or personal data)");
@@ -133,19 +155,35 @@ fn toml(settings: &AppSettings, facts: &Facts) -> String {
     for connection in connections {
         t.string(&connection.host, &connection.describe());
     }
+
+    if let Some(lines) = windows_proxy {
+        t.table("windows_proxy");
+        t.bool(
+            "winhttp_fallback_used",
+            crate::utils::http::winhttp_in_use(),
+        );
+        for (key, value) in lines {
+            t.string(key, value);
+        }
+    }
     t.finish()
 }
 
 /// Gathers everything, testing the connections (up to about 10 s).
 pub async fn report(app: &AppHandle) -> BugReport {
     let settings = crate::settings::load_settings(app);
-    let (data, connections) = tokio::join!(data_update::status(app), test_connections());
+    let (data, connections, windows_proxy) = tokio::join!(
+        data_update::status(app),
+        test_connections(),
+        windows_proxy()
+    );
     let facts = Facts {
         env: crate::telemetry::environment(app, &settings),
         flags: crate::telemetry::feature_flags(app, &settings),
         data: data.ok(),
         linux: linux_facts(),
         connections,
+        windows_proxy,
     };
     BugReport {
         toml: toml(&settings, &facts),
@@ -195,7 +233,9 @@ mod tests {
                 ok: false,
                 millis: 80,
                 error: Some("HTTP 403".into()),
+                via_winhttp: false,
             }],
+            windows_proxy: Some(vec![("system_pac_url".into(), "http".into())]),
         };
         let toml = toml(&AppSettings::default(), &facts);
         for line in [
@@ -207,6 +247,9 @@ mod tests {
             "phone_mic_custom_relay = false",
             "[connections]",
             "\"models.plumed.fr\" = \"probably blocked: HTTP 403 (80 ms)\"",
+            "[windows_proxy]",
+            "winhttp_fallback_used = false",
+            "system_pac_url = \"http\"",
         ] {
             assert!(
                 toml.lines().any(|l| l == line),

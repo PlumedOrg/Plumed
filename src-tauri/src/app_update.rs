@@ -135,18 +135,18 @@ fn through_relay(url: &Url, relay: &str) -> Option<Url> {
     Route::Relay.file_url(&file, relay).parse().ok()
 }
 
+/// Most of a release listing read (10 releases take about 100 KB).
+const MAX_LISTING_SIZE: u64 = 4 * 1024 * 1024;
+
 async fn fetch_listing(url: &str) -> Result<Vec<Release>, String> {
     let client = crate::utils::http::client(url, TIMEOUT, USER_AGENT, 5)?;
-    client
-        .get(url)
-        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|e| crate::utils::http::error_cause(&e))?
-        .json()
-        .await
-        .map_err(|e| crate::utils::http::error_cause(&e))
+    let accept = [("accept", "application/vnd.github+json".to_owned())];
+    let response = client.get(url, &accept).await?;
+    if !response.is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    let body = response.bytes(MAX_LISTING_SIZE).await?;
+    serde_json::from_slice(&body).map_err(|e| e.to_string())
 }
 
 /// The `latest.json` the channel follows.

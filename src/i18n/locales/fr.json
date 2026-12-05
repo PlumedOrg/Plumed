@@ -832,6 +832,7 @@
     "Cancel the download of {{name}}": "Annuler le téléchargement de {{name}}",
     "Downloading models": "Téléchargement des modèles",
     "Plumed downloads these models only once. The app is available again as soon as they are done.": "Plumed ne télécharge ces modèles qu'une seule fois. L'application est de nouveau disponible dès qu'ils sont terminés.",
+    "(through the Windows proxy login)": "(via la connexion au proxy de Windows)",
     "reachable": "accessible",
     "probably blocked ({{error}})": "probablement bloqué ({{error}})",
     "Email address {{email}} copied. Paste the debug information in your email too.": "Adresse {{email}} copiée. Collez aussi les informations de débogage dans votre e-mail.",
