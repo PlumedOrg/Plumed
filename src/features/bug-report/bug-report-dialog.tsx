@@ -83,7 +83,7 @@ export const BugReportDialog = ({ open, onOpenChange }: BugReportDialogProps) =>
                     <span>
                         <strong>{t('Never include patient data.')}</strong>{' '}
                         {t(
-                            'No names, dates of birth or dictated text about a patient, not even in a screenshot: GitHub issues are public, and an email is not a secure channel for health data.'
+                            'No patient names, birth dates or dictated text, even in a screenshot: GitHub issues are public and email is not secure for health data.'
                         )}
                     </span>
                 </div>

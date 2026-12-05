@@ -76,10 +76,10 @@ export const ResetSection = () => {
                         <DialogDescription>
                             {confirming === 'everything'
                                 ? t(
-                                      'Every setting and startup answer returns to its default, and your formatting rules, dictionary words, changes to the medical lists, grammar rules and text templates, the downloaded medical rules, the history and the statistics of the home page are deleted. Export your settings first to keep a copy. Plumed then restarts.'
+                                      'Every setting returns to its default and everything you added is deleted (rules, dictionary, list changes, history, statistics). Export your settings first to keep a copy. Plumed then restarts.'
                                   )
                                 : t(
-                                      'Every setting and startup answer returns to its default (usage statistics turned off). Your formatting rules, dictionary words, Corrections lists and history are kept. Plumed then restarts.'
+                                      'Every setting returns to its default (usage statistics off). Your rules, dictionary, Corrections lists and history are kept. Plumed then restarts.'
                                   )}
                         </DialogDescription>
                     </DialogHeader>

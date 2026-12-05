@@ -20,10 +20,9 @@ export const useMedicalDataChangeToast = () => {
             toast.success(t('Now in use: {{versions}}.', { versions: inUse }));
             if (change.orphaned_edits > 0) {
                 toast.warning(
-                    t(
-                        '{{count}} of your edits refer to rules that no longer exist. They are kept, see the drug and medical term rules.',
-                        { count: change.orphaned_edits }
-                    )
+                    t('{{count}} of your edits refer to removed rules: kept and marked in the medical rules.', {
+                        count: change.orphaned_edits,
+                    })
                 );
             }
         },

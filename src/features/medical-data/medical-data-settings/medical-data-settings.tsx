@@ -67,11 +67,7 @@ export const MedicalDataSettings = () => {
             } catch (e) {
                 if (isMedicalDataPublishingRace(e)) {
                     // the backend keeps checking and opens the update dialog once the files match
-                    toast.info(
-                        t(
-                            'A new version is being published. Plumed keeps checking and will offer it in a few minutes, with its changes.'
-                        )
-                    );
+                    toast.info(t('A new version is being published: it will be offered in a few minutes.'));
                 } else {
                     toast.error(
                         <RulesFailure

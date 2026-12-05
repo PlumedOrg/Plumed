@@ -33,7 +33,7 @@ export const ExperimentalModelDialog = ({ name, onKeep, onChooseAnyway }: Experi
                     </div>
                     <DialogDescription>
                         {t(
-                            '{{name}} is an experimental version, still being evaluated against UltiMed v1 (v2, which it replaces, often produced much worse results). Stick to UltiMed v1 unless you want to try it.',
+                            '{{name}} is experimental and still being evaluated. Stick to UltiMed v1 unless you want to try it.',
                             { name: name ?? '' }
                         )}
                     </DialogDescription>

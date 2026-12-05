@@ -105,7 +105,7 @@ export const RemoteMicRelayDialog = ({ open, onCancel, onConfirmed }: RemoteMicR
                     <Lock className="w-4 h-4 shrink-0 mt-0.5 text-sky-400" />
                     <span>
                         {t(
-                            'The audio is encrypted on the phone before it leaves it. The relay only forwards data it cannot read and deletes it once delivered: only Plumed on this computer can decrypt it.'
+                            'The audio is encrypted on the phone: the relay forwards data it cannot read, only Plumed on this computer can decrypt it.'
                         )}
                     </span>
                 </div>
