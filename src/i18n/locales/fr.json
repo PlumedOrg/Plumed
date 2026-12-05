@@ -858,5 +858,11 @@
     "Failed to download the rules.": "Échec du téléchargement des règles.",
     "Could not check for rules updates.": "Impossible de vérifier les mises à jour des règles.",
     "No access to GitHub from Plumed?": "Plumed n'accède pas à GitHub ?",
-    "Choose the downloaded rules files": "Choisissez les fichiers de règles téléchargés"
+    "Choose the downloaded rules files": "Choisissez les fichiers de règles téléchargés",
+    "No update to install: check for updates first.": "Aucune mise à jour à installer : recherchez d'abord les mises à jour.",
+    "This file is not the installer of version {{version}} for this computer.": "Ce fichier n'est pas l'installateur de la version {{version}} pour cet ordinateur.",
+    "The file could not be read.": "Le fichier n'a pas pu être lu.",
+    "The installation failed.": "L'installation a échoué.",
+    "Choose the downloaded installer": "Choisissez l'installateur téléchargé",
+    "The update could not be installed.": "La mise à jour n'a pas pu être installée."
 }

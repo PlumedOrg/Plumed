@@ -2,6 +2,7 @@
 import { formatData } from '@/features/home/statistics/statistics.helpers';
 import { ModelDownloadError, ModelDownloadProgress, ModelSource, ModelStatus, OfflineInstallError } from './types';
 import { formatPercent } from '@/utils/format-percent';
+import { isKindError } from '@/utils/is-kind-error';
 
 type Translate = (key: string, options?: Record<string, string>) => string;
 
@@ -48,10 +49,6 @@ export const sourceLabel = (source: ModelSource, t: Translate): string => {
             return t('files you downloaded');
     }
 };
-
-/** A typed backend error (serialized with a `kind` tag). */
-const isKindError = <E extends { kind: string }>(error: unknown): error is E =>
-    typeof error === 'object' && error != null && 'kind' in error;
 
 /** Why the download stopped, in the user's language, for `ErrorLines`. */
 export interface DownloadErrorParts {

@@ -15,6 +15,8 @@ export interface AppUpdateOffer {
     notes: string;
     /** "Skip this version" was chosen for it: no popup, the sidebar button stays. */
     skipped: boolean;
+    /** The installer for this computer, opened in the browser for an offline update. */
+    installerUrl: string;
 }
 
 let offer: AppUpdateOffer | null = null;

@@ -606,6 +606,7 @@ pub fn run() {
             check_app_update,
             get_app_update_offer,
             install_app_update,
+            install_app_update_offline,
             get_recordings_dir,
             open_accessibility_settings,
             check_accessibility_permission,

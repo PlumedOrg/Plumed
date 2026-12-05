@@ -20,11 +20,13 @@
 //!   is not retried through the relay (it serves the same file).
 
 use crate::model::download::relay_bases;
+use base64::Engine;
 use plumed_relay_protocol::models::safe_segment;
 use plumed_relay_protocol::releases::{
     ReleaseFile, GITHUB_API_URL, GITHUB_URL, LATEST_JSON, LISTING_API_PATH, RELAY_LISTING_PATH,
 };
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Url};
@@ -228,14 +230,19 @@ pub struct UpdateOffer {
     pub notes: String,
     /// The user chose "Skip this version" for it: no popup, the button stays.
     pub skipped: bool,
+    /// The installer for this computer (GitHub or the relay that answered),
+    /// opened in the browser when the app cannot download it.
+    #[serde(rename = "installerUrl")]
+    pub installer_url: String,
 }
 
 impl UpdateOffer {
-    fn new(version: &str, notes: Option<&str>, skipped_version: &str) -> Self {
+    fn new(version: &str, notes: Option<&str>, skipped_version: &str, installer_url: &str) -> Self {
         Self {
             version: version.to_owned(),
             notes: notes.unwrap_or_default().trim().to_owned(),
             skipped: version == skipped_version,
+            installer_url: installer_url.to_owned(),
         }
     }
 }
@@ -243,7 +250,12 @@ impl UpdateOffer {
 /// The update found by the last check, if any, with the user's skip choice.
 fn offer_of(app: &AppHandle, update: &Update) -> UpdateOffer {
     let skipped = crate::settings::load_settings(app).app_update_skipped_version;
-    UpdateOffer::new(&update.version, update.body.as_deref(), &skipped)
+    UpdateOffer::new(
+        &update.version,
+        update.body.as_deref(),
+        &skipped,
+        update.download_url.as_str(),
+    )
 }
 
 /// The newer version, if any, on the user's channel, announced to the
@@ -304,6 +316,76 @@ pub async fn install(on_progress: impl Fn(u8)) -> Result<(), String> {
         }
     }
     Err(last_error)
+}
+
+/// Why an installer the user picked ("Offline update") was not installed.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum OfflineInstallError {
+    /// No check found an update, so there is no signature to check against.
+    NoUpdate,
+    /// Not the installer `latest.json` announced for this computer (the
+    /// signature does not match).
+    WrongFile,
+    Io {
+        detail: String,
+    },
+    Install {
+        detail: String,
+    },
+}
+
+/// Installs the offered update from the installer the user downloaded with a
+/// browser ("Offline update", for networks where the app reaches no source but
+/// the browser does). Same check as a download: the file must carry the
+/// signature `latest.json` gave for this platform, made with our key.
+pub fn install_from_file(app: &AppHandle, path: &Path) -> Result<(), OfflineInstallError> {
+    let update = PENDING
+        .lock()
+        .ok()
+        .and_then(|pending| pending.clone())
+        .ok_or(OfflineInstallError::NoUpdate)?;
+    let bytes = std::fs::read(path).map_err(|e| OfflineInstallError::Io {
+        detail: e.to_string(),
+    })?;
+    verify_installer(&bytes, &update.signature, &updater_pubkey(app))?;
+    update
+        .install(bytes)
+        .map_err(|e| OfflineInstallError::Install {
+            detail: e.to_string(),
+        })
+}
+
+/// `plugins.updater.pubkey` of `tauri.conf.json`, the key every installer is
+/// checked against.
+fn updater_pubkey<R: tauri::Runtime>(app: &AppHandle<R>) -> String {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|updater| updater.get("pubkey"))
+        .and_then(|key| key.as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The updater's own check (`tauri_plugin_updater`'s `verify_signature`, not
+/// public): key and signature are base64 of the minisign text files.
+fn verify_installer(
+    bytes: &[u8],
+    signature: &str,
+    pubkey: &str,
+) -> Result<(), OfflineInstallError> {
+    let text = |b64: &str| {
+        let decoded = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
+        String::from_utf8(decoded).ok()
+    };
+    let key = text(pubkey).and_then(|k| minisign_verify::PublicKey::decode(&k).ok());
+    let signature = text(signature).and_then(|s| minisign_verify::Signature::decode(&s).ok());
+    match (key, signature) {
+        (Some(key), Some(signature)) if key.verify(bytes, &signature, true).is_ok() => Ok(()),
+        _ => Err(OfflineInstallError::WrongFile),
+    }
 }
 
 async fn download(
@@ -379,12 +461,12 @@ mod tests {
 
     #[test]
     fn an_offer_is_skipped_only_for_the_skipped_version() {
-        let offer = UpdateOffer::new("1.7.0", Some("  - fixes\n"), "1.7.0-beta.3");
+        let offer = UpdateOffer::new("1.7.0", Some("  - fixes\n"), "1.7.0-beta.3", "");
         assert_eq!(offer.notes, "- fixes");
         assert!(!offer.skipped);
-        assert!(UpdateOffer::new("1.7.0", None, "1.7.0").skipped);
-        assert_eq!(UpdateOffer::new("1.7.0", None, "").notes, "");
-        assert!(!UpdateOffer::new("1.7.0", None, "").skipped);
+        assert!(UpdateOffer::new("1.7.0", None, "1.7.0", "").skipped);
+        assert_eq!(UpdateOffer::new("1.7.0", None, "", "").notes, "");
+        assert!(!UpdateOffer::new("1.7.0", None, "", "").skipped);
     }
 
     #[test]
@@ -628,6 +710,33 @@ mod tests {
                 download(&update, &|_| {}).await,
                 Err(tauri_plugin_updater::Error::Minisign(_))
             ));
+        }
+
+        #[test]
+        fn a_downloaded_installer_is_checked_like_a_download() {
+            let key = fixture("key.pub.b64");
+            let signature = fixture("installer.sig.b64");
+            assert_eq!(verify_installer(&installer(), &signature, &key), Ok(()));
+            let mut tampered = installer();
+            tampered[0] ^= 1;
+            assert_eq!(
+                verify_installer(&tampered, &signature, &key),
+                Err(OfflineInstallError::WrongFile)
+            );
+            assert_eq!(
+                verify_installer(&installer(), &signature, &fixture("other-key.pub.b64")),
+                Err(OfflineInstallError::WrongFile)
+            );
+            assert_eq!(
+                verify_installer(&installer(), "not base64", &key),
+                Err(OfflineInstallError::WrongFile)
+            );
+        }
+
+        #[test]
+        fn the_offline_install_reads_the_configured_key() {
+            let key = fixture("key.pub.b64");
+            assert_eq!(updater_pubkey(mock_app(&key).handle()), key);
         }
 
         #[tokio::test]

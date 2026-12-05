@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { relaunch } from '@tauri-apps/plugin-process';
+import { toast } from 'react-toastify';
+import { AppUpdateFailure } from '../app-update-failure/app-update-failure';
 import { AppUpdateOffer, refreshAppUpdateOffer } from './use-app-update-offer';
 
 // Plumed fork (written with Claude Code): checking for and installing an app
@@ -56,6 +58,7 @@ export const useAppUpdate = () => {
             }
         } catch (e) {
             console.error('Failed to install update:', e);
+            toast.error(createElement(AppUpdateFailure, { detail: String(e) }), { autoClose: false });
         } finally {
             setIsInstalling(false);
             setDownloadProgress(0);
