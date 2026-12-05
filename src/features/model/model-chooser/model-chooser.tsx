@@ -7,8 +7,9 @@ import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { ExperimentalModelDialog } from '../experimental-model-dialog/experimental-model-dialog';
 import { useModelDownload } from '../hooks/use-model-download';
-import { downloadErrorMessage, formatBytes, sourceLabel } from '../model.helpers';
+import { downloadErrorParts, formatBytes, sourceLabel } from '../model.helpers';
 import { ModelStatus, ModelVariantStatus } from '../types';
+import { ErrorLines } from '@/components/error-lines';
 
 interface ModelChooserProps {
     status: ModelStatus;
@@ -196,9 +197,7 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
             </div>
 
             {!downloading && download.error != null && (
-                <Typography.Paragraph className="text-sm text-red-400" data-testid="model-error">
-                    {downloadErrorMessage(download.error, t, i18n.language)}
-                </Typography.Paragraph>
+                <ErrorLines {...downloadErrorParts(download.error, t, i18n.language)} data-testid="model-error" />
             )}
 
             {variant?.installed != null && (

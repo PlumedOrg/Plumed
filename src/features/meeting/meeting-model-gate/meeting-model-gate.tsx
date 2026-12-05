@@ -6,8 +6,9 @@ import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { useModelDownload } from '@/features/model/hooks/use-model-download';
 import { useModelDownloads } from '@/features/model/hooks/use-model-downloads';
-import { downloadErrorMessage, formatBytes } from '@/features/model/model.helpers';
+import { downloadErrorParts, formatBytes } from '@/features/model/model.helpers';
 import { ModelVariantStatus } from '@/features/model/types';
+import { ErrorLines } from '@/components/error-lines';
 
 const downloadMeetingModel = (variant: string) => invoke<ModelVariantStatus[]>('download_meeting_model', { variant });
 
@@ -65,9 +66,7 @@ export const MeetingModelGate = ({ children }: { children: ReactNode }) => {
                 {t('Download')}
             </Page.PrimaryButton>
             {!download.running && download.error != null && (
-                <Typography.Paragraph className="text-sm text-red-400">
-                    {downloadErrorMessage(download.error, t, i18n.language)}
-                </Typography.Paragraph>
+                <ErrorLines {...downloadErrorParts(download.error, t, i18n.language)} />
             )}
         </div>
     );

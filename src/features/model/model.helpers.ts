@@ -50,30 +50,36 @@ export const sourceLabel = (source: ModelSource, t: Translate): string => {
 const isDownloadError = (error: unknown): error is ModelDownloadError =>
     typeof error === 'object' && error != null && 'kind' in error;
 
-/** Why the download stopped, in the user's language. */
-export const downloadErrorMessage = (error: unknown, t: Translate, language: string): string => {
+/** Why the download stopped, in the user's language, for `ErrorLines`. */
+export interface DownloadErrorParts {
+    title: string;
+    /** The technical cause, one source per "; " part. */
+    detail?: string;
+}
+
+export const downloadErrorParts = (error: unknown, t: Translate, language: string): DownloadErrorParts => {
     if (!isDownloadError(error)) {
-        return String(error);
+        return { title: t('The download failed.'), detail: String(error) };
     }
     switch (error.kind) {
         case 'network':
-            return t('Neither Hugging Face nor the Plumed relay could be reached ({{detail}}).', {
-                detail: error.detail,
-            });
+            return { title: t('Neither Hugging Face nor the Plumed relay could be reached.'), detail: error.detail };
         case 'disk_space':
-            return t('Not enough disk space: {{needed}} needed, {{available}} free.', {
-                needed: formatBytes(error.needed, t, language),
-                available: formatBytes(error.available, t, language),
-            });
+            return {
+                title: t('Not enough disk space: {{needed}} needed, {{available}} free.', {
+                    needed: formatBytes(error.needed, t, language),
+                    available: formatBytes(error.available, t, language),
+                }),
+            };
         case 'checksum':
-            return t('The file {{file}} kept arriving damaged.', { file: error.file });
+            return { title: t('The file {{file}} kept arriving damaged.', { file: error.file }) };
         case 'cancelled':
-            return t('Download cancelled.');
+            return { title: t('Download cancelled.') };
         case 'busy':
-            return t('Another model is being downloaded.');
+            return { title: t('Another model is being downloaded.') };
         case 'unavailable':
-            return t('This model is not available yet.');
+            return { title: t('This model is not available yet.') };
         case 'io':
-            return t('The model could not be saved ({{detail}}).', { detail: error.detail });
+            return { title: t('The model could not be saved.'), detail: error.detail };
     }
 };

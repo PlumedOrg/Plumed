@@ -1,5 +1,4 @@
 import clsx from 'clsx';
-import { useState } from 'react';
 import { Home, Settings, Info, Bug, SpellCheck, GraduationCap, Users, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
@@ -24,6 +23,7 @@ import appIcon from '@/assets/app-icon.png';
 import { ExternalLink } from '@/components/external-link';
 import { AUTHOR_URL, INTERHOP_URL } from '@/utils/plumed-links';
 import { BugReportDialog } from '@/features/bug-report/bug-report-dialog';
+import { openBugReport, setBugReportOpen, useBugReportOpen } from '@/features/bug-report/bug-report-store';
 import { useTutorialProgress } from '@/features/tutorial/tutorial-progress';
 import { useMeetingRunning } from '@/features/meeting/hooks/use-meeting-running';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/tooltip';
@@ -113,13 +113,13 @@ const PageItems = ({ items }: { items: PageItem[] }) => {
 };
 
 /** The author and InterHop lines under the logo. */
-const HEADER_LINK_CLASS = 'text-xs font-medium text-violet-400 no-underline hover:text-violet-300 hover:underline';
+const HEADER_LINK_CLASS = 'text-xs font-medium text-violet-300 underline underline-offset-2 hover:text-violet-200';
 
 export const AppSidebar = () => {
     const version = useGetVersion();
     const { isChecking, checkNow, medicalOffer, closeMedicalOffer } = useCheckAppUpdateNow({ alsoMedicalData: true });
     const offer = useAppUpdateOffer();
-    const [bugReportOpen, setBugReportOpen] = useState(false);
+    const bugReportOpen = useBugReportOpen();
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
 
@@ -148,7 +148,7 @@ export const AppSidebar = () => {
                 <PageItems items={getBottomItems(t)} />
                 <button
                     type="button"
-                    onClick={() => setBugReportOpen(true)}
+                    onClick={openBugReport}
                     className="text-muted-foreground text-xs hover:text-foreground transition-colors flex items-center gap-2 px-2 cursor-pointer"
                     data-testid="report-bug"
                 >

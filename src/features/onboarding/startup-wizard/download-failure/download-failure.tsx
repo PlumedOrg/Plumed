@@ -1,7 +1,7 @@
 import { Page } from '@/components/page';
-import { Typography } from '@/components/typography';
+import { ErrorLines } from '@/components/error-lines';
 import { useTranslation } from '@/i18n';
-import { downloadErrorMessage } from '@/features/model/model.helpers';
+import { downloadErrorParts } from '@/features/model/model.helpers';
 
 interface DownloadFailureProps {
     error: unknown;
@@ -18,9 +18,7 @@ export const DownloadFailure = ({ error, onRetry, onChooseAnother }: DownloadFai
     const { t, i18n } = useTranslation();
     return (
         <>
-            <Typography.Paragraph className="text-sm text-red-400" data-testid="model-download-error">
-                {downloadErrorMessage(error, t, i18n.language)}
-            </Typography.Paragraph>
+            <ErrorLines {...downloadErrorParts(error, t, i18n.language)} data-testid="model-download-error" />
             <div className="flex justify-end gap-2">
                 <Page.SecondaryButton onClick={onChooseAnother} data-testid="model-download-choose">
                     {t('Choose another model')}
