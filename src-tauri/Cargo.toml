@@ -132,6 +132,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Console",
     "Win32_Storage_FileSystem",
     "Win32_System_SystemInformation",
+    # Plumed fork: WinHTTP fallback for proxies asking for a Windows login
+    # (NTLM, Kerberos), which reqwest cannot answer (`utils/winhttp/`).
+    "Win32_Foundation",
+    "Win32_Networking_WinHttp",
 ] }
 
 # Plumed fork: `geteuid`, to check that the temp recordings folder is ours;

@@ -12,3 +12,4 @@ pub mod verified_file;
 pub mod wayland_inject;
 #[cfg(target_os = "linux")]
 pub mod wayland_xkb;
+pub mod winhttp;
