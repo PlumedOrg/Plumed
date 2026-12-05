@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
-import { ReleaseLinks } from '../release-links/release-links';
+import { RulesFailure } from '../rules-offline-actions/rules-offline-actions';
 import { medicalDataCheckErrorMessage } from '../medical-data.helpers';
 
 interface CheckFailureBodyProps {
@@ -14,19 +14,11 @@ const CheckFailureBody = ({ error }: CheckFailureBodyProps) => {
     const { t } = useTranslation();
 
     return (
-        <div className="flex flex-col gap-2 text-sm" data-testid="medical-data-check-failed">
-            <p>
-                {t('Plumed could not check for medical rules updates ({{error}}).', {
-                    error: medicalDataCheckErrorMessage(error, t),
-                })}
-            </p>
-            <p className="text-xs">
-                {t(
-                    'Your network may block Plumed but allow your browser: open the release pages, download the files, then install them in Settings > Online with "Install a downloaded update".'
-                )}
-            </p>
-            <ReleaseLinks />
-        </div>
+        <RulesFailure
+            title={t('Could not check for rules updates.')}
+            detail={medicalDataCheckErrorMessage(error, t)}
+            data-testid="medical-data-check-failed"
+        />
     );
 };
 
@@ -40,7 +32,7 @@ export const MedicalDataCheckFailureNotice = () => {
             invoke<string | null>('take_medical_data_check_failure')
                 .then((error) => {
                     if (error != null) {
-                        toast.warning(<CheckFailureBody error={error} />, {
+                        toast.error(<CheckFailureBody error={error} />, {
                             toastId: 'medical-data-check-failed',
                             autoClose: false,
                         });

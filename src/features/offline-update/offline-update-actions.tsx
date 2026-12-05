@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { Bug, ExternalLink, FolderOpen, Loader2 } from 'lucide-react';
+import { ExternalLink, FolderOpen, Loader2 } from 'lucide-react';
 import { Button } from '@/components/button';
 import { useTranslation } from '@/i18n';
-import { openBugReport } from '@/features/bug-report/bug-report-store';
+import { ReportBugButton } from '@/features/bug-report/report-bug-button/report-bug-button';
 
 interface OfflineUpdateActionsProps {
     /** Opens the files to download in the system browser. */
     onOpenInBrowser: () => void;
     /** Asks for the downloaded files and installs them. */
     onOfflineUpdate: () => Promise<void>;
+    /** Off where nothing failed yet (settings). */
+    withBugReport?: boolean;
     'data-testid'?: string;
 }
 
@@ -19,6 +21,7 @@ interface OfflineUpdateActionsProps {
 export const OfflineUpdateActions = ({
     onOpenInBrowser,
     onOfflineUpdate,
+    withBugReport = true,
     'data-testid': testId = 'offline-update',
 }: OfflineUpdateActionsProps) => {
     const { t } = useTranslation();
@@ -49,10 +52,7 @@ export const OfflineUpdateActions = ({
                 {installing ? <Loader2 className="animate-spin" /> : <FolderOpen />}
                 {t('Offline update')}
             </Button>
-            <Button variant="secondary" size="sm" onClick={openBugReport} data-testid={`${testId}-bug-report`}>
-                <Bug />
-                {t('Report a bug')}
-            </Button>
+            {withBugReport && <ReportBugButton data-testid={`${testId}-bug-report`} />}
         </div>
     );
 };

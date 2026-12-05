@@ -10,6 +10,7 @@ import { Typography } from '@/components/typography';
 import { formatData } from '@/features/home/statistics/statistics.helpers';
 import { useMedicalDataChangeToast } from '../hooks/use-medical-data-change-toast';
 import { medicalDataSetVersions } from '../medical-data.helpers';
+import { RulesFailure } from '../rules-offline-actions/rules-offline-actions';
 import { UpdateChangesReview } from './update-changes-review';
 import { MedicalDataChange, MedicalDataOffer, MedicalDataProgress } from '../types';
 import { formatPercent } from '@/utils/format-percent';
@@ -19,7 +20,7 @@ interface MedicalDataUpdateDialogProps {
     offer: MedicalDataOffer | null;
     /** Any answer: "Not now", "Skip this version", a finished download, or closing the dialog. */
     onClose: () => void;
-    onInstalled?: (change: MedicalDataChange) => void;
+    onInstalled?: () => void;
 }
 
 // Plumed fork (written with Claude Code): offers a newer signed medical rules
@@ -53,10 +54,20 @@ export const MedicalDataUpdateDialog = ({ offer, onClose, onInstalled }: Medical
         try {
             const change = await invoke<MedicalDataChange>('download_medical_data_update', { sets: offer.parts });
             showChange(change);
-            onInstalled?.(change);
+            onInstalled?.();
             onClose();
         } catch (e) {
-            toast.error(`${t('Failed to download the medical rules')}: ${String(e)}`);
+            toast.error(
+                <RulesFailure
+                    title={t('Failed to download the rules.')}
+                    detail={String(e)}
+                    onInstalled={() => {
+                        onInstalled?.();
+                        onClose();
+                    }}
+                />,
+                { autoClose: false }
+            );
         } finally {
             setDownloading(false);
         }

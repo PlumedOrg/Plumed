@@ -854,5 +854,9 @@
     "Nothing was installed.": "Rien n'a été installé.",
     "Files missing or damaged:": "Fichiers manquants ou abîmés :",
     "This model is being downloaded.": "Ce modèle est en cours de téléchargement.",
-    "Choose the downloaded model files": "Choisissez les fichiers du modèle téléchargés"
+    "Choose the downloaded model files": "Choisissez les fichiers du modèle téléchargés",
+    "Failed to download the rules.": "Échec du téléchargement des règles.",
+    "Could not check for rules updates.": "Impossible de vérifier les mises à jour des règles.",
+    "No access to GitHub from Plumed?": "Plumed n'accède pas à GitHub ?",
+    "Choose the downloaded rules files": "Choisissez les fichiers de règles téléchargés"
 }

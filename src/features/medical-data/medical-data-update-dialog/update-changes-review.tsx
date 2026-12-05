@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { useTranslation } from '@/i18n';
+import { ErrorLines } from '@/components/error-lines';
 import { Typography } from '@/components/typography';
 import { MedicalDataFileDiff, MedicalDataSetVersion } from '../types';
 
@@ -55,7 +56,7 @@ export const UpdateChangesReview = ({ sets, onBusyChange }: UpdateChangesReviewP
             {open && (
                 <div className="max-h-64 overflow-y-auto rounded border border-border p-2 space-y-3 text-xs">
                     {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {error != null && <Typography.Paragraph className="text-red-400">{error}</Typography.Paragraph>}
+                    {error != null && <ErrorLines title={t('Failed to download the rules.')} detail={error} />}
                     {diffs != null && diffs.length === 0 && (
                         <Typography.Paragraph>
                             {t('No line changes compared with the rules in use.')}

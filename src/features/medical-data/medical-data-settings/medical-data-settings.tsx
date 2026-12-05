@@ -7,9 +7,8 @@ import { SettingsUI } from '@/components/settings-ui';
 import { Switch } from '@/components/switch';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
-import { useInstallDownloadedFiles } from '../hooks/use-install-downloaded-files';
 import { useMedicalDataChangeToast } from '../hooks/use-medical-data-change-toast';
-import { ReleaseLinks } from '../release-links/release-links';
+import { RulesFailure, RulesOfflineActions } from '../rules-offline-actions/rules-offline-actions';
 import { MedicalDataUpdateDialog } from '../medical-data-update-dialog/medical-data-update-dialog';
 import { useMedicalDataStatus } from '../hooks/use-medical-data-status';
 import {
@@ -23,14 +22,13 @@ import { MedicalDataChange, MedicalDataOffer, MedicalDataSetKind } from '../type
 const SET_KINDS: MedicalDataSetKind[] = ['medical', 'dictation'];
 
 // Plumed fork (written with Claude Code): which medical and dictation rules are in use, the
-// startup check toggle with the last check result, "Check now", "Install a
-// downloaded update" and "Return to the bundled data". Hidden in builds
+// startup check toggle with the last check result, "Check now", the offline
+// update and "Return to the bundled data". Hidden in builds
 // without the signing public key.
 export const MedicalDataSettings = () => {
     const { t, i18n } = useTranslation();
     const showChange = useMedicalDataChangeToast();
     const { status, refresh } = useMedicalDataStatus();
-    const installDownloaded = useInstallDownloadedFiles(refresh);
     const [offer, setOffer] = useState<MedicalDataOffer | null>(null);
     const [busy, setBusy] = useState(false);
 
@@ -76,7 +74,12 @@ export const MedicalDataSettings = () => {
                     );
                 } else {
                     toast.error(
-                        `${t('Failed to check for a medical rules update')}: ${medicalDataCheckErrorMessage(e, t)}`
+                        <RulesFailure
+                            title={t('Could not check for rules updates.')}
+                            detail={medicalDataCheckErrorMessage(e, t)}
+                            onInstalled={refresh}
+                        />,
+                        { autoClose: false }
                     );
                 }
             }
@@ -130,15 +133,6 @@ export const MedicalDataSettings = () => {
                     {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                     {t('Check now')}
                 </Button>
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void whileBusy(installDownloaded)}
-                    data-testid="medical-data-install-downloaded"
-                >
-                    {t('Install a downloaded update')}
-                </Button>
                 {status.downloaded_version != null && (
                     <Button
                         variant="ghost"
@@ -151,12 +145,10 @@ export const MedicalDataSettings = () => {
                     </Button>
                 )}
             </div>
-            <Typography.Paragraph className="text-xs px-4 pb-4">
-                {t(
-                    'If Plumed cannot reach GitHub, download every file of the release pages with your browser, then pick them all with "Install a downloaded update". They are checked exactly like an online update.'
-                )}{' '}
-                <ReleaseLinks />
-            </Typography.Paragraph>
+            <div className="flex flex-col gap-2 px-4 pb-4">
+                <Typography.Paragraph className="text-xs">{t('No access to GitHub from Plumed?')}</Typography.Paragraph>
+                <RulesOfflineActions onInstalled={refresh} withBugReport={false} />
+            </div>
             <MedicalDataUpdateDialog offer={offer} onClose={() => setOffer(null)} onInstalled={refresh} />
         </SettingsUI.Container>
     );
