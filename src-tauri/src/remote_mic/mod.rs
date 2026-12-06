@@ -44,8 +44,6 @@ mod e2e {
     #[ignore = "needs a running relay and PLUMED_RELAY_E2E_URL"]
     async fn relay_e2e() {
         let url = std::env::var("PLUMED_RELAY_E2E_URL").expect("PLUMED_RELAY_E2E_URL");
-        // The app installs it in `run()`
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let client = RelayClient::new(origin_of(&url).unwrap()).unwrap();
         let room = client.create_room().await.unwrap();
         let mut pairing = Pairing::new().unwrap();

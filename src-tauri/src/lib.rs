@@ -67,11 +67,7 @@ pub(crate) fn show_main_window(app: &tauri::AppHandle) {
 }
 
 pub fn run() {
-    // rustls 0.23 panics on first TLS load without an explicit CryptoProvider.
-    if rustls::crypto::ring::default_provider()
-        .install_default()
-        .is_err()
-    {
+    if !utils::http::install_tls_provider() {
         log::warn!("Rustls crypto provider was already installed");
     }
 

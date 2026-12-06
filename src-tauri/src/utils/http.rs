@@ -15,6 +15,25 @@ use std::time::Duration;
 #[cfg(windows)]
 use tokio::time::Instant;
 
+/// Installs the process-wide rustls CryptoProvider, once. rustls 0.23 panics
+/// on the first TLS connection without one, and every HTTPS client of the app
+/// (this module, the PhoneMic relay client, the updater) shares it.
+///
+/// aws-lc-rs, not ring: with rustls' default `prefer-post-quantum` feature it
+/// offers the hybrid X25519MLKEM768 key exchange first, so traffic recorded
+/// today (relay rooms, update and model downloads) cannot be decrypted later
+/// by a quantum computer breaking X25519 alone. ring has no ML-KEM. Servers
+/// without ML-KEM still negotiate plain X25519.
+///
+/// Every client constructor calls it, so tests need no setup of their own.
+/// Returns false when a provider was already installed (the usual case after
+/// the first call).
+pub fn install_tls_provider() -> bool {
+    rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .is_ok()
+}
+
 /// Most redirects a client follows.
 const MAX_REDIRECTS: usize = 5;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -135,8 +154,7 @@ impl Client {
                 }
             }),
         };
-        // reqwest panics without a TLS provider; `run` installs it, tests do not.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        install_tls_provider();
         let mut builder = reqwest::Client::builder()
             .https_only(https_only)
             .redirect(policy)
@@ -417,6 +435,19 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tls_provider_offers_post_quantum_key_exchange_first() {
+        // Guards against a return to ring (no ML-KEM) or the loss of rustls'
+        // `prefer-post-quantum` feature: the first group a ClientHello offers
+        // must be the hybrid X25519MLKEM768.
+        install_tls_provider();
+        let provider = rustls::crypto::CryptoProvider::get_default().unwrap();
+        assert_eq!(
+            provider.kx_groups[0].name(),
+            rustls::NamedGroup::X25519MLKEM768
+        );
+    }
 
     #[tokio::test]
     async fn a_refused_connection_says_so_instead_of_error_sending_request() {

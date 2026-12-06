@@ -259,6 +259,7 @@ impl RelayClient {
     /// Redirects are refused: the room secret header would follow them to
     /// whatever host the relay (or a captive portal) points at.
     fn builder(origin: &str, timeout: Duration) -> reqwest::ClientBuilder {
+        crate::utils::http::install_tls_provider();
         Client::builder()
             .timeout(timeout)
             .https_only(origin.starts_with("https://"))
@@ -491,7 +492,6 @@ mod tests {
     async fn connect_skips_an_unreachable_relay_for_the_next_one() {
         let body = format!(r#"{{"protocol":"{PROTOCOL_VERSION}","pages":[{PAGE_VERSION}]}}"#);
         let addr = one_shot(ok_answer(body.len(), body.as_bytes()), Duration::ZERO).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
         // Nothing listens on port 1
         let origins = ["http://127.0.0.1:1".to_string(), format!("http://{addr}")];
         let client = connect(&origins).await.unwrap();
@@ -502,7 +502,6 @@ mod tests {
     async fn connect_reports_the_last_relay_error() {
         let answer = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".to_vec();
         let addr = one_shot(answer, Duration::ZERO).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let origins = ["http://127.0.0.1:1".to_string(), format!("http://{addr}")];
         assert!(matches!(
             connect(&origins).await,
@@ -514,7 +513,6 @@ mod tests {
     async fn redirects_are_not_followed() {
         let answer = "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:1/api/rooms\r\nContent-Length: 0\r\n\r\n";
         let addr = one_shot(answer.as_bytes().to_vec(), Duration::ZERO).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let client = RelayClient::new(format!("http://{addr}")).unwrap();
         // Followed, the redirect would fail with a network error on port 1
         assert!(matches!(
@@ -527,7 +525,6 @@ mod tests {
     async fn oversized_poll_answers_are_refused() {
         let body = vec![0u8; MAX_BODY + 1];
         let addr = one_shot(ok_answer(body.len(), &body), Duration::ZERO).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let client = RelayClient::new(format!("http://{addr}")).unwrap();
         assert!(matches!(
             client.poll_from("/api/rooms/r/desktop", "s").await,
@@ -548,7 +545,6 @@ mod tests {
         .into_bytes();
         answer.extend(body.into_bytes());
         let addr = one_shot(answer, Duration::ZERO).await;
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let client = RelayClient::new(format!("http://{addr}")).unwrap();
         assert!(matches!(
             client.create_room().await,
@@ -558,7 +554,6 @@ mod tests {
 
     #[tokio::test]
     async fn network_errors_do_not_name_the_room() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         // Nothing listens on port 1
         let client = RelayClient::new("http://127.0.0.1:1".to_string()).unwrap();
         let Err(ClientError::Network(text)) =

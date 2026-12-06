@@ -109,8 +109,6 @@ pub(super) async fn relay() -> (RelayClient, Shared) {
 }
 
 fn client(origin: &str) -> RelayClient {
-    // The app installs it in `run()`
-    let _ = rustls::crypto::ring::default_provider().install_default();
     RelayClient::new(origin.to_string()).unwrap()
 }
 
