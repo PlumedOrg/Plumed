@@ -21,14 +21,14 @@
 //!   version (hence `dangerousInsecureTransportProtocol` in `tauri.conf.json`;
 //!   online checks only use https sources, see `check_channel`).
 
-use super::{updater_pubkey, PENDING, TIMEOUT};
+use super::{updater_builder, updater_pubkey, PENDING, TIMEOUT};
 use axum::{routing::get, Json, Router};
 use base64::Engine;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Runtime, Url};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::Update;
 
 /// Platform key of the one-shot `latest.json`.
 const TARGET: &str = "offline";
@@ -253,8 +253,7 @@ async fn offline_update<R: Runtime>(
     let server = tauri::async_runtime::spawn(async move { axum::serve(listener, router).await });
     let endpoint = Url::parse(&endpoint).map_err(install_error);
     let checked = match endpoint {
-        Ok(endpoint) => app
-            .updater_builder()
+        Ok(endpoint) => updater_builder(app)
             .endpoints(vec![endpoint])
             .and_then(|b| {
                 b.target(TARGET)

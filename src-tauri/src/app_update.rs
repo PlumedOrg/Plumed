@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Url};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Update, UpdaterBuilder, UpdaterExt};
 
 mod offline;
 pub use offline::{install as install_offline, OfflineInstallError};
@@ -164,6 +164,13 @@ async fn manifest(
     }
 }
 
+/// The updater's builder, with Plumed's TLS provider installed first: the
+/// updater installs ring's (no post-quantum key exchange) when none is set.
+fn updater_builder<R: tauri::Runtime>(app: &AppHandle<R>) -> UpdaterBuilder {
+    crate::utils::http::install_tls_provider();
+    app.updater_builder()
+}
+
 async fn check_on<R: tauri::Runtime>(
     app: &AppHandle<R>,
     channel: UpdateChannel,
@@ -172,8 +179,7 @@ async fn check_on<R: tauri::Runtime>(
 ) -> Result<Option<Update>, String> {
     let file = manifest(channel, route, relay).await?;
     let endpoint = Url::parse(&route.file_url(&file, relay)).map_err(|e| e.to_string())?;
-    let update = app
-        .updater_builder()
+    let update = updater_builder(app)
         .endpoints(vec![endpoint])
         .and_then(|b| b.timeout(TIMEOUT).build())
         .map_err(|e| e.to_string())?
