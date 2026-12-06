@@ -1,0 +1,4 @@
+# Plumed 1.9.6 (2026-12-06)
+
+- **PhoneMic et statistiques derrière un proxy d'entreprise** : sous Windows, le repli sur le module réseau de Windows (qui présente votre session Windows au proxy qui la demande, sans jamais transmettre de mot de passe), introduit en 1.9.5 pour les téléchargements et les mises à jour, sert maintenant aussi au relais PhoneMic et aux statistiques d'utilisation (si vous les avez acceptées). Un envoi n'est refait que si le proxy a demandé une identification ou si la connexion n'a pas pu s'établir, donc jamais en double.
+- **Chiffrement résistant aux ordinateurs quantiques** : les connexions HTTPS de Plumed proposent d'abord l'échange de clés hybride post-quantique X25519MLKEM768, pour que le trafic enregistré aujourd'hui reste confidentiel face à un futur ordinateur quantique. Les serveurs qui ne le connaissent pas utilisent l'échange de clés habituel.
