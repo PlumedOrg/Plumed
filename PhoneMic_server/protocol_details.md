@@ -187,7 +187,7 @@ Pour limiter ce risque, Plumed embarque à la compilation une copie exacte des f
 
 Puisqu'une même version de page désigne toujours les mêmes octets (section 0), une différence ne peut pas venir d'un relais simplement plus récent : un relais qui n'a pas la page de Plumed le dit dans `/api/version`, avant toute vérification. Une page différente sous la même version signale donc un relais peut-être compromis.
 
-Limites honnêtes : cette vérification décourage une modification de masse de la page (un relais qui la modifierait pour tout le monde serait détecté par chaque Plumed), mais pas une attaque ciblée. Un relais malveillant peut distinguer la requête de Plumed de celle d'un vrai téléphone : empreinte TLS de `reqwest` différente de celle d'un navigateur, adresse IP de l'ordinateur déjà vue lors de la création du salon, absence des requêtes annexes d'un navigateur. Il pourrait alors servir la page honnête à Plumed et une page modifiée au téléphone.
+Limites honnêtes : cette vérification décourage une modification de masse de la page (un relais qui la modifierait pour tout le monde serait détecté par chaque Plumed), mais pas une attaque ciblée. Un relais malveillant peut distinguer la requête de Plumed de celle d'un vrai téléphone : empreinte TLS de `reqwest` (ou de WinHTTP sous Windows, derrière un proxy qui demande une identification) différente de celle d'un navigateur, adresse IP de l'ordinateur déjà vue lors de la création du salon, absence des requêtes annexes d'un navigateur. Il pourrait alors servir la page honnête à Plumed et une page modifiée au téléphone.
 
 ### Héberger son propre relais
 

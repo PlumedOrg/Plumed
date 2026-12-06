@@ -31,4 +31,4 @@ Cette garantie suppose que le relais sert une page téléphone non modifiée (la
 - Pour ne pas coller du texte dans une fenêtre que vous avez quittée entre-temps, une transcription prête plus de 20 secondes après la fin de l'enregistrement est seulement conservée dans l'historique, sans être collée, et un enregistrement en attente depuis plus de 30 secondes est abandonné.
 - Une fois connecté, le bouton « Appairer un autre téléphone » réaffiche le QR code pour changer de téléphone.
 
-Seul le relais HTTPS est utilisé (pas de WebRTC, souvent bloqué sur les réseaux d'établissement), et le proxy système est respecté.
+Seul le relais HTTPS est utilisé (pas de WebRTC, souvent bloqué sur les réseaux d'établissement), et le proxy système est respecté (sous Windows, y compris un proxy d'entreprise qui demande une identification par la session Windows).

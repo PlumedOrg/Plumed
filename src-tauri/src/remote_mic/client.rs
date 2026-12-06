@@ -1,13 +1,16 @@
 //! HTTPS client for the Plumed relay (`PhoneMic_server/`), long-poll only.
-//! Requests go through `reqwest`, which honors the system proxy: institutional
-//! networks often force an HTTP proxy that would break a WebSocket.
+//! Requests go through the app's HTTP client (`utils::http`), which honors the
+//! system proxy (institutional networks often force an HTTP proxy that would
+//! break a WebSocket) and, on Windows, falls back to WinHTTP when the proxy
+//! wants a Windows login.
 
+use crate::utils::http::{self, Method, Response};
 use plumed_relay_protocol::page::{page_path, PAGE, PAGE_VERSION};
 use plumed_relay_protocol::{
     decode, desktop_inbox_path, encode, phone_inbox_path, Frame, MAX_BODY, PROTOCOL_VERSION,
     ROOMS_PATH, SECRET_HEADER, VERSION_PATH,
 };
-use reqwest::{header, Client, Response, StatusCode};
+use reqwest::StatusCode;
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -63,7 +66,8 @@ pub fn relay_is_newer(relay: &str) -> bool {
 pub const PAGE_TAMPERED: &str = "The relay served a phone page that differs from the one of its protocol version: it may be compromised. PhoneMic was stopped.";
 
 /// What a phone browser sends, so the page check looks like a phone. Only the
-/// headers: the TLS handshake of reqwest still differs from a browser's (see
+/// headers: the TLS handshake of reqwest (or WinHTTP, on Windows after a
+/// fallback) still differs from a browser's (see
 /// the threat model in protocol_details.md).
 const PHONE_USER_AGENT: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 
@@ -117,25 +121,25 @@ pub fn check_version_answer(status: StatusCode, body: &[u8]) -> Result<(), Clien
     }
 }
 
-impl From<reqwest::Error> for ClientError {
-    /// Without the URL: it names the room and the phone inbox, and this text
-    /// ends up in logs and on screen.
-    fn from(e: reqwest::Error) -> Self {
-        ClientError::Network(e.without_url().to_string())
+impl From<String> for ClientError {
+    /// `utils::http` errors never hold the URL: it names the room and the
+    /// phone inbox, and this text ends up in logs and on screen.
+    fn from(e: String) -> Self {
+        ClientError::Network(e)
     }
+}
+
+/// The status of `resp` as a `StatusCode`.
+fn status_of(resp: &Response) -> StatusCode {
+    StatusCode::from_u16(resp.status()).unwrap_or(StatusCode::BAD_GATEWAY)
 }
 
 /// The body of `resp`, refused past `MAX_BODY`: an honest relay never queues
 /// more for one inbox, a malicious one must not exhaust our memory.
-async fn bounded_body(mut resp: Response) -> Result<Vec<u8>, ClientError> {
-    let mut body = Vec::new();
-    while let Some(chunk) = resp.chunk().await? {
-        if body.len() + chunk.len() > MAX_BODY {
-            return Err(ClientError::Invalid("answer too large".to_string()));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+async fn bounded_body(resp: Response) -> Result<Vec<u8>, ClientError> {
+    resp.bytes_up_to(MAX_BODY as u64)
+        .await?
+        .ok_or_else(|| ClientError::Invalid("answer too large".to_string()))
 }
 
 /// A room on the relay: its id and the secret of each side. Only the phone
@@ -152,7 +156,7 @@ pub struct Room {
 
 #[derive(Clone)]
 pub struct RelayClient {
-    http: Client,
+    http: http::Client,
     origin: String,
     timeout: Duration,
 }
@@ -219,14 +223,12 @@ pub fn phone_link(origin: &str, room: &Room, pairing: &str) -> String {
 }
 
 fn status_error(resp: &Response) -> ClientError {
-    match resp.status() {
+    match status_of(resp) {
         StatusCode::NOT_FOUND => ClientError::RoomGone,
         StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => {
             let secs = resp
-                .headers()
-                .get(header::RETRY_AFTER)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.parse().ok())
+                .header("retry-after")
+                .and_then(|v| v.trim().parse().ok())
                 .unwrap_or(5);
             ClientError::RateLimited(secs)
         }
@@ -234,12 +236,15 @@ fn status_error(resp: &Response) -> ClientError {
     }
 }
 
-async fn check(resp: Response) -> Result<Response, ClientError> {
-    match resp.status().is_success() {
+fn check(resp: Response) -> Result<Response, ClientError> {
+    match resp.is_success() {
         true => Ok(resp),
         false => Err(status_error(&resp)),
     }
 }
+
+/// The user agent of the relay requests.
+const USER_AGENT: &str = "Plumed";
 
 impl RelayClient {
     pub fn new(origin: String) -> Result<Self, ClientError> {
@@ -248,7 +253,7 @@ impl RelayClient {
 
     /// `new` with another request timeout (tests of a stalling relay).
     pub(super) fn with_timeout(origin: String, timeout: Duration) -> Result<Self, ClientError> {
-        let http = Self::builder(&origin, timeout).build()?;
+        let http = Self::client(&origin, timeout, USER_AGENT)?;
         Ok(Self {
             http,
             origin,
@@ -256,38 +261,31 @@ impl RelayClient {
         })
     }
 
-    /// Redirects are refused: the room secret header would follow them to
-    /// whatever host the relay (or a captive portal) points at.
-    fn builder(origin: &str, timeout: Duration) -> reqwest::ClientBuilder {
-        crate::utils::http::install_tls_provider();
-        Client::builder()
-            .timeout(timeout)
-            .https_only(origin.starts_with("https://"))
-            .redirect(reqwest::redirect::Policy::none())
+    /// Redirects refused (`max_redirects` 0): the room secret header would
+    /// follow them to whatever host the relay (or a captive portal) points
+    /// at. HTTPS only for an https origin, no cookie store.
+    fn client(
+        origin: &str,
+        timeout: Duration,
+        user_agent: &str,
+    ) -> Result<http::Client, ClientError> {
+        Ok(http::client(origin, timeout, user_agent, 0)?)
     }
 
     pub fn origin(&self) -> &str {
         &self.origin
     }
 
-    /// Fetches every file of the phone page like a phone would (fresh
-    /// connection, phone headers, no room secret) and compares it with the
-    /// page embedded in Plumed.
+    /// Fetches every file of the phone page like a phone would (a fresh
+    /// client, phone headers, no room secret) and compares it with the page
+    /// embedded in Plumed.
     pub async fn check_page(&self) -> Result<(), ClientError> {
-        let http = Self::builder(&self.origin, self.timeout)
-            .user_agent(PHONE_USER_AGENT)
-            .build()?;
+        let http = Self::client(&self.origin, self.timeout, PHONE_USER_AGENT)?;
+        let headers = [("accept-language", "fr-FR,fr;q=0.9".to_owned())];
         for asset in PAGE {
-            let resp = http
-                .get(format!(
-                    "{}{}",
-                    self.origin,
-                    page_path(PAGE_VERSION, asset.path)
-                ))
-                .header(header::ACCEPT_LANGUAGE, "fr-FR,fr;q=0.9")
-                .send()
-                .await?;
-            let status = resp.status();
+            let url = format!("{}{}", self.origin, page_path(PAGE_VERSION, asset.path));
+            let resp = http.get(&url, &headers).await?;
+            let status = status_of(&resp);
             check_page_answer(asset.path, status, &bounded_body(resp).await?)?;
         }
         Ok(())
@@ -296,8 +294,8 @@ impl RelayClient {
     /// Refuses a relay on another protocol version (see [`PROTOCOL_VERSION`]).
     pub async fn check_version(&self) -> Result<(), ClientError> {
         let url = format!("{}{}", self.origin, VERSION_PATH);
-        let resp = self.http.get(url).send().await?;
-        let status = resp.status();
+        let resp = self.http.get(&url, &[]).await?;
+        let status = status_of(&resp);
         let body = match status.is_success() {
             true => bounded_body(resp).await?,
             false => Vec::new(),
@@ -307,7 +305,7 @@ impl RelayClient {
 
     pub async fn create_room(&self) -> Result<Room, ClientError> {
         let url = format!("{}{}", self.origin, ROOMS_PATH);
-        let resp = check(self.http.post(url).send().await?).await?;
+        let resp = check(self.http.send(Method::Post, &url, &[], Vec::new()).await?)?;
         serde_json::from_slice(&bounded_body(resp).await?)
             .map_err(|e| ClientError::Invalid(e.to_string()))
     }
@@ -319,25 +317,24 @@ impl RelayClient {
         secret: &str,
         frames: &[Frame],
     ) -> Result<(), ClientError> {
+        let url = format!("{}{}", self.origin, path);
+        let headers = [
+            (SECRET_HEADER, secret.to_owned()),
+            ("content-type", "application/octet-stream".to_owned()),
+        ];
         let resp = self
             .http
-            .post(format!("{}{}", self.origin, path))
-            .header(SECRET_HEADER, secret)
-            .header(header::CONTENT_TYPE, "application/octet-stream")
-            .body(encode(frames))
-            .send()
+            .send(Method::Post, &url, &headers, encode(frames))
             .await?;
-        check(resp).await.map(|_| ())
+        check(resp).map(|_| ())
     }
 
     /// Waits up to 25 s for frames in the inbox at `path` (empty: nothing came).
     pub async fn poll_from(&self, path: &str, secret: &str) -> Result<Vec<Frame>, ClientError> {
-        let req = self
-            .http
-            .get(format!("{}{}", self.origin, path))
-            .header(SECRET_HEADER, secret);
-        let resp = check(req.send().await?).await?;
-        if resp.status() == StatusCode::NO_CONTENT {
+        let url = format!("{}{}", self.origin, path);
+        let headers = [(SECRET_HEADER, secret.to_owned())];
+        let resp = check(self.http.get(&url, &headers).await?)?;
+        if status_of(&resp) == StatusCode::NO_CONTENT {
             return Ok(Vec::new());
         }
         decode(&bounded_body(resp).await?).map_err(|e| ClientError::Invalid(e.to_string()))
@@ -358,11 +355,10 @@ impl RelayClient {
     /// Best effort: the relay drops idle rooms anyway.
     pub async fn close(&self, room: &Room) {
         let url = format!("{}{}/{}", self.origin, ROOMS_PATH, room.id);
+        let headers = [(SECRET_HEADER, room.desktop_secret.clone())];
         let _ = self
             .http
-            .delete(url)
-            .header(SECRET_HEADER, &room.desktop_secret)
-            .send()
+            .send(Method::Delete, &url, &headers, Vec::new())
             .await;
     }
 }
