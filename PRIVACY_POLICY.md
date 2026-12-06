@@ -1,6 +1,6 @@
 # Politique de confidentialité (Plumed)
 
-**Dernière mise à jour :** 5 décembre 2026
+**Dernière mise à jour :** 6 décembre 2026
 
 Plumed est une application de bureau de reconnaissance vocale libre, qui place la confidentialité au premier plan. Elle est conçue pour fonctionner sans connexion internet et pour garder vos données vocales sur votre appareil.
 
@@ -124,7 +124,7 @@ Plumed peut accéder au réseau uniquement pour :
 - **Tester les connexions pour un signalement de bug** (uniquement lorsque vous ouvrez la fenêtre « Signaler un bug ») : Plumed vérifie si GitHub, Hugging Face et les relais de Plumed (`models.plumed.fr`, `models.plumed.olicorne.org`, `turn.plumed.fr`, `phonemic.plumed.olicorne.org`) répondent, par un simple téléchargement d'un petit fichier, sans identifiant. Les informations de débogage affichées (version, système, principaux réglages, résultat de ces tests) ne sont envoyées nulle part : c'est vous qui choisissez de les copier dans un ticket GitHub ou un e-mail.
 - **Vérifier les mises à jour des données médicales** (au lancement puis une fois par jour, depuis GitHub ou, si GitHub est inaccessible, depuis le relais de Plumed, uniquement après que vous l'avez accepté au premier lancement ou avec « Rechercher les mises à jour des règles médicales au démarrage et chaque jour » ; aucun identifiant, cookie ou donnée d'utilisation n'est envoyé) et **les télécharger** (uniquement lorsque vous cliquez sur « Télécharger »)
 
-Sous Windows, si une connexion échoue (par exemple derrière un proxy d'entreprise qui demande une identification), Plumed refait la même requête avec le module réseau de Windows (WinHTTP), qui utilise les réglages de proxy du système (y compris la configuration automatique). Votre session Windows n'est présentée (Negotiate/Kerberos ou NTLM, sans jamais transmettre de mot de passe) qu'à un proxy qui la demande, jamais aux sites contactés ; aucun mot de passe n'est demandé ni enregistré. La fenêtre « Signaler un bug » affiche aussi, sous Windows, un résumé des réglages de proxy du système (leur nature et leur nombre, jamais les adresses), ce qui peut lancer la détection automatique du proxy configurée dans Windows ; rien n'est envoyé.
+Sous Windows, si une connexion échoue (téléchargements, vérifications de mises à jour, PhoneMic, statistiques d'utilisation si vous les avez acceptées ; par exemple derrière un proxy d'entreprise qui demande une identification), Plumed refait la même requête avec le module réseau de Windows (WinHTTP ; un envoi n'est refait que si le proxy a demandé une identification ou si la connexion n'a pas pu s'établir, donc jamais en double), qui utilise les réglages de proxy du système (y compris la configuration automatique). Votre session Windows n'est présentée (Negotiate/Kerberos ou NTLM, sans jamais transmettre de mot de passe) qu'à un proxy qui la demande, jamais aux sites contactés ; aucun mot de passe n'est demandé ni enregistré. La fenêtre « Signaler un bug » affiche aussi, sous Windows, un résumé des réglages de proxy du système (leur nature et leur nombre, jamais les adresses), ce qui peut lancer la détection automatique du proxy configurée dans Windows ; rien n'est envoyé.
 
 Les vérifications de mises à jour n'incluent ni votre audio ni vos transcriptions.
 

@@ -29,13 +29,17 @@ use windows_sys::Win32::Networking::WinHttp::*;
 const MAX_RESENDS: u32 = 3;
 const READ_SIZE: usize = 64 * 1024;
 
-/// One GET request.
+/// One request.
 pub struct Request {
+    /// "GET", "POST" or "DELETE".
+    pub method: &'static str,
     pub url: reqwest::Url,
     pub user_agent: String,
     pub headers: Vec<(String, String)>,
     pub connect_timeout: Duration,
     pub read_timeout: Duration,
+    /// Sent as is (empty: no body). Kept for the resends and the login.
+    pub body: Vec<u8>,
 }
 
 /// The status line and headers of an answer, plus what happened on the way.
@@ -66,7 +70,7 @@ impl Body {
 /// Sends `request` on a thread of its own (WinHTTP's synchronous mode blocks)
 /// and returns once the headers are in. The error is the trail of what was
 /// tried, ending with what failed.
-pub async fn get(request: Request) -> Result<(Head, Body), String> {
+pub async fn send(request: Request) -> Result<(Head, Body), String> {
     let (head_sender, head) = oneshot::channel();
     let (chunk_sender, chunks) = mpsc::channel(4);
     std::thread::Builder::new()
@@ -121,6 +125,11 @@ fn wide(text: &str) -> Vec<u16> {
 
 fn millis(duration: Duration) -> i32 {
     i32::try_from(duration.as_millis()).unwrap_or(i32::MAX)
+}
+
+/// WinHTTP takes the body length as a u32 (bodies here are a few KiB).
+fn body_size(body: &[u8]) -> Result<u32, String> {
+    u32::try_from(body.len()).map_err(|_| "request body too large".to_owned())
 }
 
 fn set_option(handle: &Handle, option: u32, value: u32) -> bool {
@@ -223,7 +232,7 @@ fn open(request: &Request) -> Result<Open, String> {
         let request_handle = Handle::open(
             WinHttpOpenRequest(
                 connection.0,
-                wide("GET").as_ptr(),
+                wide(request.method).as_ptr(),
                 wide(&object).as_ptr(),
                 null(),
                 null(),
@@ -277,13 +286,28 @@ fn exchange(open: &Open, request: &Request, trail: &mut Trail) -> Result<u16, St
         true => (null(), 0),
         false => (headers.as_ptr(), u32::MAX),
     };
+    let (body_ptr, body_len) = match request.body.is_empty() {
+        true => (null(), 0),
+        false => (
+            request.body.as_ptr().cast::<c_void>(),
+            body_size(&request.body)?,
+        ),
+    };
     let mut resends = 0;
     let mut answered = false;
     loop {
-        // SAFETY: the headers are NUL-terminated (length -1) and outlive the
-        // calls; no body.
+        // SAFETY: the headers are NUL-terminated (length -1) and the body is
+        // `body_len` bytes; both outlive the calls.
         let sent = unsafe {
-            WinHttpSendRequest(open.request.0, headers_ptr, headers_len, null(), 0, 0, 0) != 0
+            WinHttpSendRequest(
+                open.request.0,
+                headers_ptr,
+                headers_len,
+                body_ptr,
+                body_len,
+                body_len,
+                0,
+            ) != 0
                 && WinHttpReceiveResponse(open.request.0, null_mut()) != 0
         };
         if !sent {

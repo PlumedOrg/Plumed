@@ -1,15 +1,18 @@
 //! The HTTP client of the Plumed fork's outgoing requests (medical data
 //! updates, speech model downloads, app update listing, bug report connection
-//! tests): HTTPS only for HTTPS urls, no cookie store, a fixed user agent.
-//! Written with Claude Code.
+//! tests, usage statistics, the PhoneMic relay): HTTPS only for HTTPS urls,
+//! no cookie store, a fixed user agent. Written with Claude Code.
 //!
-//! On Windows, a request reqwest cannot get through (any connection error, or
-//! a proxy answering 407 because it wants a Windows login, which reqwest
-//! cannot give) is sent again once through Windows' own HTTP stack
+//! On Windows, a request reqwest cannot get through (a proxy answering 407
+//! because it wants a Windows login, which reqwest cannot give, or a
+//! connection error) is sent again once through Windows' own HTTP stack
 //! (`utils::winhttp`), with the same redirect rule, and WinHTTP goes first
-//! from then on. When both fail the error keeps reqwest's cause and adds what
-//! WinHTTP tried: "client error (Connect): tunnel error: proxy authorization
-//! required (WinHTTP: HTTP 407, proxy offers Basic, not answered)".
+//! from then on. A GET falls back on any error; a POST or DELETE only when
+//! reqwest could not connect or got a 407, so a request that may have reached
+//! the server is never sent twice. When both fail the error keeps reqwest's
+//! cause and adds what WinHTTP tried: "client error (Connect): tunnel error:
+//! proxy authorization required (WinHTTP: HTTP 407, proxy offers Basic, not
+//! answered)".
 
 use std::time::Duration;
 #[cfg(windows)]
@@ -74,7 +77,36 @@ fn redirect_decision(redirects: Redirects, followed: usize, next: &reqwest::Url)
     }
 }
 
+/// The HTTP methods Plumed sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    Get,
+    Post,
+    Delete,
+}
+
+impl Method {
+    /// The method WinHTTP is given.
+    #[cfg(windows)]
+    fn name(self) -> &'static str {
+        match self {
+            Method::Get => "GET",
+            Method::Post => "POST",
+            Method::Delete => "DELETE",
+        }
+    }
+
+    fn reqwest(self) -> reqwest::Method {
+        match self {
+            Method::Get => reqwest::Method::GET,
+            Method::Post => reqwest::Method::POST,
+            Method::Delete => reqwest::Method::DELETE,
+        }
+    }
+}
+
 /// A client for one kind of request; see `client` and `streaming_client`.
+#[derive(Clone)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub struct Client {
     reqwest: reqwest::Client,
@@ -175,31 +207,45 @@ impl Client {
         })
     }
 
-    /// The reqwest client alone, without the WinHTTP fallback (usage
-    /// statistics: not worth a second stack).
-    pub fn reqwest_only(&self) -> &reqwest::Client {
-        &self.reqwest
-    }
-
-    /// GET `url` with extra `headers`. The error says why (see
-    /// `error_cause`), plus what WinHTTP tried on Windows.
+    /// GET `url` with extra `headers`, see `send`.
     pub async fn get(&self, url: &str, headers: &[(&str, String)]) -> Result<Response, String> {
-        #[cfg(windows)]
-        return self.get_on_windows(url, headers).await;
-        #[cfg(not(windows))]
-        return self.get_with_reqwest(url, headers).await;
+        self.send(Method::Get, url, headers, Vec::new()).await
     }
 
-    async fn get_with_reqwest(
+    /// Sends `method` to `url` with extra `headers` (the content type among
+    /// them) and `body` (empty: none). The error says why without the url
+    /// (see `error_cause`), plus what WinHTTP tried on Windows.
+    pub async fn send(
         &self,
+        method: Method,
         url: &str,
         headers: &[(&str, String)],
+        body: Vec<u8>,
     ) -> Result<Response, String> {
-        let mut request = self.reqwest.get(url);
+        #[cfg(windows)]
+        return self.send_on_windows(method, url, headers, body).await;
+        #[cfg(not(windows))]
+        return self
+            .send_with_reqwest(method, url, headers, body)
+            .await
+            .map_err(error_cause);
+    }
+
+    async fn send_with_reqwest(
+        &self,
+        method: Method,
+        url: &str,
+        headers: &[(&str, String)],
+        body: Vec<u8>,
+    ) -> Result<Response, reqwest::Error> {
+        let mut request = self.reqwest.request(method.reqwest(), url);
         for (name, value) in headers {
             request = request.header(*name, value);
         }
-        let response = request.send().await.map_err(|e| error_cause(&e))?;
+        if !body.is_empty() {
+            request = request.body(body);
+        }
+        let response = request.send().await?;
         Ok(Response {
             status: response.status().as_u16(),
             body: Body::Reqwest(response),
@@ -266,7 +312,7 @@ impl Response {
                 .chunk()
                 .await
                 .map(|chunk| chunk.map(Vec::from))
-                .map_err(|e| error_cause(&e)),
+                .map_err(error_cause),
             #[cfg(windows)]
             Body::WinHttp { body, deadline, .. } => match deadline {
                 Some(deadline) => tokio::time::timeout_at(*deadline, body.chunk())
@@ -278,15 +324,23 @@ impl Response {
     }
 
     /// The whole body, refused past `max` bytes.
-    pub async fn bytes(mut self, max: u64) -> Result<Vec<u8>, String> {
+    pub async fn bytes(self, max: u64) -> Result<Vec<u8>, String> {
+        self.bytes_up_to(max)
+            .await?
+            .ok_or_else(|| format!("answer larger than {max} bytes"))
+    }
+
+    /// The whole body, `None` past `max` bytes (reading stops there), for
+    /// callers telling a too large answer from a network failure.
+    pub async fn bytes_up_to(mut self, max: u64) -> Result<Option<Vec<u8>>, String> {
         let mut bytes = Vec::new();
         while let Some(chunk) = self.chunk().await? {
-            bytes.extend_from_slice(&chunk);
-            if bytes.len() as u64 > max {
-                return Err(format!("answer larger than {max} bytes"));
+            if (bytes.len() + chunk.len()) as u64 > max {
+                return Ok(None);
             }
+            bytes.extend_from_slice(&chunk);
         }
-        Ok(bytes)
+        Ok(Some(bytes))
     }
 }
 
@@ -294,13 +348,15 @@ impl Response {
 /// the chain of causes below reqwest's "error sending request for url (...)",
 /// which says nothing by itself ("client error (Connect): tcp connect error:
 /// Connection refused (os error 111)", "... tunnel error: proxy authorization
-/// required"). A cause already quoted by the one above it is skipped.
-pub fn error_cause(error: &reqwest::Error) -> String {
+/// required"). A cause already quoted by the one above it is skipped. Never
+/// the url: PhoneMic's hold the room id.
+fn error_cause(error: reqwest::Error) -> String {
     if error.is_timeout() {
         return "timeout".to_owned();
     }
+    let error = error.without_url();
     let mut parts: Vec<String> = Vec::new();
-    let mut cause = std::error::Error::source(error);
+    let mut cause = std::error::Error::source(&error);
     while let Some(current) = cause {
         let text = current.to_string();
         if !parts.last().is_some_and(|above| above.contains(&text)) {
@@ -336,28 +392,44 @@ fn both_failed(reqwest: &str, winhttp: &str) -> String {
 
 #[cfg(windows)]
 impl Client {
-    async fn get_on_windows(
+    async fn send_on_windows(
         &self,
+        method: Method,
         url: &str,
         headers: &[(&str, String)],
+        body: Vec<u8>,
     ) -> Result<Response, String> {
         use std::sync::atomic::Ordering;
+        let resendable = method == Method::Get;
         if PREFER_WINHTTP.load(Ordering::Relaxed) {
-            let winhttp = match self.get_with_winhttp(url, headers).await {
+            let winhttp = match self
+                .send_with_winhttp(method, url, headers, body.clone())
+                .await
+            {
                 Ok(response) => return Ok(response),
                 Err(winhttp) => winhttp,
             };
+            // A POST or DELETE may have reached the server: not sent twice.
+            if !resendable {
+                return Err(winhttp);
+            }
             return self
-                .get_with_reqwest(url, headers)
+                .send_with_reqwest(method, url, headers, body)
                 .await
-                .map_err(|reqwest| both_failed(&reqwest, &winhttp));
+                .map_err(|reqwest| both_failed(&error_cause(reqwest), &winhttp));
         }
-        let reqwest = match self.get_with_reqwest(url, headers).await {
+        let reqwest = match self
+            .send_with_reqwest(method, url, headers, body.clone())
+            .await
+        {
             Ok(response) if response.status != 407 => return Ok(response),
             Ok(_) => "HTTP 407, proxy authorization required".to_owned(),
-            Err(reqwest) => reqwest,
+            // Not connected (the proxy's 407 on CONNECT included): nothing
+            // reached the server, so even a POST can go again.
+            Err(e) if resendable || e.is_connect() => error_cause(e),
+            Err(e) => return Err(error_cause(e)),
         };
-        match self.get_with_winhttp(url, headers).await {
+        match self.send_with_winhttp(method, url, headers, body).await {
             Ok(response) => {
                 if response.status < 400 && !PREFER_WINHTTP.swap(true, Ordering::Relaxed) {
                     log::info!("WinHTTP got through where reqwest failed ({reqwest}), WinHTTP goes first from now on");
@@ -372,12 +444,15 @@ impl Client {
         }
     }
 
-    /// GET `url` through WinHTTP, following redirects with `redirect_decision`
-    /// (WinHTTP itself follows none).
-    async fn get_with_winhttp(
+    /// Sends the request through WinHTTP, following the redirects of a GET
+    /// with `redirect_decision` (WinHTTP itself follows none; the clients
+    /// sending POST or DELETE follow none either).
+    async fn send_with_winhttp(
         &self,
+        method: Method,
         url: &str,
         headers: &[(&str, String)],
+        body: Vec<u8>,
     ) -> Result<Response, String> {
         use super::winhttp;
         let deadline = self.total.map(|total| Instant::now() + total);
@@ -388,6 +463,7 @@ impl Client {
                 return Err("refused a url that is not https".to_owned());
             }
             let request = winhttp::Request {
+                method: method.name(),
                 url: url.clone(),
                 user_agent: self.user_agent.clone(),
                 headers: headers
@@ -396,16 +472,19 @@ impl Client {
                     .collect(),
                 connect_timeout: self.connect,
                 read_timeout: self.read,
+                body: body.clone(),
             };
-            let (head, body) = match deadline {
-                Some(deadline) => tokio::time::timeout_at(deadline, winhttp::get(request))
+            let (head, answer) = match deadline {
+                Some(deadline) => tokio::time::timeout_at(deadline, winhttp::send(request))
                     .await
                     .map_err(|_| "timeout".to_owned())??,
-                None => winhttp::get(request).await?,
+                None => winhttp::send(request).await?,
             };
             log::info!("WinHTTP: {}", head.trail);
-            let next = match head.status {
-                301 | 302 | 303 | 307 | 308 => head.header("location").map(|to| url.join(to)),
+            let next = match (method, head.status) {
+                (Method::Get, 301 | 302 | 303 | 307 | 308) => {
+                    head.header("location").map(|to| url.join(to))
+                }
                 _ => None,
             };
             if let Some(next) = next {
@@ -424,7 +503,7 @@ impl Client {
                 status: head.status,
                 body: Body::WinHttp {
                     head,
-                    body,
+                    body: answer,
                     deadline,
                 },
             });
@@ -452,7 +531,7 @@ mod tests {
     #[tokio::test]
     async fn a_refused_connection_says_so_instead_of_error_sending_request() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let url = format!("http://{}/rooms/R00M", listener.local_addr().unwrap());
         drop(listener);
         let Err(cause) = client(&url, Duration::from_secs(5), "test", 0)
             .unwrap()
@@ -463,6 +542,45 @@ mod tests {
         };
         assert!(cause.to_lowercase().contains("refused"), "{cause}");
         assert!(!cause.contains("error sending request"), "{cause}");
+        assert!(!cause.contains("R00M"), "{cause}");
+    }
+
+    /// A POST carries its method, headers and body, and the answer comes back.
+    #[tokio::test]
+    async fn sends_a_post_with_its_body() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/api/send", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !String::from_utf8_lossy(&request).ends_with("{\"a\":1}") {
+                let read = sock.read(&mut buf).await.unwrap();
+                assert!(read > 0, "connection closed early");
+                request.extend_from_slice(&buf[..read]);
+            }
+            sock.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 2\r\n\r\nok")
+                .await
+                .unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        let headers = [("content-type", "application/json".to_owned())];
+        let response = client(&url, Duration::from_secs(5), "test", 0)
+            .unwrap()
+            .send(Method::Post, &url, &headers, b"{\"a\":1}".to_vec())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 201);
+        assert_eq!(response.bytes(10).await.unwrap(), b"ok");
+        let request = server.await.unwrap().to_lowercase();
+        assert!(request.starts_with("post /api/send http/1.1"), "{request}");
+        assert!(
+            request.contains("content-type: application/json"),
+            "{request}"
+        );
+        assert!(request.contains("content-length: 7"), "{request}");
+        assert!(request.contains("user-agent: test"), "{request}");
     }
 
     #[test]

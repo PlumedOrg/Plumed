@@ -16,6 +16,7 @@ pub use reask::Question;
 
 use crate::formatting_rules::BuiltInOptions;
 use crate::settings::AppSettings;
+use crate::utils::http;
 use chrono::{Local, NaiveDate};
 use log::{info, warn};
 use payload::{count_bucket, known_value};
@@ -220,16 +221,14 @@ async fn send(app: &AppHandle, website_id: &str) -> Result<(), String> {
         return Ok(());
     }
     let (bodies, user_agent) = request(app, website_id, &state, today);
-    let client = crate::utils::http::client(ENDPOINT, SEND_TIMEOUT, &user_agent, 0)?;
+    let client = http::client(ENDPOINT, SEND_TIMEOUT, &user_agent, 0)?;
+    let headers = [("content-type", "application/json".to_owned())];
     for body in &bodies {
+        let body = serde_json::to_vec(body).map_err(|e| e.to_string())?;
         let response = client
-            .reqwest_only()
-            .post(ENDPOINT)
-            .json(body)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
-        if !response.status().is_success() {
+            .send(http::Method::Post, ENDPOINT, &headers, body)
+            .await?;
+        if !response.is_success() {
             return Err(format!("HTTP {}", response.status()));
         }
     }
