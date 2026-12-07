@@ -89,6 +89,15 @@ Suite `P384+MLKEM1024` : échange de clés hybride, ECDH P-384 combiné à ML-KE
   Une chaîne par sens, liée à toute la poignée de main : un paquet ne peut être ni renvoyé à son expéditeur ni rejoué dans un autre appairage.
 - Paquet : `époque(u32 big-endian, 4 octets) || IV(12 octets aléatoires) || AES-256-GCM(clair) || tag(16)`, l'époque en clair étant authentifiée comme donnée associée (AAD) : au moins 41 octets avec un clair vide de payload.
 
+### Renouvellement des clés
+
+Aucun message n'annonce un changement d'époque :
+
+- L'émetteur passe à l'époque suivante au premier paquet qu'il chiffre une fois son époque vieille de 5 minutes (`REKEY_INTERVAL` dans `crypto.rs`, `REKEY_INTERVAL_MS` dans `crypto.js`), d'un seul cran au plus par paquet, même après un long silence. Il oublie alors `chain_n` et `key_n`. Un paquet renvoyé (section 5) garde son chiffré et donc son époque.
+- Le numéro de séquence et l'époque croissent donc ensemble. Le récepteur garde l'époque du dernier paquet accepté dans l'ordre ; il refuse toute époque plus ancienne et dérive au plus 144 époques en avance (12 h / 5 min : l'émetteur ne peut pas aller plus loin pendant la durée de vie d'un appairage, section 8). Un paquet qui ne s'authentifie pas, ou qui suit un trou, ne fait pas avancer le récepteur : le paquet manquant, renvoyé sous son ancienne époque, s'ouvre encore. Exemple : `seq` 7 (époque 0) se perd, 8 et 9 partent en époque 1 ; l'ordinateur ouvre 8 sans l'accepter (trou), reçoit 7 renvoyé, l'accepte, puis 8 et 9, et seulement alors refuse l'époque 0.
+- Effet : une chaîne ou une clé lue plus tard (mémoire de l'ordinateur, IndexedDB du téléphone) ne déchiffre que l'époque en cours et les suivantes, jamais les précédentes. Une époque dure au moins 5 minutes, davantage si rien n'est envoyé.
+- Le téléphone conserve dans IndexedDB la chaîne courante de chaque sens (une `CryptoKey` HKDF non extractible), son époque, et pour l'envoi l'instant où elle a commencé. Il enregistre la nouvelle chaîne d'envoi avant que le premier paquet de cette époque ne parte : après un rechargement, il reprend à l'époque enregistrée (jamais à une époque que l'ordinateur a déjà quittée) et le délai de 5 minutes continue de courir. Les paquets non acquittés au moment du rechargement sont perdus (la file de renvoi est en mémoire) ; le START suivant saute le trou (section 5).
+
 Le secret d'appairage ne passe jamais par le relais (il est dans le fragment). Sans lui, le relais ne peut ni se faire passer pour un téléphone (preuve invalide) ni s'interposer entre les deux (clés impossibles à dériver) : aucun code n'a besoin d'être comparé à l'écran. ML-KEM protège en plus le trafic enregistré aujourd'hui contre un futur ordinateur quantique capable de casser P-384, à condition que le secret d'appairage (dans le QR code) n'ait pas fuité.
 
 ## 5. Clair d'un paquet chiffré

@@ -124,12 +124,23 @@ function showLevel(db) {
 
 // ----------------------------------------------------------------- session
 
+// Epochs a desktop packet may be ahead of the last one accepted: the desktop
+// rekeys at most once per interval, for a session that lives LIFETIME_MS (144)
+const MAX_EPOCH_AHEAD = store.LIFETIME_MS / crypto.REKEY_INTERVAL_MS;
+
 /** Encrypts and queues one frame. Chained so the sequence numbers leave in order. */
 function sendOp(op, payload) {
     session.chain = session.chain.then(async () => {
         session.seqOut += 1;
         if (session.seqOut > session.seqLimit) {
             session.seqLimit = session.seqOut + store.SEQ_BLOCK;
+            await persist();
+        }
+        // Rekey: stored before the first packet of the new epoch leaves, so a
+        // reload never seals under an epoch the desktop already left behind
+        const send = await crypto.sendState(session.send, Date.now());
+        if (send !== session.send) {
+            session.send = send;
             await persist();
         }
         const packet = await crypto.seal(session.send.key, session.send.epoch, sealInner(session.seqOut, op, payload));
@@ -146,15 +157,17 @@ async function onFrames(frames) {
             continue;
         }
         if (session.recv === null) continue; // no ML-KEM ciphertext yet
-        let plain;
+        let opened;
         try {
-            plain = await crypto.open(session.recv.key, session.recv.epoch, frame.binary);
+            opened = await crypto.openFrom(session.recv, frame.binary, MAX_EPOCH_AHEAD);
         } catch {
             continue; // for another phone of the same room, or forged
         }
-        const inner = openInner(plain);
+        const inner = openInner(opened.plain);
         if (inner === null || inner.seq <= session.seqIn) continue; // replayed
         session.seqIn = inner.seq;
+        // Accepted: older epochs no longer open
+        session.recv = opened.state;
         if (session.bound) persist();
         switch (inner.op) {
             case OP.BOUND:
@@ -287,7 +300,7 @@ function persist() {
         secret: session.room.secret,
         inbox: session.inbox,
         keys: {
-            send: { epoch: session.send.epoch, chain: session.send.chain },
+            send: { epoch: session.send.epoch, chain: session.send.chain, since: session.send.since },
             recv: { epoch: session.recv.epoch, chain: session.recv.chain },
         },
         seqOut: session.seqLimit,
@@ -302,7 +315,10 @@ async function resume() {
     if (!store.resumable(record, Date.now())) return fail('no_link');
     Object.assign(session, {
         inbox: record.inbox,
-        send: await crypto.chainState(crypto.PHONE_TO_DESKTOP, record.keys.send.epoch, record.keys.send.chain),
+        send: {
+            ...(await crypto.chainState(crypto.PHONE_TO_DESKTOP, record.keys.send.epoch, record.keys.send.chain)),
+            since: record.keys.send.since,
+        },
         recv: await crypto.chainState(crypto.DESKTOP_TO_PHONE, record.keys.recv.epoch, record.keys.recv.chain),
         room: { room: record.room, secret: record.secret },
         expiresAt: record.expiresAt,

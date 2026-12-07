@@ -12,16 +12,20 @@
 //! - Each direction then has its own chain, bound to the whole handshake:
 //!   `chain_0 = HKDF(salt, ECDH x || ML-KEM secret || pairing secret, info =
 //!   direction || SHA-256(desktop pub || phone pub || ML-KEM key || ciphertext))`
-//!   and `key_n = HKDF(chain_n, "<salt>|<direction>|<n>")`, with the
+//!   `chain_{n+1} = HKDF(chain_n, "<salt>|<direction>|chain|<n>")` and
+//!   `key_n = HKDF(chain_n, "<salt>|<direction>|<n>")`, with the
 //!   directions `phone-to-desktop` and `desktop-to-phone`. A packet can never
 //!   be reflected back to its sender, and the keys stay secret as long as
 //!   either P-384 or ML-KEM-1024 holds.
+//! - The epoch moves forward every `REKEY_INTERVAL` (see `SessionKeys`), so a
+//!   key read later (memory, the phone's IndexedDB) does not reopen older audio.
 //!
 //! The JS side duplicates this on purpose (a browser cannot run Rust). Both are
 //! pinned by `PhoneMic_server/protocol/test-vectors.json`, generated with
 //! Node `crypto` and the page's own ML-KEM: if either side changes, these
 //! tests must fail.
 
+use super::protocol::BOUND_LIFETIME;
 use aws_lc_rs::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
 use aws_lc_rs::agreement::{agree, PrivateKey, UnparsedPublicKey, ECDH_P384};
 use aws_lc_rs::kem::{EncapsulationKey, ML_KEM_1024};
@@ -30,6 +34,7 @@ use aws_lc_rs::{digest, hkdf};
 use base64::engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD as B64URL};
 use base64::Engine;
 use plumed_relay_protocol::{Role, HKDF_SALT};
+use std::time::{Duration, Instant};
 
 const PHONE_TO_DESKTOP: &str = "phone-to-desktop";
 const DESKTOP_TO_PHONE: &str = "desktop-to-phone";
@@ -43,6 +48,13 @@ const KEM_KEY_LEN: usize = 1568;
 const EPOCH_LEN: usize = 4;
 const IV_LEN: usize = 12;
 const TAG_LEN: usize = 16;
+/// The sender moves to the next epoch on the first packet it seals once its
+/// epoch is this old. Mirrored by `REKEY_INTERVAL_MS` in crypto.js.
+pub const REKEY_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// Epochs a packet may be ahead of the last one accepted (144): the sender
+/// advances at most once per `REKEY_INTERVAL`, so a bound phone never gets
+/// further, and a forged epoch costs at most this many HKDF steps.
+const MAX_EPOCH_AHEAD: u32 = (BOUND_LIFETIME.as_secs() / REKEY_INTERVAL.as_secs()) as u32;
 /// Hex characters shown for the pairing fingerprint (64 bits).
 const FINGERPRINT_HEX: usize = 16;
 
@@ -159,21 +171,22 @@ impl Agreed {
     ) -> Result<SessionKeys, CryptoError> {
         let transcript = sha256(&[&self.desktop, &self.phone, kem_key, ciphertext]);
         let ikm = [self.shared_x.as_slice(), kem_secret, &self.secret].concat();
-        let key = |direction: &str| {
-            let chain = hkdf32(
+        let chain = |direction: &'static str| {
+            let first = hkdf32(
                 HKDF_SALT.as_bytes(),
                 &ikm,
                 &[direction.as_bytes(), &transcript],
             );
-            SessionKey::new(&epoch_key(direction, &chain, 0), 0)
+            Chain::new(direction, 0, first)
         };
         let (send, recv) = match self.us {
             Role::Desktop => (DESKTOP_TO_PHONE, PHONE_TO_DESKTOP),
             Role::Phone => (PHONE_TO_DESKTOP, DESKTOP_TO_PHONE),
         };
         Ok(SessionKeys {
-            send: key(send)?,
-            recv: key(recv)?,
+            send: chain(send)?,
+            since: Instant::now(),
+            recv: chain(recv)?,
         })
     }
 }
@@ -266,27 +279,111 @@ fn sha256(parts: &[&[u8]]) -> [u8; 32] {
     out
 }
 
+/// `chain_{n+1} = HKDF(salt = empty, chain_n, info = "<salt>|<direction>|chain|<n>")`.
+fn next_chain(direction: &str, chain: &[u8], epoch: u32) -> [u8; 32] {
+    let info = format!("{HKDF_SALT}|{direction}|chain|{epoch}");
+    hkdf32(&[], chain, &[info.as_bytes()])
+}
+
 /// `key_n = HKDF(salt = empty, chain_n, info = "<salt>|<direction>|<n>")`.
 fn epoch_key(direction: &str, chain: &[u8], epoch: u32) -> [u8; 32] {
     let info = format!("{HKDF_SALT}|{direction}|{epoch}");
     hkdf32(&[], chain, &[info.as_bytes()])
 }
 
-/// The two directions of a session: one to seal, one to open.
+/// One direction at one epoch. Moving forward leaves `chain_n` and `key_n`
+/// behind: whoever later reads the current chain cannot go back to them.
+pub struct Chain {
+    direction: &'static str,
+    epoch: u32,
+    chain: [u8; 32],
+    key: SessionKey,
+}
+
+impl Chain {
+    fn new(direction: &'static str, epoch: u32, chain: [u8; 32]) -> Result<Self, CryptoError> {
+        let key = SessionKey::new(&epoch_key(direction, &chain, epoch), epoch)?;
+        Ok(Self {
+            direction,
+            epoch,
+            chain,
+            key,
+        })
+    }
+
+    /// The same direction at `epoch`, not before ours.
+    fn forward_to(&self, epoch: u32) -> Result<Self, CryptoError> {
+        let chain =
+            (self.epoch..epoch).fold(self.chain, |chain, n| next_chain(self.direction, &chain, n));
+        Self::new(self.direction, epoch, chain)
+    }
+}
+
+/// A packet that authenticated, and the epoch it moves the receiver to
+/// (`None`: the current one) once it is accepted in order.
+pub struct Opened {
+    pub plain: Vec<u8>,
+    pub ahead: Option<Chain>,
+}
+
+/// The two directions of a session: one chain to seal, one to open.
+///
+/// No message announces a rekey. The sender moves to the next epoch on the
+/// first packet it seals once its epoch is `REKEY_INTERVAL` old (one step at
+/// most per packet); resent packets keep their ciphertext. Sequence numbers
+/// and epochs thus grow together, so the receiver drops any epoch older than
+/// the one of the last packet it accepted in order, and derives at most
+/// `MAX_EPOCH_AHEAD` epochs ahead of it.
 pub struct SessionKeys {
-    send: SessionKey,
-    recv: SessionKey,
+    send: Chain,
+    /// When `send` reached its epoch.
+    since: Instant,
+    recv: Chain,
 }
 
 impl SessionKeys {
     /// `epoch(4) || IV(12) || ciphertext || tag(16)` for the peer, with a random IV.
-    pub fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, CryptoError> {
-        self.send.seal(plain)
+    pub fn seal(&mut self, plain: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        self.seal_at(plain, Instant::now())
     }
 
-    /// Opens a packet from the peer.
-    pub fn decrypt(&self, packet: &[u8]) -> Result<Vec<u8>, CryptoError> {
-        self.recv.decrypt(packet)
+    pub(crate) fn seal_at(&mut self, plain: &[u8], now: Instant) -> Result<Vec<u8>, CryptoError> {
+        if now.saturating_duration_since(self.since) >= REKEY_INTERVAL {
+            let epoch = self.send.epoch.checked_add(1).ok_or(CryptoError::Seal)?;
+            self.send = self.send.forward_to(epoch)?;
+            self.since = now;
+        }
+        self.send.key.seal(plain)
+    }
+
+    /// Opens a packet of the peer sealed at our receiving epoch or up to
+    /// `MAX_EPOCH_AHEAD` later. Changes nothing: see `accept`.
+    pub fn open(&self, packet: &[u8]) -> Result<Opened, CryptoError> {
+        let (epoch, _, _) = split_packet(packet).ok_or(CryptoError::Decrypt)?;
+        let epoch = u32::from_be_bytes(epoch);
+        match epoch.checked_sub(self.recv.epoch) {
+            Some(0) => Ok(Opened {
+                plain: self.recv.key.decrypt(packet)?,
+                ahead: None,
+            }),
+            Some(ahead) if ahead <= MAX_EPOCH_AHEAD => {
+                let at = self.recv.forward_to(epoch)?;
+                Ok(Opened {
+                    plain: at.key.decrypt(packet)?,
+                    ahead: Some(at),
+                })
+            }
+            // Older than the last packet accepted, or too far ahead
+            _ => Err(CryptoError::Decrypt),
+        }
+    }
+
+    /// The packet `open` returned this for was accepted in order: older
+    /// epochs no longer open.
+    pub fn accept(&mut self, ahead: Option<Chain>) {
+        if let Some(at) = ahead.filter(|at| at.epoch > self.recv.epoch) {
+            self.recv = at;
+        }
     }
 }
 
@@ -462,16 +559,18 @@ mod tests {
         let ikm = [agreed.shared_x.as_slice(), &ss, &secret].concat();
         for direction in [PHONE_TO_DESKTOP, DESKTOP_TO_PHONE] {
             let expected = &v[direction.replace('-', "_")];
-            let chain = hkdf32(
+            let mut chain = hkdf32(
                 HKDF_SALT.as_bytes(),
                 &ikm,
                 &[direction.as_bytes(), &transcript],
             );
-            assert_eq!(hex(&chain), expected["chains"][0].as_str().unwrap());
-            assert_eq!(
-                hex(&epoch_key(direction, &chain, 0)),
-                expected["keys"][0].as_str().unwrap()
-            );
+            for n in 0..3 {
+                let (want_chain, want_key) = (&expected["chains"][n], &expected["keys"][n]);
+                assert_eq!(hex(&chain), want_chain.as_str().unwrap());
+                let key = epoch_key(direction, &chain, n as u32);
+                assert_eq!(hex(&key), want_key.as_str().unwrap());
+                chain = next_chain(direction, &chain, n as u32);
+            }
         }
         assert_eq!(
             pair_fingerprint(&desktop_raw, &phone_raw),
@@ -522,19 +621,109 @@ mod tests {
 
     #[test]
     fn both_sides_derive_the_same_keys() {
-        let ((desktop, desktop_proof), (phone, phone_proof)) = session();
+        let ((mut desktop, desktop_proof), (mut phone, phone_proof)) = session();
         assert!(desktop_proof.matches(&phone_proof.b64url()));
         assert!(!desktop_proof.matches("short"));
         assert!(!desktop_proof.matches(&B64URL.encode([0u8; 32])));
         let (p1, p2) = (phone.seal(b"hello").unwrap(), phone.seal(b"hello").unwrap());
         assert_eq!(p1[..EPOCH_LEN], [0, 0, 0, 0]);
         assert_ne!(p1[EPOCH_LEN..][..IV_LEN], p2[EPOCH_LEN..][..IV_LEN]);
-        assert_eq!(desktop.decrypt(&p1).unwrap(), b"hello");
+        assert_eq!(desktop.open(&p1).unwrap().plain, b"hello");
         let back = desktop.seal(b"bound").unwrap();
-        assert_eq!(phone.decrypt(&back).unwrap(), b"bound");
+        assert_eq!(phone.open(&back).unwrap().plain, b"bound");
         // Reflected to its sender, a packet does not open
-        assert_eq!(phone.decrypt(&p1), Err(CryptoError::Decrypt));
-        assert_eq!(desktop.decrypt(&back), Err(CryptoError::Decrypt));
+        assert_eq!(phone.open(&p1).err(), Some(CryptoError::Decrypt));
+        assert_eq!(desktop.open(&back).err(), Some(CryptoError::Decrypt));
+    }
+
+    /// Opens `packet` and accepts it, as an in-order delivery does.
+    fn deliver(keys: &mut SessionKeys, packet: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        let Opened { plain, ahead } = keys.open(packet)?;
+        keys.accept(ahead);
+        Ok(plain)
+    }
+
+    fn epoch_of(packet: &[u8]) -> u32 {
+        u32::from_be_bytes(packet[..EPOCH_LEN].try_into().unwrap())
+    }
+
+    #[test]
+    fn the_sender_rekeys_once_per_interval_at_most() {
+        let ((mut desktop, _), (mut phone, _)) = session();
+        let t0 = phone.since;
+        let at = |mins: u64| t0 + Duration::from_secs(mins * 60);
+        let mut seal = |mins| phone.seal_at(b"x", at(mins)).unwrap();
+        let packets = [
+            seal(0),
+            seal(4),
+            seal(5),
+            seal(9),
+            seal(10),
+            seal(60),
+            seal(61),
+        ];
+        let epochs: Vec<u32> = packets.iter().map(|p| epoch_of(p)).collect();
+        // Long silence: one step only, then the interval counts from there
+        assert_eq!(epochs, [0, 0, 1, 1, 2, 3, 3]);
+        for packet in &packets {
+            assert_eq!(deliver(&mut desktop, packet).unwrap(), b"x");
+        }
+    }
+
+    #[test]
+    fn the_receiver_drops_older_epochs_and_caps_the_lookahead() {
+        let ((mut desktop, _), (mut phone, _)) = session();
+        let t0 = phone.since;
+        let e0 = phone.seal_at(b"0", t0).unwrap();
+        let e1 = phone.seal_at(b"1", t0 + REKEY_INTERVAL).unwrap();
+        // Opening ahead changes nothing until the packet is accepted
+        assert!(desktop.open(&e1).unwrap().ahead.is_some());
+        assert_eq!(desktop.recv.epoch, 0);
+        assert_eq!(deliver(&mut desktop, &e0).unwrap(), b"0");
+        assert_eq!(deliver(&mut desktop, &e1).unwrap(), b"1");
+        assert_eq!(desktop.recv.epoch, 1);
+        // Epoch 0 is gone for good
+        assert_eq!(desktop.open(&e0).err(), Some(CryptoError::Decrypt));
+        // A packet MAX_EPOCH_AHEAD epochs ahead opens, one more does not
+        let far = |ahead: u32| {
+            phone
+                .send
+                .forward_to(1 + ahead)
+                .unwrap()
+                .key
+                .seal(b"far")
+                .unwrap()
+        };
+        assert_eq!(desktop.open(&far(MAX_EPOCH_AHEAD)).unwrap().plain, b"far");
+        assert_eq!(
+            desktop.open(&far(MAX_EPOCH_AHEAD + 1)).err(),
+            Some(CryptoError::Decrypt)
+        );
+        // A forged packet in a later epoch does not move the receiver
+        let mut forged = far(2);
+        *forged.last_mut().unwrap() ^= 1;
+        assert!(desktop.open(&forged).is_err());
+        assert_eq!(desktop.recv.epoch, 1);
+    }
+
+    #[test]
+    fn the_receiver_opens_the_reference_packet_two_epochs_ahead() {
+        let v = &vectors()["crypto"];
+        let desktop = KeyPair::from_scalar(&unhex(&v["desktop_scalar"]));
+        let phone_raw = decode_public_key(v["phone_public"].as_str().unwrap()).unwrap();
+        let agreed = desktop
+            .agree(&phone_raw, &unhex(&v["pairing_secret"]), Role::Desktop)
+            .unwrap();
+        let (ek, ct, ss) = (
+            unhex(&v["kem_ek"]),
+            unhex(&v["kem_ct"]),
+            unhex(&v["kem_ss"]),
+        );
+        let mut keys = agreed.session_keys(&ek, &ct, &ss).unwrap();
+        let packet = unhex(&v["packet"]);
+        let plain = deliver(&mut keys, &packet).unwrap();
+        assert_eq!(hex(&plain), v["packet_inner"].as_str().unwrap());
+        assert_eq!(keys.recv.epoch, v["packet_epoch"].as_u64().unwrap() as u32);
     }
 
     #[test]
@@ -564,16 +753,16 @@ mod tests {
         let (desktop, phone) = pair([1; 32]);
         let proof = desktop.hello_proof(&kem.ek);
         assert!(!proof.matches(&phone.hello_proof(&kem.ek).b64url()));
-        let packet = phone.session_keys(&kem.ek, &ct, &ss).unwrap();
-        let packet = packet.seal(b"hello").unwrap();
+        let mut phone_keys = phone.session_keys(&kem.ek, &ct, &ss).unwrap();
+        let packet = phone_keys.seal(b"hello").unwrap();
         let keys = desktop.session_keys(&kem.ek, &ct, &ss).unwrap();
-        assert_eq!(keys.decrypt(&packet), Err(CryptoError::Decrypt));
+        assert_eq!(keys.open(&packet).err(), Some(CryptoError::Decrypt));
         // Same secret, but the relay swapped the ciphertext: other keys too
         let (desktop, phone) = pair([2; 32]);
         let phone_keys = phone.session_keys(&kem.ek, &forged_ct, &forged_ss);
         let packet = phone_keys.unwrap().seal(b"hello").unwrap();
         let keys = desktop.session_keys(&kem.ek, &ct, &ss).unwrap();
-        assert_eq!(keys.decrypt(&packet), Err(CryptoError::Decrypt));
+        assert_eq!(keys.open(&packet).err(), Some(CryptoError::Decrypt));
     }
 
     #[test]

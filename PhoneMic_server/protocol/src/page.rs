@@ -95,7 +95,7 @@ mod tests {
     fn the_page_changes_only_with_its_version() {
         assert_eq!(
             (PAGE_VERSION, page_checksum().as_str()),
-            (4, "74c9a2408b0dc393"),
+            (4, "9213347bd07d2d86"),
             "the phone page changed: archive the old one, bump PAGE_VERSION, update this pin"
         );
     }

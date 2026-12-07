@@ -3,11 +3,14 @@
 //
 // Stored record, example:
 //   { room: 'R00M', secret: 'S3CRET', inbox: 'aB3...',
-//     keys: { send: { epoch: 3, chain }, recv: { epoch: 2, chain } },
+//     keys: { send: { epoch: 3, chain, since: 1763430000000 }, recv: { epoch: 2, chain } },
 //     seqOut: 1048576, seqIn: 12, expiresAt: 1763470000000 }
 // Each chain is the current HKDF chain key of its direction (crypto.js), a
 // non-extractable CryptoKey: IndexedDB stores it as it is, script on the page
-// can use it but never read its bytes. The record
+// can use it but never read its bytes. `since` is when the send chain reached
+// its epoch, so a reload keeps the rekey schedule (crypto.sendState). Only the
+// current epoch of each direction is kept: older audio cannot be reopened
+// from storage. The record
 // expires with the desktop's binding (BOUND_LIFETIME, 12 h) and is deleted on
 // any terminal error (room closed, phone replaced...).
 
@@ -34,6 +37,7 @@ export function resumable(record, now) {
         typeof record.secret === 'string' &&
         typeof record.inbox === 'string' &&
         chainRecord(record.keys?.send) &&
+        Number.isSafeInteger(record.keys.send.since) &&
         chainRecord(record.keys?.recv) &&
         Number.isSafeInteger(record.seqOut) &&
         Number.isSafeInteger(record.seqIn) &&

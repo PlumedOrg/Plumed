@@ -80,6 +80,47 @@ test('phone states: we seal with send, advance reaches the reference packet, a r
     await assert.rejects(c.open(back.key, v.packet_epoch, hex(v.packet)));
 });
 
+test('the sender rekeys once per interval at most, and remembers when', async () => {
+    const { send } = await c.phoneStates(await handshake(), hex(v.kem_ct), hex(v.kem_ss), 0);
+    const min = 60 * 1000;
+    let state = send;
+    const epochs = [];
+    for (const t of [0, 4, 5, 9, 10, 60, 61]) {
+        state = await c.sendState(state, t * min);
+        epochs.push(state.epoch);
+    }
+    // Long silence: one step only, then the interval counts from there
+    assert.deepEqual(epochs, [0, 0, 1, 1, 2, 3, 3]);
+    assert.equal(state.since, 60 * min);
+    assert.equal(c.REKEY_INTERVAL_MS, 5 * min);
+});
+
+test('the receiver opens ahead without moving, drops older epochs and caps the lookahead', async () => {
+    const { recv } = await c.phoneStates(await handshake(), hex(v.kem_ct), hex(v.kem_ss));
+    // Our recv chain is desktop -> phone: seal test packets with the desktop's side of it
+    const at = async (epoch) => {
+        let s = recv;
+        while (s.epoch < epoch) s = await c.advance(s);
+        return s;
+    };
+    const sealAt = async (epoch) => c.seal((await at(epoch)).key, epoch, hex(v.packet_inner));
+    const e2 = await sealAt(2);
+    const opened = await c.openFrom(recv, e2, 3);
+    assert.equal(toHex(opened.plain), v.packet_inner);
+    assert.equal(opened.state.epoch, 2);
+    assert.equal(recv.epoch, 0);
+    // Accepted at epoch 2: epoch 1 is behind for good
+    await assert.rejects(c.openFrom(opened.state, await sealAt(1), 3));
+    // Window of 3 epochs: 5 = 2 + 3 opens, 6 does not
+    assert.equal(toHex((await c.openFrom(opened.state, await sealAt(5), 3)).plain), v.packet_inner);
+    await assert.rejects(c.openFrom(opened.state, await sealAt(6), 3));
+    // Forged in a later epoch: throws, nothing moves
+    const forged = await sealAt(3);
+    forged[forged.length - 1] ^= 1;
+    await assert.rejects(c.openFrom(opened.state, forged, 3));
+    await assert.rejects(c.openFrom(recv, e2.slice(0, c.MIN_PACKET - 1), 3));
+});
+
 test('opens the reference packet and round-trips; the epoch is authenticated', async () => {
     const key = await c.aesKey(hex(v.phone_to_desktop.keys[v.packet_epoch]));
     const packet = hex(v.packet);

@@ -14,6 +14,12 @@
 //   key_n = HKDF(chain_n, "<salt>|<direction>|<n>"). One chain per direction:
 //   a packet cannot be reflected back to its sender, nor replayed into another
 //   pairing, and the keys stay secret as long as P-384 or ML-KEM-1024 holds.
+// - Rekeying, announced by no message: the sender moves to the next epoch on
+//   the first packet it seals once its epoch is REKEY_INTERVAL_MS old (one
+//   step at most per packet, see sendState); resent packets keep their
+//   ciphertext. Epochs thus grow with sequence numbers, so the receiver
+//   (openFrom) drops epochs older than the last packet it accepted in order
+//   and looks a bounded number of epochs ahead.
 // The chains are non-extractable HKDF CryptoKeys: they can be stored in
 // IndexedDB (store.js) but no script can read their bytes.
 
@@ -30,6 +36,8 @@ const HELLO_PROOF = text.encode('hello-proof');
 export const PUBLIC_KEY_LEN = 97;
 /** ML-KEM-1024 encapsulation key and ciphertext. */
 export const KEM_KEY_LEN = 1568;
+/** Mirror of REKEY_INTERVAL in crypto.rs. */
+export const REKEY_INTERVAL_MS = 5 * 60 * 1000;
 const EPOCH_LEN = 4;
 const IV_LEN = 12;
 const TAG_LEN = 16;
@@ -145,15 +153,35 @@ export async function advance(state) {
 
 /**
  * The phone's epoch-0 states once the desktop's ML-KEM ciphertext `ct` is
- * decapsulated into `kemSecret`: `send` seals phone -> desktop, `recv` opens
- * desktop -> phone.
+ * decapsulated into `kemSecret`: `send` seals phone -> desktop (its `since`
+ * is when it reached its epoch), `recv` opens desktop -> phone.
  */
-export async function phoneStates({ sharedX, pairingSecret, desktopRaw, phoneRaw, ek }, ct, kemSecret) {
+export async function phoneStates({ sharedX, pairingSecret, desktopRaw, phoneRaw, ek }, ct, kemSecret, now = Date.now()) {
     const transcript = await sha256(desktopRaw, phoneRaw, ek, ct);
     const first = async (direction) =>
         chainState(direction, 0, await chainKey(await firstChainBits(sharedX, kemSecret, pairingSecret, direction, transcript)));
     const [send, recv] = await Promise.all([first(PHONE_TO_DESKTOP), first(DESKTOP_TO_PHONE)]);
-    return { send, recv };
+    return { send: { ...send, since: now }, recv };
+}
+
+/** The send state to seal with at `now`: one epoch later once `state` is REKEY_INTERVAL_MS old, else `state` itself. */
+export async function sendState(state, now) {
+    if (now - state.since < REKEY_INTERVAL_MS) return state;
+    return { ...(await advance(state)), since: now };
+}
+
+/**
+ * Opens a packet sealed at `state`'s epoch or up to `maxAhead` epochs later
+ * -> {plain, state: the receive state to keep once the packet is accepted in
+ * order}. Throws otherwise (older epoch, too far ahead, forged), and never
+ * changes `state`.
+ */
+export async function openFrom(state, packet, maxAhead) {
+    const epoch = packetEpoch(packet);
+    if (epoch === null || epoch < state.epoch || epoch - state.epoch > maxAhead) throw new Error('epoch out of window');
+    let at = state;
+    while (at.epoch < epoch) at = await advance(at);
+    return { plain: await open(at.key, epoch, packet), state: at };
 }
 
 function epochBytes(epoch) {

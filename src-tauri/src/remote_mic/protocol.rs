@@ -37,7 +37,7 @@
 
 use super::crypto::{
     decode_kem_key, decode_public_key, encapsulate, pair_fingerprint, pairing_secret, CryptoError,
-    KeyPair, SessionKeys, PAIRING_SECRET_LEN,
+    KeyPair, Opened, SessionKeys, PAIRING_SECRET_LEN,
 };
 use super::incoming::Incoming;
 use base64::engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD as B64URL};
@@ -403,7 +403,7 @@ impl Pairing {
             return Ok(Step::default());
         }
         // Another phone of the room, a forgery, or a replay: dropped silently
-        let Ok(plain) = active.key.decrypt(packet) else {
+        let Ok(Opened { plain, ahead }) = active.key.open(packet) else {
             return Ok(Step::default());
         };
         let Some((seq, code, payload)) = open_inner(&plain) else {
@@ -423,6 +423,8 @@ impl Pairing {
                 event: None,
             });
         }
+        // In order: older epochs no longer open
+        active.key.accept(ahead);
         active.gap_acked = false;
         active.seq_in = seq;
         let mut send = Vec::new();
@@ -517,10 +519,18 @@ pub(crate) mod test_phone {
         }
 
         pub(crate) fn op(&mut self, code: u8, payload: &[u8]) -> Frame {
+            self.op_at(code, payload, Instant::now())
+        }
+
+        /// `op` sealed at `now`: later than the rekey interval, a new epoch.
+        pub(crate) fn op_at(&mut self, code: u8, payload: &[u8], now: Instant) -> Frame {
             self.seq += 1;
-            let key = self.key.borrow();
-            let key = key.as_ref().expect("the phone read no kem message");
-            Frame::Binary(key.seal(&seal_inner(self.seq, code, payload)).unwrap())
+            let mut key = self.key.borrow_mut();
+            let key = key.as_mut().expect("the phone read no kem message");
+            Frame::Binary(
+                key.seal_at(&seal_inner(self.seq, code, payload), now)
+                    .unwrap(),
+            )
         }
 
         /// -> (seq, op) of a desktop frame, `None` if not for this phone.
@@ -540,7 +550,11 @@ pub(crate) mod test_phone {
                     None
                 }
                 Frame::Binary(packet) => {
-                    let plain = self.key.borrow().as_ref()?.decrypt(packet).ok()?;
+                    // Desktop epochs grow with its sequence numbers: accept what opens
+                    let mut key = self.key.borrow_mut();
+                    let key = key.as_mut()?;
+                    let Opened { plain, ahead } = key.open(packet).ok()?;
+                    key.accept(ahead);
                     open_inner(&plain).map(|(seq, code, payload)| (seq, code, payload.to_vec()))
                 }
             }
@@ -569,6 +583,7 @@ pub(crate) mod test_phone {
 mod tests {
     use super::test_phone::Phone;
     use super::*;
+    use crate::remote_mic::crypto::REKEY_INTERVAL;
     use crate::remote_mic::incoming::test_audio::{opus_tone, start};
     use plumed_relay_protocol::codec;
 
@@ -897,6 +912,35 @@ mod tests {
         );
         let codes: Vec<u8> = step.send.iter().map(|o| phone.open(o).unwrap().1).collect();
         assert_eq!(codes, [op::ACK, op::RECEIVED]);
+    }
+
+    #[test]
+    fn a_rekey_across_a_lost_frame_still_delivers_in_order() {
+        let (mut p, mut phone) = bound();
+        let later = Instant::now() + REKEY_INTERVAL;
+        p.on_frame(phone.op(op::START, &16000u32.to_be_bytes()))
+            .unwrap();
+        // Lost under epoch 0, while the next frames are under epoch 1
+        let lost = phone.op(op::AUDIO, &[1, 0]);
+        let after = phone.op_at(op::AUDIO, &[2, 0], later);
+        let end = phone.op_at(op::END, &[], later);
+        // Epoch 1 opens, but out of order it does not move the desktop...
+        let step = p.on_frame(after.clone()).unwrap();
+        assert_eq!(phone.open(&step.send[0]).unwrap().1, op::ACK);
+        // ...so the resent frame of epoch 0 still opens
+        p.on_frame(lost.clone()).unwrap();
+        p.on_frame(after).unwrap();
+        let step = p.on_frame(end).unwrap();
+        assert_eq!(
+            step.event,
+            Some(Event::Recording {
+                pcm: vec![1, 2],
+                sample_rate: 16000
+            })
+        );
+        // Epoch 1 accepted: epoch 0 no longer opens at all
+        let Frame::Binary(lost) = lost else { panic!() };
+        assert!(p.active.as_ref().unwrap().key.open(&lost).is_err());
     }
 
     #[test]
