@@ -113,13 +113,13 @@ mod tests {
     #[test]
     fn live_pcm_chunks_are_pcm() {
         // 2 s of live PCM: 4096 samples at 48 kHz, 1365 at 16 kHz, plus AES-GCM
-        assert_eq!(guess(&tally(&[2730 + 37; 24])), Guess::Pcm);
+        assert_eq!(guess(&tally(&[2730 + 41; 24])), Guess::Pcm);
     }
 
     #[test]
     fn small_packets_adding_up_are_opus() {
         // 100 s of Opus at 32 kbit/s, 100 ms per packet
-        assert_eq!(guess(&tally(&[400 + 37; 1000])), Guess::Opus);
+        assert_eq!(guess(&tally(&[400 + 41; 1000])), Guess::Opus);
     }
 
     #[test]
@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn the_largest_opus_message_is_not_pcm() {
         // The phone caps an Opus AUDIO at 1200 bytes (MAX_AUDIO_BYTES in
-        // static/encoder.js), plus 37 bytes of IV, seq, op and tag
-        assert_eq!(guess(&tally(&[1200 + 37; 100])), Guess::Opus);
+        // static/encoder.js), plus 41 bytes of epoch, IV, seq, op and tag
+        assert_eq!(guess(&tally(&[1200 + 41; 100])), Guess::Opus);
     }
 }

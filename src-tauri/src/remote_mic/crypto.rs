@@ -1,35 +1,46 @@
-//! End-to-end crypto of the Plumed remote microphone (ECDH P-256, HKDF-SHA256,
-//! AES-256-GCM), byte-compatible with the phone page
+//! End-to-end crypto of the Plumed remote microphone (hybrid ECDH P-384 +
+//! ML-KEM-1024, HKDF-SHA256, AES-256-GCM), byte-compatible with the phone page
 //! (`PhoneMic_server/server/static/crypto.js`).
 //! Keep `PhoneMic_server/protocol_details.md` in sync with any change here.
 //!
-//! Each direction has its own key, bound to both public keys and to the QR
-//! code's pairing secret:
-//! `HKDF(salt, shared x || pairing secret, info = label || desktop pub || phone pub)`
-//! with the labels `phone-to-desktop` and `desktop-to-phone`. A packet can then
-//! never be reflected back to its sender, and the key only exists for that
-//! exact pair. The label `hello-proof` gives the value the phone's `hello`
-//! carries: only a phone that read the QR code can compute it, so the relay
-//! (which never sees the URL fragment) cannot pose as a phone.
+//! - The hello proof is `HKDF(salt, ECDH x || QR pairing secret, info =
+//!   "hello-proof" || desktop pub || phone pub || SHA-256(phone ML-KEM key))`:
+//!   only a phone that read the QR code can compute it (the relay never sees
+//!   the URL fragment), and it commits to the phone's ML-KEM key, so the relay
+//!   can neither pose as a phone nor swap that key.
+//! - The desktop encapsulates to that key and sends the ciphertext in clear.
+//! - Each direction then has its own chain, bound to the whole handshake:
+//!   `chain_0 = HKDF(salt, ECDH x || ML-KEM secret || pairing secret, info =
+//!   direction || SHA-256(desktop pub || phone pub || ML-KEM key || ciphertext))`
+//!   and `key_n = HKDF(chain_n, "<salt>|<direction>|<n>")`, with the
+//!   directions `phone-to-desktop` and `desktop-to-phone`. A packet can never
+//!   be reflected back to its sender, and the keys stay secret as long as
+//!   either P-384 or ML-KEM-1024 holds.
 //!
 //! The JS side duplicates this on purpose (a browser cannot run Rust). Both are
 //! pinned by `PhoneMic_server/protocol/test-vectors.json`, generated with
-//! Node `crypto`: if either side changes, these tests must fail.
+//! Node `crypto` and the page's own ML-KEM: if either side changes, these
+//! tests must fail.
 
+use aws_lc_rs::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
+use aws_lc_rs::agreement::{agree, PrivateKey, UnparsedPublicKey, ECDH_P384};
+use aws_lc_rs::kem::{EncapsulationKey, ML_KEM_1024};
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
+use aws_lc_rs::{digest, hkdf};
 use base64::engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD as B64URL};
 use base64::Engine;
 use plumed_relay_protocol::{Role, HKDF_SALT};
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
-use ring::agreement::{agree_ephemeral, EphemeralPrivateKey, UnparsedPublicKey, ECDH_P256};
-use ring::rand::{SecureRandom, SystemRandom};
-use ring::{digest, hkdf};
 
-const PHONE_TO_DESKTOP: &[u8] = b"phone-to-desktop";
-const DESKTOP_TO_PHONE: &[u8] = b"desktop-to-phone";
+const PHONE_TO_DESKTOP: &str = "phone-to-desktop";
+const DESKTOP_TO_PHONE: &str = "desktop-to-phone";
 const HELLO_PROOF: &[u8] = b"hello-proof";
 /// Random bytes of the pairing secret carried by the QR code.
 pub const PAIRING_SECRET_LEN: usize = 32;
-const PUBLIC_KEY_LEN: usize = 65;
+/// Uncompressed P-384 point: `0x04 || x(48) || y(48)`.
+const PUBLIC_KEY_LEN: usize = 97;
+/// ML-KEM-1024 encapsulation key, sent by the phone in its hello.
+const KEM_KEY_LEN: usize = 1568;
+const EPOCH_LEN: usize = 4;
 const IV_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 /// Hex characters shown for the pairing fingerprint (64 bits).
@@ -39,6 +50,8 @@ const FINGERPRINT_HEX: usize = 16;
 pub enum CryptoError {
     #[error("invalid peer public key")]
     BadPublicKey,
+    #[error("invalid ML-KEM key")]
+    BadKemKey,
     #[error("key agreement failed")]
     Agreement,
     #[error("audio packet failed authentication")]
@@ -47,16 +60,25 @@ pub enum CryptoError {
     Seal,
 }
 
-/// Our ephemeral ECDH key for one pairing. Consumed by `derive`.
+/// Our ECDH key for one pairing, consumed by `agree`.
 pub struct KeyPair {
-    private: EphemeralPrivateKey,
+    private: PrivateKey,
     public: Vec<u8>,
 }
 
 impl KeyPair {
     pub fn generate() -> Result<Self, CryptoError> {
-        let private = EphemeralPrivateKey::generate(&ECDH_P256, &SystemRandom::new())
-            .map_err(|_| CryptoError::Agreement)?;
+        let private = PrivateKey::generate(&ECDH_P384).map_err(|_| CryptoError::Agreement)?;
+        Self::from_private(private)
+    }
+
+    /// A fixed key, for the test vectors.
+    #[cfg(test)]
+    pub(crate) fn from_scalar(scalar: &[u8]) -> Self {
+        Self::from_private(PrivateKey::from_private_key(&ECDH_P384, scalar).unwrap()).unwrap()
+    }
+
+    fn from_private(private: PrivateKey) -> Result<Self, CryptoError> {
         let public = private
             .compute_public_key()
             .map_err(|_| CryptoError::Agreement)?
@@ -69,51 +91,99 @@ impl KeyPair {
         &self.public
     }
 
-    /// Standard padded base64 of the raw 65-byte point (88 chars), as in a `hello`.
+    /// The 97-byte point in standard base64 (132 characters), as in hellos.
     pub fn public_b64(&self) -> String {
         B64.encode(&self.public)
     }
 
-    /// Unpadded base64url of the raw point, for the QR link fragment.
+    /// The point in base64url without padding (130 characters), for the QR link.
     pub fn public_b64url(&self) -> String {
         B64URL.encode(&self.public)
     }
 
-    /// ECDH with the peer's raw public key, then HKDF (with the QR code's
-    /// `pairing_secret`) into the two keys of the session, seen from `us`, and
-    /// the hello proof.
-    pub fn derive(
+    /// ECDH with the peer's raw point (through `decode_public_key`, or read
+    /// from the QR code), seen from `us`. Fails when the point is not on the curve.
+    pub fn agree(
         self,
         peer_raw: &[u8],
         pairing_secret: &[u8],
         us: Role,
-    ) -> Result<(SessionKeys, HelloProof), CryptoError> {
+    ) -> Result<Agreed, CryptoError> {
+        let peer = UnparsedPublicKey::new(&ECDH_P384, peer_raw);
+        let shared_x = agree(&self.private, peer, CryptoError::Agreement, |x| {
+            Ok(x.to_vec())
+        })?;
         let (desktop, phone) = match us {
-            Role::Desktop => (self.public.as_slice(), peer_raw),
-            Role::Phone => (peer_raw, self.public.as_slice()),
+            Role::Desktop => (self.public, peer_raw.to_vec()),
+            Role::Phone => (peer_raw.to_vec(), self.public),
         };
-        let peer = UnparsedPublicKey::new(&ECDH_P256, peer_raw);
-        let [to_desktop, to_phone, proof] = agree_ephemeral(self.private, &peer, |shared| {
-            [PHONE_TO_DESKTOP, DESKTOP_TO_PHONE, HELLO_PROOF]
-                .map(|label| derive_key_bytes(shared, pairing_secret, label, desktop, phone))
+        Ok(Agreed {
+            shared_x,
+            secret: pairing_secret.to_vec(),
+            desktop,
+            phone,
+            us,
         })
-        .map_err(|_| CryptoError::Agreement)?;
-        let (send, recv) = match us {
-            Role::Desktop => (to_phone, to_desktop),
-            Role::Phone => (to_desktop, to_phone),
-        };
-        let keys = SessionKeys {
-            send: SessionKey::from_bytes(&send)?,
-            recv: SessionKey::from_bytes(&recv)?,
-        };
-        Ok((keys, HelloProof(proof)))
     }
 }
 
-/// What a `hello` must carry (base64url in its `proof` field).
+/// Both ends after ECDH, before the ML-KEM exchange completes.
+pub struct Agreed {
+    /// ECDH x coordinate, 48 bytes.
+    shared_x: Vec<u8>,
+    secret: Vec<u8>,
+    desktop: Vec<u8>,
+    phone: Vec<u8>,
+    us: Role,
+}
+
+impl Agreed {
+    /// What the hello must carry: proves the QR secret and commits to the
+    /// phone's ML-KEM key `kem_key`.
+    pub fn hello_proof(&self, kem_key: &[u8]) -> HelloProof {
+        let ikm = [self.shared_x.as_slice(), &self.secret].concat();
+        HelloProof(hkdf32(
+            HKDF_SALT.as_bytes(),
+            &ikm,
+            &[HELLO_PROOF, &self.desktop, &self.phone, &sha256(&[kem_key])],
+        ))
+    }
+
+    /// The session keys once both ends know the phone's `kem_key`, the
+    /// desktop's `ciphertext` and the ML-KEM shared secret.
+    pub fn session_keys(
+        &self,
+        kem_key: &[u8],
+        ciphertext: &[u8],
+        kem_secret: &[u8],
+    ) -> Result<SessionKeys, CryptoError> {
+        let transcript = sha256(&[&self.desktop, &self.phone, kem_key, ciphertext]);
+        let ikm = [self.shared_x.as_slice(), kem_secret, &self.secret].concat();
+        let key = |direction: &str| {
+            let chain = hkdf32(
+                HKDF_SALT.as_bytes(),
+                &ikm,
+                &[direction.as_bytes(), &transcript],
+            );
+            SessionKey::new(&epoch_key(direction, &chain, 0), 0)
+        };
+        let (send, recv) = match self.us {
+            Role::Desktop => (DESKTOP_TO_PHONE, PHONE_TO_DESKTOP),
+            Role::Phone => (PHONE_TO_DESKTOP, DESKTOP_TO_PHONE),
+        };
+        Ok(SessionKeys {
+            send: key(send)?,
+            recv: key(recv)?,
+        })
+    }
+}
+
+/// What the hello must carry (base64url in its `proof` field).
 pub struct HelloProof([u8; 32]);
 
 impl HelloProof {
+    /// As the phone sends it (the page computes it in JS).
+    #[cfg(test)]
     pub fn b64url(&self) -> String {
         B64URL.encode(self.0)
     }
@@ -133,6 +203,15 @@ impl HelloProof {
     }
 }
 
+/// The desktop's half of ML-KEM-1024: encapsulates to the phone's key and
+/// returns `(ciphertext, shared secret)`. Refuses a key of the wrong length or
+/// whose coefficients are not reduced modulo q (FIPS 203 input check).
+pub fn encapsulate(kem_key: &[u8]) -> Result<(Vec<u8>, Vec<u8>), CryptoError> {
+    let key = EncapsulationKey::new(&ML_KEM_1024, kem_key).map_err(|_| CryptoError::BadKemKey)?;
+    let (ciphertext, secret) = key.encapsulate().map_err(|_| CryptoError::BadKemKey)?;
+    Ok((ciphertext.as_ref().to_vec(), secret.as_ref().to_vec()))
+}
+
 /// A fresh random pairing secret for a QR code.
 pub fn pairing_secret() -> Result<[u8; PAIRING_SECRET_LEN], CryptoError> {
     let mut secret = [0u8; PAIRING_SECRET_LEN];
@@ -142,51 +221,65 @@ pub fn pairing_secret() -> Result<[u8; PAIRING_SECRET_LEN], CryptoError> {
     Ok(secret)
 }
 
-/// Mirrors `importPublicKey`: length cap, base64 charset, 65 bytes, 0x04 prefix.
-/// Curve membership is checked later by ring during the agreement.
-pub fn decode_public_key(b64: &str) -> Result<Vec<u8>, CryptoError> {
-    let charset_ok = b64.len() <= 200
-        && !b64.is_empty()
-        && b64.trim_end_matches('=').len() + 2 >= b64.len()
-        && b64
-            .trim_end_matches('=')
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'+' || c == b'/');
-    if !charset_ok {
-        return Err(CryptoError::BadPublicKey);
-    }
-    let raw = B64.decode(b64).map_err(|_| CryptoError::BadPublicKey)?;
-    match raw.len() == PUBLIC_KEY_LEN && raw[0] == 0x04 {
-        true => Ok(raw),
-        false => Err(CryptoError::BadPublicKey),
+/// Standard base64 of exactly `len` bytes. The text length is checked
+/// first, so a hostile hello never gets decoded beyond it.
+fn decode_exact(b64: &str, len: usize) -> Option<Vec<u8>> {
+    match b64.len() == len.div_ceil(3) * 4 {
+        true => B64.decode(b64).ok().filter(|raw| raw.len() == len),
+        false => None,
     }
 }
 
-/// HKDF-SHA256(shared x || pairing secret, info = label || desktop || phone) -> 32 bytes.
-fn derive_key_bytes(
-    shared: &[u8],
-    pairing_secret: &[u8],
-    label: &[u8],
-    desktop: &[u8],
-    phone: &[u8],
-) -> [u8; 32] {
+/// Mirrors `importPublicKey`: 132 base64 characters, 97 bytes, 0x04 prefix.
+/// Curve membership is checked later by aws-lc during the agreement.
+pub fn decode_public_key(b64: &str) -> Result<Vec<u8>, CryptoError> {
+    match decode_exact(b64, PUBLIC_KEY_LEN) {
+        Some(raw) if raw[0] == 0x04 => Ok(raw),
+        _ => Err(CryptoError::BadPublicKey),
+    }
+}
+
+/// The phone's ML-KEM-1024 key from its hello: 2092 base64 characters, 1568
+/// bytes. Its coefficients are checked by `encapsulate`.
+pub fn decode_kem_key(b64: &str) -> Result<Vec<u8>, CryptoError> {
+    decode_exact(b64, KEM_KEY_LEN).ok_or(CryptoError::BadKemKey)
+}
+
+/// HKDF-SHA256 to 32 bytes.
+fn hkdf32(salt: &[u8], ikm: &[u8], info: &[&[u8]]) -> [u8; 32] {
     let mut out = [0u8; 32];
-    hkdf::Salt::new(hkdf::HKDF_SHA256, HKDF_SALT.as_bytes())
-        .extract(&[shared, pairing_secret].concat())
-        .expand(&[label, desktop, phone], &AES_256_GCM)
+    hkdf::Salt::new(hkdf::HKDF_SHA256, salt)
+        .extract(ikm)
+        .expand(info, &AES_256_GCM)
         .and_then(|okm| okm.fill(&mut out))
         .expect("32 bytes is a valid HKDF-SHA256 output length");
     out
 }
 
-/// The two AES-256-GCM keys of a session: one to seal, one to open.
+fn sha256(parts: &[&[u8]]) -> [u8; 32] {
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    for part in parts {
+        ctx.update(part);
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(ctx.finish().as_ref());
+    out
+}
+
+/// `key_n = HKDF(salt = empty, chain_n, info = "<salt>|<direction>|<n>")`.
+fn epoch_key(direction: &str, chain: &[u8], epoch: u32) -> [u8; 32] {
+    let info = format!("{HKDF_SALT}|{direction}|{epoch}");
+    hkdf32(&[], chain, &[info.as_bytes()])
+}
+
+/// The two directions of a session: one to seal, one to open.
 pub struct SessionKeys {
     send: SessionKey,
     recv: SessionKey,
 }
 
 impl SessionKeys {
-    /// `IV(12) || ciphertext || tag(16)` for the peer, with a random IV.
+    /// `epoch(4) || IV(12) || ciphertext || tag(16)` for the peer, with a random IV.
     pub fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, CryptoError> {
         self.send.seal(plain)
     }
@@ -197,54 +290,67 @@ impl SessionKeys {
     }
 }
 
-/// One AES-256-GCM key.
-struct SessionKey(LessSafeKey);
+/// One AES-256-GCM key and the epoch it belongs to.
+struct SessionKey {
+    key: LessSafeKey,
+    epoch: u32,
+}
 
 impl SessionKey {
-    fn from_bytes(key: &[u8]) -> Result<Self, CryptoError> {
+    fn new(key: &[u8], epoch: u32) -> Result<Self, CryptoError> {
         let unbound = UnboundKey::new(&AES_256_GCM, key).map_err(|_| CryptoError::Agreement)?;
-        Ok(Self(LessSafeKey::new(unbound)))
+        Ok(Self {
+            key: LessSafeKey::new(unbound),
+            epoch,
+        })
     }
 
-    /// Decrypts `IV(12) || ciphertext || tag(16)` (no AAD).
+    /// Decrypts `epoch(4) || IV(12) || ciphertext || tag(16)`, the epoch
+    /// bytes being the AAD.
     fn decrypt(&self, packet: &[u8]) -> Result<Vec<u8>, CryptoError> {
-        if packet.len() < IV_LEN + TAG_LEN {
+        let (epoch, iv, sealed) = split_packet(packet).ok_or(CryptoError::Decrypt)?;
+        if u32::from_be_bytes(epoch) != self.epoch {
             return Err(CryptoError::Decrypt);
         }
-        let (iv, sealed) = packet.split_at(IV_LEN);
         let nonce = Nonce::try_assume_unique_for_key(iv).map_err(|_| CryptoError::Decrypt)?;
         let mut buf = sealed.to_vec();
         let plain_len = self
-            .0
-            .open_in_place(nonce, Aad::empty(), &mut buf)
+            .key
+            .open_in_place(nonce, Aad::from(epoch), &mut buf)
             .map_err(|_| CryptoError::Decrypt)?
             .len();
         buf.truncate(plain_len);
         Ok(buf)
     }
 
-    /// `IV(12) || ciphertext || tag(16)` with a random IV.
+    /// `epoch(4) || IV(12) || ciphertext || tag(16)` with a random IV.
     fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, CryptoError> {
         let mut iv = [0u8; IV_LEN];
         SystemRandom::new()
             .fill(&mut iv)
             .map_err(|_| CryptoError::Seal)?;
+        let epoch = self.epoch.to_be_bytes();
         let mut buf = plain.to_vec();
-        self.0
-            .seal_in_place_append_tag(Nonce::assume_unique_for_key(iv), Aad::empty(), &mut buf)
+        self.key
+            .seal_in_place_append_tag(Nonce::assume_unique_for_key(iv), Aad::from(epoch), &mut buf)
             .map_err(|_| CryptoError::Seal)?;
-        Ok([iv.as_slice(), &buf].concat())
+        Ok([epoch.as_slice(), &iv, &buf].concat())
     }
+}
+
+/// `(epoch, IV, ciphertext || tag)`, or `None` when too short to be a packet.
+fn split_packet(packet: &[u8]) -> Option<([u8; EPOCH_LEN], &[u8], &[u8])> {
+    if packet.len() < EPOCH_LEN + IV_LEN + TAG_LEN {
+        return None;
+    }
+    let (epoch, rest) = packet.split_at(EPOCH_LEN);
+    let (iv, sealed) = rest.split_at(IV_LEN);
+    Some((epoch.try_into().ok()?, iv, sealed))
 }
 
 /// `SHA-256(desktop || phone)`, first 16 uppercase hex, grouped by 4: `524C-F8E8-D5A4-2D82`.
 pub fn pair_fingerprint(desktop_raw: &[u8], phone_raw: &[u8]) -> String {
-    let mut ctx = digest::Context::new(&digest::SHA256);
-    ctx.update(desktop_raw);
-    ctx.update(phone_raw);
-    let hex: String = ctx
-        .finish()
-        .as_ref()
+    let hex: String = sha256(&[desktop_raw, phone_raw])
         .iter()
         .take(FINGERPRINT_HEX / 2)
         .map(|b| format!("{:02X}", b))
@@ -256,86 +362,173 @@ pub fn pair_fingerprint(desktop_raw: &[u8], phone_raw: &[u8]) -> String {
         .join("-")
 }
 
+/// The phone's half of ML-KEM-1024, for the fake phones of the tests.
+#[cfg(test)]
+pub(crate) struct KemKeyPair {
+    dk: aws_lc_rs::kem::DecapsulationKey,
+    pub(crate) ek: Vec<u8>,
+}
+
+#[cfg(test)]
+impl KemKeyPair {
+    pub(crate) fn generate() -> Self {
+        let dk = aws_lc_rs::kem::DecapsulationKey::generate(&ML_KEM_1024).unwrap();
+        let ek = dk.encapsulation_key().unwrap().key_bytes().unwrap();
+        let ek = ek.as_ref().to_vec();
+        Self { dk, ek }
+    }
+
+    pub(crate) fn ek_b64(&self) -> String {
+        B64.encode(&self.ek)
+    }
+
+    pub(crate) fn decapsulate(&self, ciphertext: &[u8]) -> Vec<u8> {
+        let ct = aws_lc_rs::kem::Ciphertext::from(ciphertext);
+        self.dk.decapsulate(ct).unwrap().as_ref().to_vec()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Shared with the relay crate and the phone page tests.
-    fn vector(name: &str) -> String {
-        let all: serde_json::Value = serde_json::from_str(include_str!(
+    fn vectors() -> serde_json::Value {
+        serde_json::from_str(include_str!(
             "../../../PhoneMic_server/protocol/test-vectors.json"
         ))
-        .unwrap();
-        all["crypto"][name].as_str().unwrap().to_owned()
+        .unwrap()
     }
 
-    fn unhex(s: &str) -> Vec<u8> {
+    fn unhex(s: &serde_json::Value) -> Vec<u8> {
+        let s = s.as_str().unwrap();
         (0..s.len())
             .step_by(2)
             .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
             .collect()
     }
 
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// A desktop and a phone that went through the whole handshake, with
+    /// their keys and hello proofs.
+    fn session() -> ((SessionKeys, HelloProof), (SessionKeys, HelloProof)) {
+        let (a, b) = (KeyPair::generate().unwrap(), KeyPair::generate().unwrap());
+        let (a_pub, b_pub) = (a.public_raw().to_vec(), b.public_raw().to_vec());
+        let secret = pairing_secret().unwrap();
+        let kem = KemKeyPair::generate();
+        let desktop = a.agree(&b_pub, &secret, Role::Desktop).unwrap();
+        let phone = b.agree(&a_pub, &secret, Role::Phone).unwrap();
+        let (ct, ss) = encapsulate(&kem.ek).unwrap();
+        let phone_ss = kem.decapsulate(&ct);
+        assert_eq!(ss, phone_ss);
+        (
+            (
+                desktop.session_keys(&kem.ek, &ct, &ss).unwrap(),
+                desktop.hello_proof(&kem.ek),
+            ),
+            (
+                phone.session_keys(&kem.ek, &ct, &phone_ss).unwrap(),
+                phone.hello_proof(&kem.ek),
+            ),
+        )
+    }
+
     #[test]
-    fn hkdf_matches_the_js_vector() {
-        let d = decode_public_key(&vector("desktop_public")).unwrap();
-        let p = decode_public_key(&vector("phone_public")).unwrap();
-        let shared = unhex(&vector("shared_x"));
-        let secret = unhex(&vector("pairing_secret"));
-        for (label, name) in [
-            (PHONE_TO_DESKTOP, "key_phone_to_desktop"),
-            (DESKTOP_TO_PHONE, "key_desktop_to_phone"),
-            (HELLO_PROOF, "hello_proof"),
-        ] {
+    fn the_handshake_matches_the_shared_vector() {
+        let v = &vectors()["crypto"];
+        assert_eq!(v["hkdf_salt"].as_str().unwrap(), HKDF_SALT);
+        let desktop = KeyPair::from_scalar(&unhex(&v["desktop_scalar"]));
+        let phone = KeyPair::from_scalar(&unhex(&v["phone_scalar"]));
+        assert_eq!(desktop.public_b64(), v["desktop_public"].as_str().unwrap());
+        assert_eq!(phone.public_b64(), v["phone_public"].as_str().unwrap());
+        let phone_raw = decode_public_key(&phone.public_b64()).unwrap();
+        let desktop_raw = desktop.public_raw().to_vec();
+        let secret = unhex(&v["pairing_secret"]);
+        let agreed = desktop.agree(&phone_raw, &secret, Role::Desktop).unwrap();
+        assert_eq!(hex(&agreed.shared_x), v["shared_x"].as_str().unwrap());
+        let (ek, ct, ss) = (
+            unhex(&v["kem_ek"]),
+            unhex(&v["kem_ct"]),
+            unhex(&v["kem_ss"]),
+        );
+        assert_eq!(
+            hex(&agreed.hello_proof(&ek).0),
+            v["hello_proof"].as_str().unwrap()
+        );
+        let transcript = sha256(&[&desktop_raw, &phone_raw, &ek, &ct]);
+        assert_eq!(hex(&transcript), v["transcript"].as_str().unwrap());
+        let ikm = [agreed.shared_x.as_slice(), &ss, &secret].concat();
+        for direction in [PHONE_TO_DESKTOP, DESKTOP_TO_PHONE] {
+            let expected = &v[direction.replace('-', "_")];
+            let chain = hkdf32(
+                HKDF_SALT.as_bytes(),
+                &ikm,
+                &[direction.as_bytes(), &transcript],
+            );
+            assert_eq!(hex(&chain), expected["chains"][0].as_str().unwrap());
             assert_eq!(
-                derive_key_bytes(&shared, &secret, label, &d, &p).to_vec(),
-                unhex(&vector(name)),
-                "{name}"
+                hex(&epoch_key(direction, &chain, 0)),
+                expected["keys"][0].as_str().unwrap()
             );
         }
-    }
-
-    #[test]
-    fn fingerprint_matches_the_js_vector() {
-        let d = decode_public_key(&vector("desktop_public")).unwrap();
-        let p = decode_public_key(&vector("phone_public")).unwrap();
-        assert_eq!(pair_fingerprint(&d, &p), vector("fingerprint"));
-        // Order matters: desktop first
-        assert_ne!(pair_fingerprint(&p, &d), vector("fingerprint"));
-    }
-
-    #[test]
-    fn decrypts_the_js_packet() {
-        let key = SessionKey::from_bytes(&unhex(&vector("key_phone_to_desktop"))).unwrap();
         assert_eq!(
-            key.decrypt(&unhex(&vector("packet"))).unwrap(),
-            unhex(&vector("packet_inner"))
+            pair_fingerprint(&desktop_raw, &phone_raw),
+            v["fingerprint"].as_str().unwrap()
+        );
+    }
+
+    /// aws-lc accepts the key the page's ML-KEM (noble) generated, and
+    /// decapsulates what noble encapsulated to it.
+    #[test]
+    fn aws_lc_agrees_with_the_noble_vector() {
+        let v = &vectors()["crypto"];
+        assert!(encapsulate(&unhex(&v["kem_ek"])).is_ok());
+        let dk = aws_lc_rs::kem::DecapsulationKey::new(&ML_KEM_1024, &unhex(&v["kem_dk"])).unwrap();
+        let ct = unhex(&v["kem_ct"]);
+        let ss = dk
+            .decapsulate(aws_lc_rs::kem::Ciphertext::from(ct.as_slice()))
+            .unwrap();
+        assert_eq!(hex(ss.as_ref()), v["kem_ss"].as_str().unwrap());
+    }
+
+    #[test]
+    fn opens_the_reference_packet() {
+        let v = &vectors()["crypto"];
+        let epoch = v["packet_epoch"].as_u64().unwrap() as u32;
+        let keys = &v["phone_to_desktop"]["keys"];
+        let key = |n: u32| SessionKey::new(&unhex(&keys[n as usize]), n).unwrap();
+        let packet = unhex(&v["packet"]);
+        assert_eq!(
+            hex(&key(epoch).decrypt(&packet).unwrap()),
+            v["packet_inner"].as_str().unwrap()
+        );
+        // The epoch is authenticated: relabelled, the packet does not open
+        let mut relabelled = packet.clone();
+        relabelled[EPOCH_LEN - 1] ^= 3;
+        let other = SessionKey::new(&unhex(&keys[epoch as usize]), epoch ^ 3).unwrap();
+        assert_eq!(other.decrypt(&relabelled), Err(CryptoError::Decrypt));
+        assert_eq!(key(epoch - 1).decrypt(&packet), Err(CryptoError::Decrypt));
+        let mut tampered = packet.clone();
+        *tampered.last_mut().unwrap() ^= 1;
+        assert_eq!(key(epoch).decrypt(&tampered), Err(CryptoError::Decrypt));
+        let short = EPOCH_LEN + IV_LEN + TAG_LEN - 1;
+        assert_eq!(
+            key(epoch).decrypt(&packet[..short]),
+            Err(CryptoError::Decrypt)
         );
     }
 
     #[test]
-    fn rejects_tampered_or_short_packets() {
-        let key = SessionKey::from_bytes(&unhex(&vector("key_phone_to_desktop"))).unwrap();
-        let mut packet = unhex(&vector("packet"));
-        *packet.last_mut().unwrap() ^= 1;
-        assert_eq!(key.decrypt(&packet), Err(CryptoError::Decrypt));
-        assert_eq!(key.decrypt(&[0u8; 27]), Err(CryptoError::Decrypt));
-    }
-
-    #[test]
-    fn two_generated_keys_agree_and_ivs_differ() {
-        let (a, b) = (KeyPair::generate().unwrap(), KeyPair::generate().unwrap());
-        assert_eq!(a.public_b64().len(), 88);
-        assert_eq!(B64URL.decode(a.public_b64url()).unwrap(), a.public_raw());
-        let (a_pub, b_pub) = (a.public_raw().to_vec(), b.public_raw().to_vec());
-        let secret = pairing_secret().unwrap();
-        let (desktop, desktop_proof) = a.derive(&b_pub, &secret, Role::Desktop).unwrap();
-        let (phone, phone_proof) = b.derive(&a_pub, &secret, Role::Phone).unwrap();
+    fn both_sides_derive_the_same_keys() {
+        let ((desktop, desktop_proof), (phone, phone_proof)) = session();
         assert!(desktop_proof.matches(&phone_proof.b64url()));
         assert!(!desktop_proof.matches("short"));
         assert!(!desktop_proof.matches(&B64URL.encode([0u8; 32])));
         let (p1, p2) = (phone.seal(b"hello").unwrap(), phone.seal(b"hello").unwrap());
-        assert_ne!(p1[..IV_LEN], p2[..IV_LEN]);
+        assert_eq!(p1[..EPOCH_LEN], [0, 0, 0, 0]);
+        assert_ne!(p1[EPOCH_LEN..][..IV_LEN], p2[EPOCH_LEN..][..IV_LEN]);
         assert_eq!(desktop.decrypt(&p1).unwrap(), b"hello");
         let back = desktop.seal(b"bound").unwrap();
         assert_eq!(phone.decrypt(&back).unwrap(), b"bound");
@@ -345,27 +538,93 @@ mod tests {
     }
 
     #[test]
-    fn another_pairing_secret_gives_other_keys() {
+    fn the_proof_commits_to_the_kem_key() {
         let (a, b) = (KeyPair::generate().unwrap(), KeyPair::generate().unwrap());
-        let (a_pub, b_pub) = (a.public_raw().to_vec(), b.public_raw().to_vec());
-        let (desktop, desktop_proof) = a.derive(&b_pub, &[1; 32], Role::Desktop).unwrap();
-        let (phone, phone_proof) = b.derive(&a_pub, &[2; 32], Role::Phone).unwrap();
-        assert!(!desktop_proof.matches(&phone_proof.b64url()));
-        let packet = phone.seal(b"hello").unwrap();
-        assert_eq!(desktop.decrypt(&packet), Err(CryptoError::Decrypt));
+        let b_pub = b.public_raw().to_vec();
+        let agreed = a.agree(&b_pub, &[1; 32], Role::Desktop).unwrap();
+        let (ours, swapped) = (KemKeyPair::generate(), KemKeyPair::generate());
+        let proof = agreed.hello_proof(&ours.ek);
+        assert!(!proof.matches(&agreed.hello_proof(&swapped.ek).b64url()));
     }
 
     #[test]
-    fn public_key_validation_mirrors_js() {
-        assert!(decode_public_key(&vector("desktop_public")).is_ok());
-        assert!(decode_public_key(&"A".repeat(201)).is_err());
-        assert!(decode_public_key("not valid base64!!").is_err());
-        assert!(decode_public_key(&B64.encode("too short")).is_err());
-        // 65 bytes but not an uncompressed point
-        assert!(decode_public_key(&B64.encode([0x02u8; 65])).is_err());
-        // Right shape, not on the curve: refused at agreement time
-        let off_curve = [[0x04u8].as_slice(), &[0x01u8; 64]].concat();
+    fn another_secret_or_ciphertext_gives_other_keys() {
+        let kem = KemKeyPair::generate();
+        let (ct, ss) = encapsulate(&kem.ek).unwrap();
+        let (forged_ct, forged_ss) = encapsulate(&kem.ek).unwrap();
+        let pair = |desktop_secret: [u8; 32]| {
+            let (a, b) = (KeyPair::generate().unwrap(), KeyPair::generate().unwrap());
+            let (a_pub, b_pub) = (a.public_raw().to_vec(), b.public_raw().to_vec());
+            (
+                a.agree(&b_pub, &desktop_secret, Role::Desktop).unwrap(),
+                b.agree(&a_pub, &[2; 32], Role::Phone).unwrap(),
+            )
+        };
+        // Another pairing secret: the proof and the keys differ
+        let (desktop, phone) = pair([1; 32]);
+        let proof = desktop.hello_proof(&kem.ek);
+        assert!(!proof.matches(&phone.hello_proof(&kem.ek).b64url()));
+        let packet = phone.session_keys(&kem.ek, &ct, &ss).unwrap();
+        let packet = packet.seal(b"hello").unwrap();
+        let keys = desktop.session_keys(&kem.ek, &ct, &ss).unwrap();
+        assert_eq!(keys.decrypt(&packet), Err(CryptoError::Decrypt));
+        // Same secret, but the relay swapped the ciphertext: other keys too
+        let (desktop, phone) = pair([2; 32]);
+        let phone_keys = phone.session_keys(&kem.ek, &forged_ct, &forged_ss);
+        let packet = phone_keys.unwrap().seal(b"hello").unwrap();
+        let keys = desktop.session_keys(&kem.ek, &ct, &ss).unwrap();
+        assert_eq!(keys.decrypt(&packet), Err(CryptoError::Decrypt));
+    }
+
+    #[test]
+    fn malformed_public_keys_are_refused() {
         let kp = KeyPair::generate().unwrap();
-        assert!(kp.derive(&off_curve, &[0; 32], Role::Desktop).is_err());
+        assert_eq!(kp.public_b64().len(), 132);
+        assert_eq!(kp.public_b64url().len(), 130);
+        assert_eq!(B64URL.decode(kp.public_b64url()).unwrap(), kp.public_raw());
+        assert!(decode_public_key(&kp.public_b64()).is_ok());
+        for bad in [
+            "A".repeat(132),
+            "A".repeat(5000),
+            String::new(),
+            format!("{}=", kp.public_b64()),
+            B64.encode([4u8; 96]),
+            B64.encode([2u8; 97]),
+            // A P-256 point, as in the previous protocol
+            B64.encode([4u8; 65]),
+        ] {
+            assert_eq!(decode_public_key(&bad), Err(CryptoError::BadPublicKey));
+        }
+        // Right shape, not on the curve
+        let off_curve = [[4u8].as_slice(), &[1u8; 96]].concat();
+        assert!(decode_public_key(&B64.encode(&off_curve)).is_ok());
+        assert_eq!(
+            kp.agree(&off_curve, &[0; 32], Role::Desktop).err(),
+            Some(CryptoError::Agreement)
+        );
+    }
+
+    #[test]
+    fn malformed_kem_keys_are_refused() {
+        let kem = KemKeyPair::generate();
+        assert_eq!(kem.ek_b64().len(), 2092);
+        assert_eq!(decode_kem_key(&kem.ek_b64()).unwrap(), kem.ek);
+        for bad in [
+            B64.encode(&kem.ek[1..]),
+            B64.encode([kem.ek.as_slice(), &[0]].concat()),
+            "!".repeat(2092),
+            "A".repeat(100_000),
+        ] {
+            assert_eq!(decode_kem_key(&bad), Err(CryptoError::BadKemKey));
+        }
+        assert_eq!(encapsulate(&kem.ek[1..]), Err(CryptoError::BadKemKey));
+        // First 12-bit coefficient 0xfff, not reduced modulo q = 3329
+        let mut unreduced = kem.ek.clone();
+        unreduced[0] = 0xff;
+        unreduced[1] |= 0x0f;
+        assert_eq!(encapsulate(&unreduced), Err(CryptoError::BadKemKey));
+        let (ct, ss) = encapsulate(&kem.ek).unwrap();
+        assert_eq!((ct.len(), ss.len()), (1568, 32));
+        assert_eq!(kem.decapsulate(&ct), ss);
     }
 }

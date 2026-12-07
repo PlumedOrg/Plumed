@@ -3325,6 +3325,7 @@ version = "1.9.6"
 dependencies = [
  "anyhow",
  "arboard",
+ "aws-lc-rs",
  "axum",
  "base64 0.22.1",
  "chrono",

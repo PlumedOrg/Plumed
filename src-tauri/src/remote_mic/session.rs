@@ -422,10 +422,9 @@ async fn serve<R: Runtime>(
                         std::mem::replace(&mut lobby, new).close(client).await;
                         Ok(Step::default())
                     }
-                    _ => pairing.resend_bound().map(|out| Step {
-                        send: out.into_iter().collect(),
-                        event: None,
-                    }),
+                    _ => pairing
+                        .resend_bound()
+                        .map(|send| Step { send, event: None }),
                 }
             }
             Wake::Expiry => {
@@ -690,13 +689,14 @@ mod tests {
     fn one_stale_answer_per_batch() {
         use base64::Engine;
         // A well-formed point that is not the key on the QR code
-        let point: Vec<u8> = std::iter::once(4).chain([1; 64]).collect();
+        let point: Vec<u8> = std::iter::once(4).chain([1; 96]).collect();
         let key = base64::engine::general_purpose::STANDARD.encode(point);
         let hellos = ["A", "B", "A", "B"]
             .iter()
             .map(|t| {
                 let hello = serde_json::json!({
                     "type": "hello", "key": key, "to": "x", "inbox": t.repeat(22), "proof": "x",
+                    "ek": "x",
                 });
                 Frame::Text(hello.to_string())
             })

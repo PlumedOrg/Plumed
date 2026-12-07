@@ -28,11 +28,16 @@
 //! takes frames meant for another one.
 //!
 //! # Application messages (what the two ends exchange)
-//! - phone -> desktop, plain text: `{"type":"hello","key":<phone pub>,"to":<desktop pub>,"inbox":<tag>}`,
+//! - phone -> desktop, plain text: `{"type":"hello","key":<phone pub>,"to":<desktop pub>,"inbox":<tag>,"proof":<p>,"ek":<ML-KEM-1024 key>}`,
+//! - desktop -> phone, plain text: `{"type":"kem","to":<phone pub>,"ct":<ML-KEM-1024 ciphertext>}`
+//!   (sent with every `BOUND` or `DENIED`, the phone needs it to derive the keys),
 //! - desktop -> phone, plain text: `{"type":"stale","to":<phone pub>}` (the
 //!   desktop has no key for that phone: only desktop-secret holders can post it),
 //! - everything else is a binary frame `IV(12) || AES-GCM(inner) || tag(16)`,
 //!   where `inner` is [`seal_inner`]: a sequence number then an [`op`].
+//!
+//! Key exchange: hybrid ECDH P-384 + ML-KEM-1024 ([`SUITE`]), see
+//! `protocol_details.md`.
 
 use std::fmt;
 
@@ -43,15 +48,24 @@ pub mod releases;
 
 macro_rules! protocol_version {
     () => {
-        "5.0.0"
+        "6.0.0"
+    };
+}
+macro_rules! suite {
+    () => {
+        "P384+MLKEM1024"
     };
 }
 /// Version of the whole PhoneMic protocol (wire format, crypto, pairing).
 /// Any mismatch between the desktop and the relay is refused.
 pub const PROTOCOL_VERSION: &str = protocol_version!();
-/// HKDF salt of the end-to-end keys: a peer on another version can never decrypt.
-pub const HKDF_SALT: &str = concat!("Plumed-RemoteMic-", protocol_version!());
-/// `GET` answers `{"protocol": PROTOCOL_VERSION, "pages": [1, 2]}`, `pages`
+/// Key exchange suite: ECDH on P-384 combined with ML-KEM-1024 (FIPS 203), so
+/// the keys stay secret unless both are broken.
+pub const SUITE: &str = suite!();
+/// HKDF salt of the end-to-end keys: a peer on another version or suite can
+/// never decrypt. `"Plumed-RemoteMic-6.0.0|P384+MLKEM1024"`.
+pub const HKDF_SALT: &str = concat!("Plumed-RemoteMic-", protocol_version!(), "|", suite!());
+/// `GET` answers `{"protocol": PROTOCOL_VERSION, "pages": [4]}`, `pages`
 /// listing the page versions the relay serves (see `page.rs`).
 pub const VERSION_PATH: &str = "/api/version";
 
@@ -446,7 +460,10 @@ mod tests {
     fn version_matches_the_shared_vector() {
         let v = vectors();
         assert_eq!(v["protocol_version"].as_str().unwrap(), PROTOCOL_VERSION);
-        assert_eq!(HKDF_SALT, format!("Plumed-RemoteMic-{PROTOCOL_VERSION}"));
+        assert_eq!(
+            HKDF_SALT,
+            format!("Plumed-RemoteMic-{PROTOCOL_VERSION}|{SUITE}")
+        );
     }
 
     #[test]

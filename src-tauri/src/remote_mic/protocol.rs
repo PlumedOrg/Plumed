@@ -3,13 +3,17 @@
 //!
 //! The QR code carries the public key of `pending` and a random pairing secret.
 //! A phone that scanned it posts
-//! `{"type":"hello","key":<phone pub>,"to":<that key>,"inbox":<tag>,"proof":<p>}`,
-//! where the proof is derived from the ECDH secret and the pairing secret (see
-//! `crypto`): only a phone that read the QR code can compute it, so no code
-//! has to be compared. A hello with a valid proof becomes the `candidate`, and
-//! the desktop user still confirms with a click. The confirmed phone becomes `active` and gets an encrypted `BOUND`
-//! (a refused one gets an encrypted `DENIED`, a replaced one `REPLACED`).
-//! From then on every frame is `IV || AES-GCM(seq || op || payload)`.
+//! `{"type":"hello","key":<phone pub>,"to":<that key>,"inbox":<tag>,"proof":<p>,"ek":<ML-KEM-1024 key>}`,
+//! where the proof is derived from the ECDH secret and the pairing secret and
+//! commits to the ML-KEM key (see `crypto`): only a phone that read the QR code
+//! can compute it, so no code has to be compared. A hello with a valid proof
+//! becomes the `candidate`, and the desktop user still confirms with a click.
+//! The desktop encapsulates to the phone's ML-KEM key; the session keys mix
+//! the ECDH secret, the ML-KEM secret and the pairing secret. The confirmed
+//! phone gets the ciphertext in clear (`{"type":"kem","to":<phone pub>,"ct":<ct>}`)
+//! then an encrypted `BOUND` (a refused one the ciphertext then an encrypted
+//! `DENIED`, a replaced one `REPLACED`). From then on every frame is
+//! `epoch || IV || AES-GCM(seq || op || payload)`, the epoch authenticated.
 //! Every answer goes to the inbox the phone named in its hello.
 //!
 //! Two relay rooms: the lobby, whose phone secret is in the QR code, and a
@@ -18,7 +22,7 @@
 //! can at most crowd the lobby (its 8 phone inboxes), never the bound phone.
 //! [`Via`] tells the session which room each answer goes through.
 //!
-//! Each hello consumes the pending key (ring's ECDH keys are single use), so a
+//! Each hello consumes the pending key (`KeyPair::agree` takes it by value), so a
 //! new one is generated and the QR code changes: the old code answers `stale`.
 //! Scanning the new code while a phone is active replaces it after confirmation.
 //!
@@ -32,11 +36,12 @@
 //! (after a reload its sequence numbers jump ahead, see the phone's store).
 
 use super::crypto::{
-    decode_public_key, pair_fingerprint, pairing_secret, CryptoError, KeyPair, SessionKeys,
-    PAIRING_SECRET_LEN,
+    decode_kem_key, decode_public_key, encapsulate, pair_fingerprint, pairing_secret, CryptoError,
+    KeyPair, SessionKeys, PAIRING_SECRET_LEN,
 };
 use super::incoming::Incoming;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64URL, Engine};
+use base64::engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD as B64URL};
+use base64::Engine;
 use plumed_relay_protocol::{op, open_inner, seal_inner, valid_inbox_tag, Frame, Role, MAX_FRAME};
 use serde::Deserialize;
 use std::time::{Duration, Instant};
@@ -60,6 +65,7 @@ enum PhoneMessage {
         to: String,
         inbox: String,
         proof: String,
+        ek: String,
     },
     #[serde(other)]
     Other,
@@ -132,13 +138,17 @@ struct Peer {
     recording: Option<Incoming>,
     /// When bound, and the `BOUND` payload (its private room), resent as is.
     bound: Option<(Instant, Vec<u8>)>,
+    /// The cleartext `kem` message carrying our ML-KEM ciphertext, sent
+    /// before `BOUND` and `DENIED`: the phone needs it to derive the keys.
+    kem: String,
 }
 
 impl Peer {
-    fn new(key: SessionKeys, inbox: String) -> Self {
+    fn new(key: SessionKeys, inbox: String, kem: String) -> Self {
         Self {
             key,
             inbox,
+            kem,
             via: Via::Lobby,
             seq_in: 0,
             seq_out: 0,
@@ -167,13 +177,29 @@ impl Peer {
         self.seal(op::ACK, &seq_in)
     }
 
-    /// `BOUND` goes through the lobby: the phone only learns its private room
-    /// by reading it.
-    fn seal_bound(&mut self) -> Result<Option<Outgoing>, CryptoError> {
+    /// The `kem` message, always through the lobby: only a phone not bound yet needs it.
+    fn kem_frame(&self) -> Outgoing {
+        Outgoing {
+            via: Via::Lobby,
+            inbox: self.inbox.clone(),
+            frame: Frame::Text(self.kem.clone()),
+        }
+    }
+
+    /// `kem` then `BOUND`, through the lobby: the phone only learns its
+    /// private room by reading it. Empty when not bound.
+    fn seal_bound(&mut self) -> Result<Vec<Outgoing>, CryptoError> {
         let Some((_, payload)) = self.bound.clone() else {
-            return Ok(None);
+            return Ok(vec![]);
         };
-        self.seal_via(Via::Lobby, op::BOUND, &payload).map(Some)
+        let bound = self.seal_via(Via::Lobby, op::BOUND, &payload)?;
+        Ok(vec![self.kem_frame(), bound])
+    }
+
+    /// `kem` then `DENIED`, so the refused phone can read why.
+    fn seal_denied(&mut self) -> Result<Vec<Outgoing>, CryptoError> {
+        let denied = self.seal(op::DENIED, &[])?;
+        Ok(vec![self.kem_frame(), denied])
     }
 }
 
@@ -238,7 +264,8 @@ impl Pairing {
                 to,
                 inbox,
                 proof,
-            }) if valid_inbox_tag(&inbox) => self.on_hello(key, &to, inbox, &proof),
+                ek,
+            }) if valid_inbox_tag(&inbox) => self.on_hello(key, &to, inbox, &proof, &ek),
             Ok(PhoneMessage::Hello { .. }) => Ok(Step::default()),
             Ok(PhoneMessage::Other) | Err(_) => Ok(Step::default()),
         }
@@ -250,6 +277,7 @@ impl Pairing {
         to: &str,
         inbox: String,
         proof: &str,
+        ek_b64: &str,
     ) -> Result<Step, CryptoError> {
         let Ok(phone_raw) = decode_public_key(&phone_b64) else {
             return Ok(Step::default());
@@ -257,19 +285,30 @@ impl Pairing {
         if to != self.pending.public_b64() {
             return Ok(stale(&inbox, &phone_b64));
         }
+        let Ok(ek) = decode_kem_key(ek_b64) else {
+            return Ok(Step::default());
+        };
         let ours = std::mem::replace(&mut self.pending, KeyPair::generate()?);
         let secret = std::mem::replace(&mut self.secret, pairing_secret()?);
         let fingerprint = pair_fingerprint(ours.public_raw(), &phone_raw);
         // Not on the curve, or without the QR code's secret (the relay or
-        // anyone who only saw the public key): forged, the QR code simply changes
-        let Ok((key, expected)) = ours.derive(&phone_raw, &secret, Role::Desktop) else {
+        // anyone who only saw the public key), or with an ML-KEM key the
+        // proof does not cover: forged, the QR code simply changes
+        let Ok(agreed) = ours.agree(&phone_raw, &secret, Role::Desktop) else {
             return Ok(Step::default());
         };
-        if !expected.matches(proof) {
+        if !agreed.hello_proof(&ek).matches(proof) {
             return Ok(Step::default());
         }
+        // Coefficients not reduced modulo q: refused (FIPS 203 input check)
+        let Ok((ciphertext, kem_secret)) = encapsulate(&ek) else {
+            return Ok(Step::default());
+        };
+        let key = agreed.session_keys(&ek, &ciphertext, &kem_secret)?;
+        let kem =
+            serde_json::json!({ "type": "kem", "to": phone_b64, "ct": B64.encode(&ciphertext) });
         self.candidate = Some(Candidate {
-            peer: Peer::new(key, inbox),
+            peer: Peer::new(key, inbox, kem.to_string()),
             fingerprint: fingerprint.clone(),
             since: Instant::now(),
         });
@@ -307,7 +346,7 @@ impl Pairing {
                 let send = replaced.into_iter().chain(bound).collect();
                 (send, Some(Event::Paired))
             }
-            None => (vec![peer.seal(op::DENIED, &[])?], None),
+            None => (peer.seal_denied()?, None),
         };
         Ok(Step { send, event })
     }
@@ -348,11 +387,11 @@ impl Pairing {
         self.candidate.as_ref().map(|c| c.fingerprint.as_str())
     }
 
-    /// `BOUND` again for the active phone (`None` when no phone is bound).
-    pub fn resend_bound(&mut self) -> Result<Option<Outgoing>, CryptoError> {
+    /// `kem` and `BOUND` again for the active phone (empty when no phone is bound).
+    pub fn resend_bound(&mut self) -> Result<Vec<Outgoing>, CryptoError> {
         match self.active.as_mut() {
             Some(active) => active.seal_bound(),
-            None => Ok(None),
+            None => Ok(vec![]),
         }
     }
 
@@ -422,14 +461,20 @@ impl Pairing {
 #[cfg(test)]
 pub(crate) mod test_phone {
     use super::*;
+    use crate::remote_mic::crypto::{Agreed, KemKeyPair};
+    use std::cell::RefCell;
 
-    /// A fake phone that scanned the QR code.
+    /// A fake phone that scanned the QR code. Its keys exist once it read
+    /// the desktop's `kem` message (see `open_full`).
     pub(crate) struct Phone {
         pub(crate) public_b64: String,
         pub(crate) desktop_b64: String,
         pub(crate) inbox: String,
         pub(crate) proof: String,
-        pub(crate) key: SessionKeys,
+        pub(crate) ek_b64: String,
+        pub(crate) agreed: Agreed,
+        pub(crate) kem: KemKeyPair,
+        pub(crate) key: RefCell<Option<SessionKeys>>,
         pub(crate) seq: u64,
     }
 
@@ -448,14 +493,17 @@ pub(crate) mod test_phone {
             let kp = KeyPair::generate().unwrap();
             let public_b64 = kp.public_b64();
             let inbox = B64URL.encode(&kp.public_raw()[1..17]);
-            let desktop_b64 = base64::engine::general_purpose::STANDARD.encode(&desktop_raw);
-            let (key, proof) = kp.derive(&desktop_raw, &secret, Role::Phone).unwrap();
+            let agreed = kp.agree(&desktop_raw, &secret, Role::Phone).unwrap();
+            let kem = KemKeyPair::generate();
             Phone {
                 public_b64,
-                desktop_b64,
+                desktop_b64: B64.encode(&desktop_raw),
                 inbox,
-                proof: proof.b64url(),
-                key,
+                proof: agreed.hello_proof(&kem.ek).b64url(),
+                ek_b64: kem.ek_b64(),
+                agreed,
+                kem,
+                key: RefCell::new(None),
                 seq: 0,
             }
         }
@@ -463,14 +511,16 @@ pub(crate) mod test_phone {
         pub(crate) fn hello(&self) -> Frame {
             let hello = serde_json::json!({
                 "type": "hello", "key": self.public_b64, "to": self.desktop_b64, "inbox": self.inbox,
-                "proof": self.proof,
+                "proof": self.proof, "ek": self.ek_b64,
             });
             Frame::Text(hello.to_string())
         }
 
         pub(crate) fn op(&mut self, code: u8, payload: &[u8]) -> Frame {
             self.seq += 1;
-            Frame::Binary(self.key.seal(&seal_inner(self.seq, code, payload)).unwrap())
+            let key = self.key.borrow();
+            let key = key.as_ref().expect("the phone read no kem message");
+            Frame::Binary(key.seal(&seal_inner(self.seq, code, payload)).unwrap())
         }
 
         /// -> (seq, op) of a desktop frame, `None` if not for this phone.
@@ -478,16 +528,39 @@ pub(crate) mod test_phone {
             self.open_full(out).map(|(seq, code, _)| (seq, code))
         }
 
-        /// -> (seq, op, payload) of a desktop frame.
+        /// -> (seq, op, payload) of a desktop frame. A `kem` message for
+        /// this phone (re)derives its keys, as on the page, and gives `None`.
         pub(crate) fn open_full(&self, out: &Outgoing) -> Option<(u64, u8, Vec<u8>)> {
-            let Frame::Binary(packet) = &out.frame else {
-                return None;
-            };
             if out.inbox != self.inbox {
                 return None;
             };
-            let plain = self.key.decrypt(packet).ok()?;
-            open_inner(&plain).map(|(seq, code, payload)| (seq, code, payload.to_vec()))
+            match &out.frame {
+                Frame::Text(text) => {
+                    self.read_kem(text);
+                    None
+                }
+                Frame::Binary(packet) => {
+                    let plain = self.key.borrow().as_ref()?.decrypt(packet).ok()?;
+                    open_inner(&plain).map(|(seq, code, payload)| (seq, code, payload.to_vec()))
+                }
+            }
+        }
+
+        fn read_kem(&self, text: &str) {
+            let Ok(msg) = serde_json::from_str::<serde_json::Value>(text) else {
+                return;
+            };
+            if msg["type"] != "kem" || msg["to"] != self.public_b64.as_str() {
+                return;
+            }
+            let Some(ct) = msg["ct"].as_str().and_then(|ct| B64.decode(ct).ok()) else {
+                return;
+            };
+            let ek = &self.kem.ek;
+            let key = self
+                .agreed
+                .session_keys(ek, &ct, &self.kem.decapsulate(&ct));
+            *self.key.borrow_mut() = key.ok();
         }
     }
 }
@@ -509,6 +582,12 @@ mod tests {
         }
     }
 
+    /// (seq, op) of what `phone` reads in `send`, after the `kem` messages
+    /// for it.
+    fn read(phone: &Phone, send: &[Outgoing]) -> Vec<(u64, u8)> {
+        send.iter().filter_map(|out| phone.open(out)).collect()
+    }
+
     fn bound() -> (Pairing, Phone) {
         let mut p = Pairing::new().unwrap();
         let phone = Phone::scan(&p);
@@ -517,7 +596,7 @@ mod tests {
             panic!("no fingerprint")
         };
         let step = p.confirm(&code, Some(ROOM)).unwrap();
-        assert_eq!(phone.open(&step.send[0]), Some((1, op::BOUND)));
+        assert_eq!(read(&phone, &step.send), [(1, op::BOUND)]);
         assert!(p.is_bound());
         (p, phone)
     }
@@ -535,6 +614,62 @@ mod tests {
         assert!(!p.awaits_confirmation());
         // The key is consumed anyway: the QR code changed
         assert_ne!(p.link_key(), qr_key);
+    }
+
+    #[test]
+    fn a_hello_without_a_valid_kem_key_is_ignored() {
+        let mut p = Pairing::new().unwrap();
+        let qr_key = p.link_key();
+        let phone = Phone::scan(&p);
+        // Missing, or of the wrong length: refused before the QR code is consumed
+        let mut hello: serde_json::Value = match phone.hello() {
+            Frame::Text(t) => serde_json::from_str(&t).unwrap(),
+            Frame::Binary(_) => unreachable!(),
+        };
+        for ek in [serde_json::Value::Null, phone.ek_b64[4..].into()] {
+            hello["ek"] = ek;
+            let frame = Frame::Text(hello.to_string());
+            assert_eq!(p.on_frame(frame).unwrap(), Step::default());
+            assert_eq!(p.link_key(), qr_key);
+        }
+        // The relay swaps the ML-KEM key: the proof no longer matches
+        let swapped = Phone {
+            ek_b64: crate::remote_mic::crypto::KemKeyPair::generate().ek_b64(),
+            ..Phone::scan(&p)
+        };
+        assert_eq!(p.on_frame(swapped.hello()).unwrap(), Step::default());
+        assert!(!p.awaits_confirmation());
+        assert_ne!(p.link_key(), qr_key);
+        // A key with coefficients not reduced modulo q, even proven: refused
+        let phone = Phone::scan(&p);
+        let mut unreduced = phone.kem.ek.clone();
+        unreduced[0] = 0xff;
+        unreduced[1] |= 0x0f;
+        let hostile = Phone {
+            proof: phone.agreed.hello_proof(&unreduced).b64url(),
+            ek_b64: B64.encode(&unreduced),
+            ..phone
+        };
+        assert_eq!(p.on_frame(hostile.hello()).unwrap(), Step::default());
+        assert!(!p.awaits_confirmation());
+    }
+
+    #[test]
+    fn the_kem_message_is_addressed_and_comes_before_bound() {
+        let mut p = Pairing::new().unwrap();
+        let phone = Phone::scan(&p);
+        p.on_frame(phone.hello()).unwrap();
+        let code = p.fingerprint().unwrap().to_string();
+        let step = p.confirm(&code, Some(ROOM)).unwrap();
+        let kem = text(&step.send[0]);
+        assert_eq!(kem["type"], "kem");
+        assert_eq!(kem["to"], phone.public_b64.as_str());
+        assert_eq!(kem["ct"].as_str().unwrap().len(), 2092);
+        assert_eq!(step.send[0].inbox, phone.inbox);
+        // Without it the phone cannot open BOUND
+        assert_eq!(phone.open(&step.send[1]), None);
+        assert_eq!(phone.open(&step.send[0]), None);
+        assert_eq!(phone.open(&step.send[1]), Some((1, op::BOUND)));
     }
 
     #[test]
@@ -578,7 +713,7 @@ mod tests {
         p.on_frame(phone.hello()).unwrap();
         let code = p.fingerprint().unwrap().to_string();
         let step = p.confirm(&code, None).unwrap();
-        assert_eq!(phone.open(&step.send[0]), Some((1, op::DENIED)));
+        assert_eq!(read(&phone, &step.send), [(1, op::DENIED)]);
         assert!(!p.is_bound() && !p.awaits_confirmation());
         // Nothing left to confirm
         assert_eq!(p.confirm(&code, Some(ROOM)).unwrap(), Step::default());
@@ -608,7 +743,7 @@ mod tests {
         assert!(p.awaits_confirmation());
         let later = now + CANDIDATE_TTL + Duration::from_secs(1);
         let step = p.expire_candidate(later).unwrap();
-        assert_eq!(phone.open(&step.send[0]), Some((1, op::DENIED)));
+        assert_eq!(read(&phone, &step.send), [(1, op::DENIED)]);
         assert!(!p.awaits_confirmation());
     }
 
@@ -792,6 +927,9 @@ mod tests {
         let mut p = Pairing::new().unwrap();
         let mut phone = Phone::scan(&p);
         p.on_frame(phone.hello()).unwrap();
+        // Even with the keys (the candidate's kem message), not before binding
+        let kem = p.candidate.as_ref().unwrap().peer.kem_frame();
+        assert_eq!(phone.open(&kem), None);
         assert_eq!(
             p.on_frame(phone.op(op::START, &16000u32.to_be_bytes()))
                 .unwrap(),
@@ -800,7 +938,7 @@ mod tests {
         let code = p.fingerprint().unwrap().to_string();
         p.confirm(&code, Some(ROOM)).unwrap();
         // A frame sealed with an unrelated key
-        let mut stranger = Phone::scan(&Pairing::new().unwrap());
+        let (_, mut stranger) = bound();
         assert_eq!(
             p.on_frame(stranger.op(op::END, &[])).unwrap(),
             Step::default()
@@ -831,8 +969,8 @@ mod tests {
         let step = p.confirm(&code, Some(ROOM)).unwrap();
         assert_eq!(step.event, Some(Event::Paired));
         // The old phone learns it was replaced, the new one is bound
-        assert_eq!(old.open(&step.send[0]), Some((2, op::REPLACED)));
-        assert_eq!(new.open(&step.send[1]), Some((1, op::BOUND)));
+        assert_eq!(read(&old, &step.send), [(2, op::REPLACED)]);
+        assert_eq!(read(&new, &step.send), [(1, op::BOUND)]);
         p.on_frame(new.op(op::START, &16000u32.to_be_bytes()))
             .unwrap();
         p.on_frame(new.op(op::AUDIO, &[2, 0])).unwrap();
@@ -853,11 +991,13 @@ mod tests {
 
     #[test]
     fn resend_bound_needs_a_bound_phone() {
-        assert_eq!(Pairing::new().unwrap().resend_bound().unwrap(), None);
+        assert_eq!(Pairing::new().unwrap().resend_bound().unwrap(), []);
         let (mut p, phone) = bound();
-        let frame = p.resend_bound().unwrap().unwrap();
-        assert_eq!(frame.via, Via::Lobby);
-        assert_eq!(phone.open_full(&frame), Some((2, op::BOUND, ROOM.into())));
+        let send = p.resend_bound().unwrap();
+        assert!(send.iter().all(|out| out.via == Via::Lobby));
+        // The kem message comes again, for a phone that missed the first one
+        assert_eq!(text(&send[0])["type"], "kem");
+        assert_eq!(phone.open_full(&send[1]), Some((2, op::BOUND, ROOM.into())));
     }
 
     #[test]
@@ -877,11 +1017,9 @@ mod tests {
         };
         let step = p.confirm(&code, Some("R2.S2")).unwrap();
         assert_eq!(step.send[0].via, Via::Private);
-        assert_eq!(step.send[1].via, Via::Lobby);
-        assert_eq!(
-            new.open_full(&step.send[1]),
-            Some((1, op::BOUND, b"R2.S2".to_vec()))
-        );
+        assert!(step.send[1..].iter().all(|out| out.via == Via::Lobby));
+        let read: Vec<_> = step.send.iter().filter_map(|o| new.open_full(o)).collect();
+        assert_eq!(read, [(1, op::BOUND, b"R2.S2".to_vec())]);
     }
 
     #[test]
@@ -890,7 +1028,8 @@ mod tests {
         let phone = Phone::scan(&p);
         p.on_frame(phone.hello()).unwrap();
         let code = p.fingerprint().unwrap().to_string();
-        assert_eq!(p.confirm(&code, None).unwrap().send[0].via, Via::Lobby);
+        let send = p.confirm(&code, None).unwrap().send;
+        assert!(send.iter().all(|out| out.via == Via::Lobby));
     }
 
     #[test]
@@ -901,6 +1040,6 @@ mod tests {
         assert!(p.is_bound());
         assert!(p.expire_active(now + BOUND_LIFETIME + Duration::from_secs(1)));
         assert!(!p.is_bound());
-        assert_eq!(p.resend_bound().unwrap(), None);
+        assert_eq!(p.resend_bound().unwrap(), []);
     }
 }

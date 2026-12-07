@@ -20,13 +20,9 @@ mod hostile_relay_tests;
 #[cfg(test)]
 mod e2e {
     use super::client::{origin_of, phone_link, RelayClient, Room};
-    use super::crypto::KeyPair;
-    use super::protocol::{Event, Pairing};
-    use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-    use base64::Engine;
-    use plumed_relay_protocol::{
-        desktop_inbox_path, op, open_inner, phone_inbox_path, seal_inner, Frame, Role,
-    };
+    use super::protocol::test_phone::Phone;
+    use super::protocol::{Event, Outgoing, Pairing, Via};
+    use plumed_relay_protocol::{desktop_inbox_path, op, phone_inbox_path, Frame};
 
     const TAG: &str = "e2e-phone-inbox-tag-00";
 
@@ -50,18 +46,13 @@ mod e2e {
 
         // The phone reads the QR link and says hello
         let link = phone_link(client.origin(), &room, &pairing.link_key());
-        let mut tail = link.rsplit('.').map(|p| URL_SAFE_NO_PAD.decode(p).unwrap());
-        let (secret, desktop_raw) = (tail.next().unwrap(), tail.next().unwrap());
-        let phone_kp = KeyPair::generate().unwrap();
-        let phone_pub = phone_kp.public_b64();
-        let (phone_key, proof) = phone_kp.derive(&desktop_raw, &secret, Role::Phone).unwrap();
-        let hello = serde_json::json!({
-            "type": "hello",
-            "key": phone_pub,
-            "to": STANDARD.encode(&desktop_raw),
-            "inbox": TAG,
-            "proof": proof.b64url(),
-        });
+        let (_, link_key) = link.split_once('#').unwrap();
+        let (_, link_key) = link_key.split_once('.').unwrap();
+        let (_, link_key) = link_key.split_once('.').unwrap();
+        let mut phone = Phone {
+            inbox: TAG.into(),
+            ..Phone::from_link_key(link_key)
+        };
         let send_phone = |room: &Room, frame: Frame| {
             let (c, room) = (client.clone(), room.clone());
             let path = desktop_inbox_path(&room.id);
@@ -73,27 +64,33 @@ mod e2e {
         };
         let desktop_inbox = desktop_inbox_path(&room.id);
         let phone_inbox = phone_inbox_path(&room.id, TAG);
-        send_phone(&room, Frame::Text(hello.to_string())).await;
+        send_phone(&room, phone.hello()).await;
         let frames = next(&client, &desktop_inbox, &room.desktop_secret).await;
         let step = pairing.on_frame(frames[0].clone()).unwrap();
         let Some(Event::Fingerprint(code)) = step.event else {
             panic!("expected a fingerprint");
         };
 
-        // The desktop user confirms: the phone gets BOUND, naming its private room
+        // The desktop user confirms: the phone gets the ML-KEM ciphertext,
+        // then BOUND naming its private room
         let private = client.create_room().await.unwrap();
         let link = format!("{}.{}", private.id, private.phone_secret);
         let step = pairing.confirm(&code, Some(&link)).unwrap();
-        let bound = step.send.into_iter().next().unwrap();
-        assert_eq!(bound.inbox, TAG);
-        client.send(&room, TAG, &[bound.frame]).await.unwrap();
-        let Frame::Binary(packet) = &next(&client, &phone_inbox, &room.phone_secret).await[0]
-        else {
-            panic!("expected BOUND");
-        };
-        let plain = phone_key.decrypt(packet).unwrap();
-        let (_, code, payload) = open_inner(&plain).unwrap();
-        assert_eq!((code, payload), (op::BOUND, link.as_bytes()));
+        assert!(step.send.iter().all(|out| out.inbox == TAG));
+        let frames: Vec<Frame> = step.send.into_iter().map(|out| out.frame).collect();
+        client.send(&room, TAG, &frames).await.unwrap();
+        let mut read = Vec::new();
+        while read.is_empty() {
+            for frame in next(&client, &phone_inbox, &room.phone_secret).await {
+                let out = Outgoing {
+                    via: Via::Lobby,
+                    inbox: TAG.into(),
+                    frame,
+                };
+                read.extend(phone.open_full(&out));
+            }
+        }
+        assert_eq!(read, [(1, op::BOUND, link.into_bytes())]);
         client.close(&room).await;
 
         // The phone moved: the recording goes through the private room
@@ -104,9 +101,8 @@ mod e2e {
             (op::AUDIO, &[1, 0, 2, 0]),
             (op::END, &[]),
         ];
-        for (seq, (code, payload)) in (1u64..).zip(ops) {
-            let packet = phone_key.seal(&seal_inner(seq, code, payload)).unwrap();
-            send_phone(&private, Frame::Binary(packet)).await;
+        for (code, payload) in ops {
+            send_phone(&private, phone.op(code, payload)).await;
         }
         let private_inbox = desktop_inbox_path(&private.id);
         let mut recording = None;
