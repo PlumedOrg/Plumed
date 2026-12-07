@@ -32,7 +32,7 @@ Pendant l'enregistrement, un indicateur affiche le niveau du micro et un aperçu
 
 ## Insertion du texte
 
-**Paramètres > Général > Mode d'insertion de texte** choisit comment le texte arrive dans l'application : collage standard (`Ctrl+V`), collage pour terminal (`Ctrl+Maj+V`) ou saisie directe. Si le texte ne s'affiche pas, il est de toute façon dans le presse-papiers : appuyez sur `Ctrl+V`.
+**Paramètres > Général > Mode d'insertion de texte** choisit comment le texte arrive dans l'application : collage standard (`Ctrl+V`), collage pour terminal (`Ctrl+Maj+V`) ou saisie directe. Si le texte ne s'affiche pas, le raccourci **Coller la dernière transcription** le recolle ; avec **Copier dans le presse-papiers** (Paramètres > Avancé, activé par défaut sous Wayland), il reste aussi dans le presse-papiers pour `Ctrl+V`.
 
 ## Sous Linux avec Wayland
 

@@ -5,7 +5,7 @@ description: Que faire quand la dictée ne marche pas comme prévu.
 
 ## Le texte n'apparaît pas
 
-La transcription est toujours copiée dans le presse-papiers : appuyez sur `Ctrl+V` pour la coller. Si cela arrive souvent, essayez un autre **Mode d'insertion de texte** dans **Paramètres > Général** (le collage pour terminal convient aux terminaux, mais peut gêner certains logiciels comme LibreOffice). Le raccourci **Coller la dernière transcription** (`Ctrl+Maj+Espace`) recolle la dernière dictée.
+Le raccourci **Coller la dernière transcription** (`Ctrl+Maj+Espace`) recolle la dernière dictée. Pour la retrouver aussi avec `Ctrl+V`, activez **Copier dans le presse-papiers** dans **Paramètres > Avancé** (activé par défaut sous Wayland) : sinon, Plumed remet dans le presse-papiers ce qu'il contenait avant la dictée. Si cela arrive souvent, essayez un autre **Mode d'insertion de texte** dans **Paramètres > Général** (le collage pour terminal convient aux terminaux, mais peut gêner certains logiciels comme LibreOffice).
 
 ## Le raccourci ne fait rien
 
