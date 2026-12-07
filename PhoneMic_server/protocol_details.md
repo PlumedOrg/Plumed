@@ -70,7 +70,7 @@ Exemple : une trame texte `"hi"` suivie d'une trame binaire `[0xAB]` donne `00 0
 https://turn.plumed.fr/p/{version de page}/#{room}.{secret du téléphone}.{clé publique de l'ordinateur}.{secret d'appairage}
 ```
 
-La clé publique est un point P-384 non compressé (97 octets, préfixe `0x04`, 130 caractères), le secret d'appairage 32 octets aléatoires (43 caractères), tous deux encodés en base64url sans remplissage. Le lien fait environ 245 caractères (QR code version 11, 61 x 61 modules, correction d'erreur M). Le secret d'appairage change en même temps que la clé. Tout est dans le fragment (`#`), donc jamais envoyé au serveur. La page retire le fragment de la barre d'adresse dès qu'elle l'a lu.
+La clé publique est un point P-384 non compressé (97 octets, préfixe `0x04`, 130 caractères), le secret d'appairage 32 octets aléatoires (43 caractères), tous deux encodés en base64url sans remplissage. Le lien fait environ 245 caractères (QR code version 11, 61 x 61 modules, correction d'erreur M). Le secret d'appairage change en même temps que la clé. Tout est dans le fragment (`#`), donc jamais envoyé au serveur. La page retire le fragment de la barre d'adresse dès qu'elle l'a lu, mais le navigateur l'a déjà enregistré dans son historique (section 10).
 
 ## 4. Cryptographie
 
@@ -200,6 +200,12 @@ Si le relais supprime un salon (redémarrage, limite de 24 h), l'ordinateur ouvr
 ## 10. Modèle de menace
 
 Le relais ne voit que des octets opaques et des identifiants aléatoires ; il garde tout en RAM et ne journalise ni IP ni identifiant de salon. Grâce au secret d'appairage, le chiffrement tient face à l'opérateur du relais et au réseau sans comparaison de code, tant que la page du téléphone est honnête : c'est le même serveur qui sert la page et son code cryptographique, un relais compromis pourrait donc servir une page modifiée.
+
+### Le lien du QR code reste dans l'historique du navigateur
+
+Quand l'appareil photo ouvre le lien, le navigateur enregistre l'URL complète, fragment compris, avant d'exécuter le moindre script de la page : Chromium l'écrit dans son historique (`History`), ses sessions (`Sessions`) et son cache d'icônes (`Favicons`). Le `history.replaceState` de la page (`server/static/app.js`) ne nettoie que la barre d'adresse et l'entrée courante, pas ces copies. Quelqu'un qui lit plus tard l'historique du téléphone (accès physique, sauvegarde, synchronisation du compte du navigateur) y retrouve donc le secret du salon, la clé publique de l'ordinateur et le secret d'appairage.
+
+L'impact reste faible. La clé de l'ordinateur ne sert qu'à une seule poignée de main et le secret d'appairage change avec elle (section 3) : un lien relu après coup ne permet plus de s'appairer. Il ne permet pas non plus de déchiffrer un enregistrement passé, car les clés de session dérivent aussi des secrets ECDH et ML-KEM éphémères (section 4), qui ne quittent jamais la mémoire des deux appareils. Tant que le QR code est encore affiché, le lien vaut le QR code lui-même, avec la même protection : l'utilisateur doit accepter chaque nouveau téléphone sur l'ordinateur (section 7).
 
 ### Vérification de la page servie
 
