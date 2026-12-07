@@ -9,7 +9,14 @@ fn is_filler(word: &str) -> bool {
         return false;
     }
     let lower = normalized.to_lowercase();
-    FILLER_WORDS.contains(&lower.as_str())
+    FILLER_WORDS.contains(&lower.as_str()) || is_drawn_out_ah(&lower)
+}
+
+/// Plumed: "aah", "ahhh", "aaaaah": the model writes a drawn-out "ah" (often heard
+/// in noise) with any number of letters, so a fixed list cannot hold it.
+fn is_drawn_out_ah(lower: &str) -> bool {
+    let rest = lower.trim_start_matches('a');
+    rest.len() < lower.len() && !rest.is_empty() && rest.chars().all(|c| c == 'h')
 }
 
 pub(super) fn clean_transcription(text: &str, remove_hesitations: bool) -> String {
@@ -50,6 +57,14 @@ pub(super) fn clean_transcription(text: &str, remove_hesitations: bool) -> Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drawn_out_ah_is_a_hesitation() {
+        assert_eq!(clean_transcription("AHHHHH", true), "");
+        assert_eq!(clean_transcription("Aaaaaah!", true), "");
+        assert_eq!(clean_transcription("aah c'est ahh bon", true), "c'est bon");
+        assert_eq!(clean_transcription("a h ha hah", true), "a h hah");
+    }
 
     #[test]
     fn dedup_four_to_two() {
