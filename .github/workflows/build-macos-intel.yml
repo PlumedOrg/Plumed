@@ -92,8 +92,8 @@ jobs:
                   path: ${{ runner.temp }}/onnxruntime-osx-x86_64-1.31.0
                   key: ort-1.31.0-osx-x86_64-unpatched
 
-            # github.com/microsoft/onnxruntime answers 404 since 2026-11 (closed
-            # after a key leak), so the source falls back to PlumedOrg's own backup
+            # github.com/microsoft/onnxruntime answered 404 from 2026-11 to 2026-12-07
+            # (closed after a key leak), so the source falls back to PlumedOrg's own backup
             # fork (PlumedOrg/onnxruntime-backup, tag v1.31.0-msft-402979ac), pinned
             # to the commit Microsoft built 1.31.0 from (the commit attribute of the
             # repository element in the Microsoft.ML.OnnxRuntime 1.31.0 nuspec on
