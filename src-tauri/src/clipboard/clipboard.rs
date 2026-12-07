@@ -1,4 +1,5 @@
 use super::snapshot::ClipboardSnapshot;
+use super::transcript::{finish_paste, write_transcript};
 use crate::settings;
 use crate::settings::PasteMethod;
 use enigo::{Key, Keyboard};
@@ -30,7 +31,7 @@ pub fn paste(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {
     one_at_a_time(|| {
         if !app_settings.auto_insert {
             if app_settings.copy_to_clipboard {
-                write_clipboard(text, app_handle)?;
+                write_transcript(text, app_handle)?;
             }
             return Ok(());
         }
@@ -44,7 +45,7 @@ pub fn paste_last_transcript(text: &str, app_handle: &tauri::AppHandle) -> Resul
 }
 
 pub fn copy_to_clipboard(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {
-    one_at_a_time(|| write_clipboard(text, app_handle))
+    one_at_a_time(|| write_transcript(text, app_handle))
 }
 
 #[allow(unused_variables)]
@@ -60,7 +61,7 @@ fn paste_with_delay(
 
     let snapshot = ClipboardSnapshot::capture(app_handle);
 
-    write_clipboard(text, app_handle)?;
+    write_transcript(text, app_handle)?;
 
     #[cfg(target_os = "linux")]
     {
@@ -94,14 +95,14 @@ fn paste_with_delay(
     std::thread::sleep(std::time::Duration::from_millis(100));
 
     shortcut_state.set_suspended(false);
-    paste_result?;
-
-    if !app_settings.copy_to_clipboard {
+    finish_paste(paste_result, || {
+        if app_settings.copy_to_clipboard {
+            return Ok(());
+        }
         snapshot
             .restore(app_handle)
-            .map_err(|e| format!("Failed to restore clipboard: {}", e))?;
-    }
-    Ok(())
+            .map_err(|e| format!("Failed to restore clipboard: {}", e))
+    })
 }
 
 pub(crate) fn write_clipboard(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {

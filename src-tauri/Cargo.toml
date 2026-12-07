@@ -64,6 +64,10 @@ plumed-relay-protocol = { path = "../PhoneMic_server/protocol" }
 # Pure Rust Opus decoder for PhoneMic (unsafe only in its SIMD code), pinned
 rusty-opus = "=1.2.1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy"] }
+# Plumed fork: transcripts written to the clipboard with the hints that keep
+# them out of clipboard histories (`clipboard/transcript.rs`); already pulled,
+# same version, by tauri-plugin-clipboard-manager.
+arboard = { version = "3.6", default-features = false }
 # Plumed fork: signed medical data updates (both already pulled by tauri and its updater).
 minisign-verify = "0.2"
 semver = "1"

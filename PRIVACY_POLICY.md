@@ -1,6 +1,6 @@
 # Politique de confidentialité (Plumed)
 
-**Dernière mise à jour :** 6 décembre 2026
+**Dernière mise à jour :** 7 décembre 2026
 
 Plumed est une application de bureau de reconnaissance vocale libre, qui place la confidentialité au premier plan. Elle est conçue pour fonctionner sans connexion internet et pour garder vos données vocales sur votre appareil.
 
@@ -202,7 +202,9 @@ Pour insérer les transcriptions dans d'autres applications, Plumed peut :
 
 - écrire temporairement la transcription dans le presse-papiers du système,
 - simuler une action de collage,
-- restaurer le contenu précédent du presse-papiers, sauf si vous avez activé une option pour conserver la transcription dans le presse-papiers.
+- restaurer le contenu précédent du presse-papiers, même si le collage a échoué, sauf si vous avez activé une option pour conserver la transcription dans le presse-papiers.
+
+La transcription est placée dans le presse-papiers avec les marqueurs qui demandent aux historiques du presse-papiers de l'ignorer : historique et presse-papiers cloud de Windows, gestionnaires d'historique de macOS qui respectent `org.nspasteboard.ConcealedType`, Klipper (KDE) et les gestionnaires Linux qui respectent `x-kde-passwordManagerHint` sous X11. Sous Wayland, ce marqueur n'est pas disponible. Un gestionnaire d'historique peut aussi ignorer ces marqueurs.
 
 Le contenu du presse-papiers n'est pas transmis par Plumed.
 
