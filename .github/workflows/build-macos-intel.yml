@@ -92,9 +92,9 @@ jobs:
                   path: ${{ runner.temp }}/onnxruntime-osx-x86_64-1.31.0
                   key: ort-1.31.0-osx-x86_64-unpatched
 
-            # github.com/microsoft/onnxruntime answered 404 from 2026-11 to 2026-12-07
-            # (closed after a key leak), so the source falls back to PlumedOrg's own backup
-            # fork (PlumedOrg/onnxruntime-backup, tag v1.31.0-msft-402979ac), pinned
+            # The source comes from github.com/microsoft/onnxruntime. It answered 404
+            # from 2026-11 to 2026-12-07 (closed after a key leak), so it falls back to
+            # PlumedOrg's own backup fork (PlumedOrg/onnxruntime-backup, tag v1.31.0-msft-402979ac), pinned
             # to the commit Microsoft built 1.31.0 from (the commit attribute of the
             # repository element in the Microsoft.ML.OnnxRuntime 1.31.0 nuspec on
             # nuget.org). Git checks every object against that hash, and the step
@@ -165,8 +165,8 @@ jobs:
 
                   # The detector is calibrated on Microsoft's 1.23.2 build, known to
                   # fuse AVX-VNNI into its AVX2 kernels; it does not need to match ours.
-                  # Taken from Microsoft's NuGet package: the GitHub release files of
-                  # the closed repo are gone.
+                  # Taken from Microsoft's NuGet package: its GitHub release has no
+                  # osx-x86_64 build.
                   version="1.23.2"
                   reference_dir="$(mktemp -d)"
                   curl --proto '=https' -fL -o "$reference_dir/ort.nupkg" \
