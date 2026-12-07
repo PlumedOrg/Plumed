@@ -8,7 +8,7 @@ const record = {
     room: 'R00M',
     secret: 'S3CRET',
     inbox: 'inbox',
-    keys: { send: {}, recv: {} },
+    keys: { send: { epoch: 3, chain: {} }, recv: { epoch: 0, chain: {} } },
     seqOut: 2 ** 20,
     seqIn: 3,
     expiresAt: NOW + 1,
@@ -22,7 +22,10 @@ test('a stored session resumes until it expires', () => {
 test('a missing or damaged record does not resume', () => {
     assert.equal(resumable(null, NOW), false);
     assert.equal(resumable(undefined, NOW), false);
-    assert.equal(resumable({ ...record, keys: { send: {} } }, NOW), false);
+    assert.equal(resumable({ ...record, keys: { send: record.keys.send } }, NOW), false);
+    // A record of protocol 5 held bare AES keys, without chain nor epoch
+    assert.equal(resumable({ ...record, keys: { send: {}, recv: {} } }, NOW), false);
+    assert.equal(resumable({ ...record, keys: { ...record.keys, recv: { epoch: -1, chain: {} } } }, NOW), false);
     assert.equal(resumable({ ...record, seqOut: '5' }, NOW), false);
     assert.equal(resumable({ ...record, room: undefined }, NOW), false);
 });

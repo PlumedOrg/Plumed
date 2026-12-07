@@ -2,10 +2,12 @@
 // a background tab) does not need a new scan of the QR code. Built with Claude Code.
 //
 // Stored record, example:
-//   { room: 'R00M', secret: 'S3CRET', inbox: 'aB3...', keys: {send, recv},
+//   { room: 'R00M', secret: 'S3CRET', inbox: 'aB3...',
+//     keys: { send: { epoch: 3, chain }, recv: { epoch: 2, chain } },
 //     seqOut: 1048576, seqIn: 12, expiresAt: 1763470000000 }
-// The AES keys are non-extractable CryptoKeys: IndexedDB stores them as they
-// are, script on the page can use them but never read their bytes. The record
+// Each chain is the current HKDF chain key of its direction (crypto.js), a
+// non-extractable CryptoKey: IndexedDB stores it as it is, script on the page
+// can use it but never read its bytes. The record
 // expires with the desktop's binding (BOUND_LIFETIME, 12 h) and is deleted on
 // any terminal error (room closed, phone replaced...).
 
@@ -19,6 +21,10 @@ export const LIFETIME_MS = 12 * 3600 * 1000;
 // the frame as a replay). 2^20 frames is more than 12 h of audio chunks.
 export const SEQ_BLOCK = 2 ** 20;
 
+function chainRecord(state) {
+    return state?.chain !== undefined && Number.isSafeInteger(state.epoch) && state.epoch >= 0;
+}
+
 /** Whether `record` can resume a session at `now` (ms). */
 export function resumable(record, now) {
     return (
@@ -27,8 +33,8 @@ export function resumable(record, now) {
         typeof record.room === 'string' &&
         typeof record.secret === 'string' &&
         typeof record.inbox === 'string' &&
-        record.keys?.send !== undefined &&
-        record.keys?.recv !== undefined &&
+        chainRecord(record.keys?.send) &&
+        chainRecord(record.keys?.recv) &&
         Number.isSafeInteger(record.seqOut) &&
         Number.isSafeInteger(record.seqIn) &&
         typeof record.expiresAt === 'number' &&

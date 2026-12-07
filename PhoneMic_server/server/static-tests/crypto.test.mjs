@@ -2,65 +2,122 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as c from '../static/crypto.js';
+import { ml_kem1024 } from '../static/noble-ml-kem1024.js';
 
 const v = JSON.parse(readFileSync(new URL('../../protocol/test-vectors.json', import.meta.url))).crypto;
 const hex = (s) => Uint8Array.from(Buffer.from(s, 'hex'));
 const toHex = (b) => Buffer.from(b).toString('hex');
 const b64url = (b) => Buffer.from(b).toString('base64url');
+const hkdfKey = (bytes) => crypto.subtle.importKey('raw', bytes, 'HKDF', false, ['deriveBits']);
 
-/** The vectors use the private scalars 0x01 * 32 (desktop) and 0x02 * 32 (phone). */
+/** The vectors use the private scalars 0x01 * 48 (desktop) and 0x02 * 48 (phone). */
 async function phonePrivateKey() {
     const raw = c.fromB64(v.phone_public);
     const jwk = {
         kty: 'EC',
-        crv: 'P-256',
-        d: b64url(new Uint8Array(32).fill(2)),
-        x: b64url(raw.slice(1, 33)),
-        y: b64url(raw.slice(33)),
+        crv: 'P-384',
+        d: b64url(new Uint8Array(48).fill(2)),
+        x: b64url(raw.slice(1, 49)),
+        y: b64url(raw.slice(49)),
     };
-    return crypto.subtle.importKey('jwk', jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+    return crypto.subtle.importKey('jwk', jwk, { name: 'ECDH', namedCurve: 'P-384' }, false, ['deriveBits']);
 }
 
-/** ECDH x || pairing secret of the vectors. */
-async function ikm() {
-    const shared = await c.sharedSecret(await phonePrivateKey(), c.fromB64(v.desktop_public));
-    assert.equal(toHex(shared), v.shared_x);
-    return c.concat(shared, hex(v.pairing_secret));
+/** What the phone knows once it said hello with the vectors' ML-KEM key. */
+async function handshake() {
+    const desktopRaw = c.fromB64(v.desktop_public);
+    const sharedX = await c.sharedSecret(await phonePrivateKey(), desktopRaw);
+    return { sharedX, pairingSecret: hex(v.pairing_secret), desktopRaw, phoneRaw: c.fromB64(v.phone_public), ek: hex(v.kem_ek) };
 }
 
-test('ECDH, HKDF and hello proof match the vectors', async () => {
-    const input = await ikm();
-    const desktop = c.fromB64(v.desktop_public);
-    const phone = c.fromB64(v.phone_public);
-    const label = (s) => new TextEncoder().encode(s);
-    assert.equal(toHex(await c.hkdf(input, label('phone-to-desktop'), desktop, phone)), v.key_phone_to_desktop);
-    assert.equal(toHex(await c.hkdf(input, label('desktop-to-phone'), desktop, phone)), v.key_desktop_to_phone);
-    assert.equal(toHex(await c.helloProof(input, desktop, phone)), v.hello_proof);
+test('the salt names the version and the suite', () => {
+    assert.equal(c.HKDF_SALT, v.hkdf_salt);
 });
 
-test('phone keys: we seal with send, a reflected packet does not open', async () => {
-    const keys = await c.phoneKeys(await ikm(), c.fromB64(v.desktop_public), c.fromB64(v.phone_public));
-    assert.equal(toHex(await c.open(keys.send, hex(v.packet))), v.packet_inner);
-    await assert.rejects(c.open(keys.recv, hex(v.packet)));
+test('ECDH P-384, hello proof and ML-KEM-1024 match the vectors', async () => {
+    const h = await handshake();
+    assert.equal(h.desktopRaw.length, c.PUBLIC_KEY_LEN);
+    assert.equal(toHex(h.sharedX), v.shared_x);
+    assert.equal(toHex(await c.helloProof(h.sharedX, h.pairingSecret, h.desktopRaw, h.phoneRaw, h.ek)), v.hello_proof);
+    const kem = ml_kem1024.keygen(hex(v.kem_seed));
+    assert.equal(toHex(kem.publicKey), v.kem_ek);
+    assert.equal(toHex(ml_kem1024.decapsulate(hex(v.kem_ct), kem.secretKey)), v.kem_ss);
+    assert.equal(toHex(await c.sha256(h.desktopRaw, h.phoneRaw, h.ek, hex(v.kem_ct))), v.transcript);
 });
 
-test('opens the reference packet and round-trips', async () => {
-    const key = await c.aesKey(hex(v.key_phone_to_desktop));
-    assert.equal(toHex(await c.open(key, hex(v.packet))), v.packet_inner);
-    const sealed = await c.seal(key, hex(v.packet_inner));
-    assert.equal(toHex(await c.open(key, sealed)), v.packet_inner);
+test('the proof commits to the ML-KEM key', async () => {
+    const h = await handshake();
+    const other = ml_kem1024.keygen(new Uint8Array(64).fill(9)).publicKey;
+    assert.notEqual(toHex(await c.helloProof(h.sharedX, h.pairingSecret, h.desktopRaw, h.phoneRaw, other)), v.hello_proof);
+});
+
+test('both chains and their keys match the vectors', async () => {
+    const h = await handshake();
+    const transcript = hex(v.transcript);
+    for (const [direction, want] of [
+        [c.PHONE_TO_DESKTOP, v.phone_to_desktop],
+        [c.DESKTOP_TO_PHONE, v.desktop_to_phone],
+    ]) {
+        const first = await c.firstChainBits(h.sharedX, hex(v.kem_ss), h.pairingSecret, direction, transcript);
+        assert.equal(toHex(first), want.chains[0]);
+        for (let n = 0; n < want.chains.length; n++) {
+            const chain = await hkdfKey(hex(want.chains[n]));
+            assert.equal(toHex(await c.epochKeyBits(chain, direction, n)), want.keys[n]);
+            if (n + 1 < want.chains.length) assert.equal(toHex(await c.nextChainBits(chain, direction, n)), want.chains[n + 1]);
+        }
+    }
+});
+
+test('phone states: we seal with send, advance reaches the reference packet, a reflected packet does not open', async () => {
+    const { send, recv } = await c.phoneStates(await handshake(), hex(v.kem_ct), hex(v.kem_ss));
+    assert.equal(send.epoch, 0);
+    let at = send;
+    while (at.epoch < v.packet_epoch) at = await c.advance(at);
+    assert.equal(toHex(await c.open(at.key, v.packet_epoch, hex(v.packet))), v.packet_inner);
+    await assert.rejects(c.open(send.key, 0, hex(v.packet)));
+    let back = recv;
+    while (back.epoch < v.packet_epoch) back = await c.advance(back);
+    await assert.rejects(c.open(back.key, v.packet_epoch, hex(v.packet)));
+});
+
+test('opens the reference packet and round-trips; the epoch is authenticated', async () => {
+    const key = await c.aesKey(hex(v.phone_to_desktop.keys[v.packet_epoch]));
+    const packet = hex(v.packet);
+    assert.equal(c.packetEpoch(packet), v.packet_epoch);
+    assert.equal(toHex(await c.open(key, v.packet_epoch, packet)), v.packet_inner);
+    const sealed = await c.seal(key, 7, hex(v.packet_inner));
+    assert.equal(c.packetEpoch(sealed), 7);
+    assert.equal(toHex(await c.open(key, 7, sealed)), v.packet_inner);
+    // Relabelled epoch: the AAD no longer matches
+    const relabelled = hex(v.packet);
+    relabelled[3] ^= 1;
+    await assert.rejects(c.open(key, v.packet_epoch ^ 1, relabelled));
+    await assert.rejects(c.open(key, v.packet_epoch + 1, packet));
     const forged = hex(v.packet);
-    forged[20] ^= 1;
-    await assert.rejects(c.open(key, forged));
+    forged[24] ^= 1;
+    await assert.rejects(c.open(key, v.packet_epoch, forged));
+    assert.equal(c.packetEpoch(packet.slice(0, c.MIN_PACKET - 1)), null);
+});
+
+test('strict base64 lengths', () => {
+    const ct = hex(v.kem_ct);
+    const b64 = c.toB64(ct);
+    assert.equal(b64.length, 2092);
+    assert.deepEqual(c.fromB64Exact(b64, c.KEM_KEY_LEN), ct);
+    assert.equal(c.fromB64Exact(b64.slice(4), c.KEM_KEY_LEN), null);
+    assert.equal(c.fromB64Exact(`${b64}AAAA`, c.KEM_KEY_LEN), null);
+    assert.equal(c.fromB64Exact(`!${b64.slice(1)}`, c.KEM_KEY_LEN), null);
+    assert.equal(c.fromB64Exact(42, c.KEM_KEY_LEN), null);
 });
 
 test('base64url of the QR link', () => {
     const raw = c.fromB64(v.desktop_public);
+    assert.equal(b64url(raw).length, 130);
     assert.deepEqual(c.fromB64url(b64url(raw)), raw);
 });
 
 test('base64url round trip, no padding', () => {
-    for (const len of [1, 2, 3, 16, 65]) {
+    for (const len of [1, 2, 3, 16, 97]) {
         const bytes = Uint8Array.from({ length: len }, (_, i) => (i * 37 + 251) % 256);
         assert.equal(c.toB64url(bytes), b64url(bytes));
         assert.deepEqual(c.fromB64url(c.toB64url(bytes)), bytes);

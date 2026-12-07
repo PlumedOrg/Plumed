@@ -5,7 +5,9 @@
 
 // Mirror of PROTOCOL_VERSION (protocol/src/lib.rs), pinned by test-vectors.json.
 // Bump it with any wire, crypto or pairing change.
-export const PROTOCOL_VERSION = '5.0.0';
+export const PROTOCOL_VERSION = '6.0.0';
+// Mirror of SUITE (protocol/src/lib.rs): the key exchange, part of the HKDF salt.
+export const SUITE = 'P384+MLKEM1024';
 
 export const OP = Object.freeze({
     START: 1,

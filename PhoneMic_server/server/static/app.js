@@ -1,12 +1,14 @@
 // Phone page of the Plumed remote microphone.
 //
 // The QR code opens {origin}/#{room}.{phone secret}.{desktop public key}.{pairing secret}.
-// The phone sends its own public key, its inbox tag and a proof that it read
-// the pairing secret in a "hello", the desktop user confirms with a click,
-// then every frame is AES-GCM encrypted:
-// IV || AES-GCM(seq || op || payload). The relay never sees the key.
+// The phone sends its own P-384 public key, its ML-KEM-1024 key, its inbox
+// tag and a proof that it read the pairing secret in a "hello", the desktop
+// user confirms with a click, the desktop answers with its ML-KEM ciphertext
+// (in clear) then every frame is AES-GCM encrypted:
+// epoch || IV || AES-GCM(seq || op || payload). The relay never sees the keys.
 
 import { OP, sealInner, openInner, parseRoom, parseAck } from './wire.js';
+import { ml_kem1024 } from './noble-ml-kem1024.js';
 import { Outbox } from './outbox.js';
 import * as crypto from './crypto.js';
 import { Relay } from './relay.js';
@@ -31,8 +33,12 @@ const session = {
     relay: null,
     // Random name of the inbox this phone polls
     inbox: null,
-    // {send, recv} AES keys, non-extractable, kept in IndexedDB once bound (store.js)
-    keys: null,
+    // Chain states of each direction (crypto.chainState), kept in IndexedDB once bound (store.js)
+    send: null,
+    recv: null,
+    // While pairing: what the keys derive from, and our ML-KEM secret key
+    // {sharedX, pairingSecret, desktopRaw, phoneRaw, ek, dk, ct}
+    pairing: null,
     // The private room once bound: {room, secret}
     room: null,
     expiresAt: 0,
@@ -126,7 +132,7 @@ function sendOp(op, payload) {
             session.seqLimit = session.seqOut + store.SEQ_BLOCK;
             await persist();
         }
-        const packet = await crypto.seal(session.keys.send, sealInner(session.seqOut, op, payload));
+        const packet = await crypto.seal(session.send.key, session.send.epoch, sealInner(session.seqOut, op, payload));
         session.outbox.add(session.seqOut, packet, Date.now());
         session.relay.send([{ binary: packet }]);
     });
@@ -136,12 +142,13 @@ function sendOp(op, payload) {
 async function onFrames(frames) {
     for (const frame of frames) {
         if (frame.text !== undefined) {
-            onText(frame.text);
+            await onText(frame.text);
             continue;
         }
+        if (session.recv === null) continue; // no ML-KEM ciphertext yet
         let plain;
         try {
-            plain = await crypto.open(session.keys.recv, frame.binary);
+            plain = await crypto.open(session.recv.key, session.recv.epoch, frame.binary);
         } catch {
             continue; // for another phone of the same room, or forged
         }
@@ -173,8 +180,8 @@ async function onFrames(frames) {
     }
 }
 
-/** The only unencrypted answer: our hello used an old QR code. */
-function onText(text) {
+/** The unencrypted answers: the desktop's ML-KEM ciphertext, or our hello used an old QR code. */
+async function onText(text) {
     if (session.bound) return;
     let msg;
     try {
@@ -187,6 +194,9 @@ function onText(text) {
         case 'stale':
             fail('stale');
             break;
+        case 'kem':
+            await onKem(msg.ct);
+            break;
         default:
             break;
     }
@@ -195,8 +205,9 @@ function onText(text) {
 function parseLink() {
     const parts = location.hash.replace(/^#/, '').split('.');
     if (parts.length !== 4 || parts.some((p) => p.length === 0)) return null;
+    let link;
     try {
-        return {
+        link = {
             room: parts[0],
             secret: parts[1],
             desktopRaw: crypto.fromB64url(parts[2]),
@@ -205,14 +216,17 @@ function parseLink() {
     } catch {
         return null;
     }
+    // Curve membership is checked by the ECDH itself
+    if (link.desktopRaw.length !== crypto.PUBLIC_KEY_LEN || link.desktopRaw[0] !== 4) return null;
+    return link;
 }
 
 async function pair(desktopRaw, pairingSecret) {
     const mine = await crypto.generateKeyPair();
-    const shared = await crypto.sharedSecret(mine.privateKey, desktopRaw);
-    const ikm = crypto.concat(shared, pairingSecret);
-    session.keys = await crypto.phoneKeys(ikm, desktopRaw, mine.publicRaw);
-    const proof = await crypto.helloProof(ikm, desktopRaw, mine.publicRaw);
+    const sharedX = await crypto.sharedSecret(mine.privateKey, desktopRaw);
+    const kem = ml_kem1024.keygen();
+    session.pairing = { sharedX, pairingSecret, desktopRaw, phoneRaw: mine.publicRaw, ek: kem.publicKey, dk: kem.secretKey, ct: null };
+    const proof = await crypto.helloProof(sharedX, pairingSecret, desktopRaw, mine.publicRaw, kem.publicKey);
     session.publicB64 = crypto.toB64(mine.publicRaw);
     const hello = {
         type: 'hello',
@@ -220,9 +234,30 @@ async function pair(desktopRaw, pairingSecret) {
         to: crypto.toB64(desktopRaw),
         inbox: session.inbox,
         proof: crypto.toB64url(proof),
+        ek: crypto.toB64(kem.publicKey),
     };
     session.relay.send([{ text: JSON.stringify(hello) }]);
     show('pairing');
+}
+
+/**
+ * The desktop's ML-KEM ciphertext, sent in clear before BOUND or DENIED (and
+ * again with each resent BOUND): derives the keys. Anyone in the room could
+ * send a forged one, which only makes the next BOUND fail to open (the proof
+ * already authenticated our hello), so the latest distinct ciphertext wins.
+ */
+async function onKem(ctB64) {
+    const p = session.pairing;
+    const ct = crypto.fromB64Exact(ctB64, crypto.KEM_KEY_LEN);
+    if (p === null || ct === null || (p.ct !== null && ct.every((b, i) => b === p.ct[i]))) return;
+    let kemSecret;
+    try {
+        kemSecret = ml_kem1024.decapsulate(ct, p.dk);
+    } catch {
+        return;
+    }
+    p.ct = ct;
+    Object.assign(session, await crypto.phoneStates(p, ct, kemSecret));
 }
 
 /**
@@ -233,6 +268,8 @@ async function pair(desktopRaw, pairingSecret) {
 function bind(room) {
     if (room === null) return fail('closed');
     session.bound = true;
+    // The handshake secrets are no longer needed
+    session.pairing = null;
     session.room = room;
     session.expiresAt = Date.now() + store.LIFETIME_MS;
     session.seqLimit = session.seqOut + store.SEQ_BLOCK;
@@ -249,7 +286,10 @@ function persist() {
         room: session.room.room,
         secret: session.room.secret,
         inbox: session.inbox,
-        keys: session.keys,
+        keys: {
+            send: { epoch: session.send.epoch, chain: session.send.chain },
+            recv: { epoch: session.recv.epoch, chain: session.recv.chain },
+        },
         seqOut: session.seqLimit,
         seqIn: session.seqIn,
         expiresAt: session.expiresAt,
@@ -262,7 +302,8 @@ async function resume() {
     if (!store.resumable(record, Date.now())) return fail('no_link');
     Object.assign(session, {
         inbox: record.inbox,
-        keys: record.keys,
+        send: await crypto.chainState(crypto.PHONE_TO_DESKTOP, record.keys.send.epoch, record.keys.send.chain),
+        recv: await crypto.chainState(crypto.DESKTOP_TO_PHONE, record.keys.recv.epoch, record.keys.recv.chain),
         room: { room: record.room, secret: record.secret },
         expiresAt: record.expiresAt,
         bound: true,

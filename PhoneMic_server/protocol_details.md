@@ -18,13 +18,13 @@ Les routes HTTP, les codes de réponse et les limites du relais sont décrits da
 
 ## 0. Version
 
-Le protocole entier (format filaire, cryptographie, appairage) porte une version, `PROTOCOL_VERSION` dans `protocol/src/lib.rs` (actuellement `5.0.0`), reprise dans `wire.js` et dans `test-vectors.json`.
+Le protocole entier (format filaire, cryptographie, appairage) porte une version, `PROTOCOL_VERSION` dans `protocol/src/lib.rs` (actuellement `6.0.0`), reprise dans `wire.js` et dans `test-vectors.json`, ainsi que l'identifiant de la suite d'échange de clés, `SUITE` (`P384+MLKEM1024`).
 
-- Le relais la sert sur `GET /api/version` : `{"protocol": "5.0.0", "pages": [1, 2]}`, `pages` listant les versions de la page téléphone qu'il sert (voir ci-dessous).
+- Le relais la sert sur `GET /api/version` : `{"protocol": "6.0.0", "pages": [4]}`, `pages` listant les versions de la page téléphone qu'il sert (voir ci-dessous).
 - Avant d'ouvrir le moindre salon, Plumed la compare à la sienne et refuse toute différence (ou un `404`, relais antérieur au versionnage) avec le message : « Le relais utilise le protocole de chiffrement vX.Y.Z et notre version est vA.B.C : impossible de l'utiliser. La rétrocompatibilité du protocole n'est volontairement pas prise en charge, pour réduire la surface d'attaque. »
-- Elle fait partie du sel HKDF (section 4) : même un pair d'une autre version qui passerait la vérification ne pourrait rien déchiffrer.
+- Elle fait partie du sel HKDF avec la suite (section 4) : même un pair d'une autre version ou d'une autre suite qui passerait la vérification ne pourrait rien déchiffrer.
 
-Toute modification du protocole doit incrémenter la version et régénérer les vecteurs de test : `node protocol/gen-test-vectors.mjs protocol/test-vectors.json <version>`.
+Toute modification du protocole doit incrémenter la version et régénérer les vecteurs de test : `node protocol/gen-test-vectors.mjs protocol/test-vectors.json` (le script lit la version et la suite dans `protocol/src/lib.rs` ; il calcule P-384 avec Node `crypto` et ML-KEM-1024 avec la copie de noble que sert la page, si bien que les tests Rust vérifient aws-lc-rs contre elle).
 
 ### Version de la page
 
@@ -70,22 +70,26 @@ Exemple : une trame texte `"hi"` suivie d'une trame binaire `[0xAB]` donne `00 0
 https://turn.plumed.fr/p/{version de page}/#{room}.{secret du téléphone}.{clé publique de l'ordinateur}.{secret d'appairage}
 ```
 
-La clé publique est un point P-256 non compressé (65 octets, préfixe `0x04`), le secret d'appairage 32 octets aléatoires, tous deux encodés en base64url sans remplissage. Le secret d'appairage change en même temps que la clé. Tout est dans le fragment (`#`), donc jamais envoyé au serveur. La page retire le fragment de la barre d'adresse dès qu'elle l'a lu.
+La clé publique est un point P-384 non compressé (97 octets, préfixe `0x04`, 130 caractères), le secret d'appairage 32 octets aléatoires (43 caractères), tous deux encodés en base64url sans remplissage. Le lien fait environ 245 caractères (QR code version 11, 61 x 61 modules, correction d'erreur M). Le secret d'appairage change en même temps que la clé. Tout est dans le fragment (`#`), donc jamais envoyé au serveur. La page retire le fragment de la barre d'adresse dès qu'elle l'a lu.
 
 ## 4. Cryptographie
 
-- Échange de clés : ECDH P-256. Chaque côté génère une paire éphémère ; côté ordinateur, une clé ne sert qu'à une seule poignée de main.
-- Dérivation : HKDF-SHA256 avec
-  - IKM = coordonnée x du secret partagé (32 octets) `||` secret d'appairage du QR code (32 octets),
-  - sel = UTF-8 `Plumed-RemoteMic-{version}`, par exemple `Plumed-RemoteMic-5.0.0`,
-  - info = `label || clé publique de l'ordinateur (65) || clé publique du téléphone (65)`,
-  - label = `phone-to-desktop`, `desktop-to-phone` ou `hello-proof`,
-  - L = 32 octets.
+Suite `P384+MLKEM1024` : échange de clés hybride, ECDH P-384 combiné à ML-KEM-1024 (FIPS 203, résistant à un ordinateur quantique). Les clés restent secrètes tant que l'un des deux tient. Côté ordinateur : `aws-lc-rs` ; côté téléphone : WebCrypto pour P-384 et `@noble/post-quantum` 0.7.1 (copie embarquée, `server/static/noble-ml-kem1024.js`) pour ML-KEM-1024.
 
-  Une clé par sens, liée aux deux clés publiques : un paquet ne peut être ni renvoyé à son expéditeur ni rejoué dans un autre appairage. Le label `hello-proof` donne la preuve du `hello` (section 6).
-- Paquet : `IV(12 octets aléatoires) || AES-256-GCM(clair) || tag(16)`.
+- ECDH P-384 : chaque côté génère une paire éphémère ; côté ordinateur, une clé ne sert qu'à une seule poignée de main. `x` = coordonnée x du secret partagé (48 octets).
+- ML-KEM-1024 : le téléphone génère une paire éphémère et envoie sa clé d'encapsulation `ek` (1568 octets) dans le `hello` ; l'ordinateur encapsule et renvoie le chiffré `ct` (1568 octets) en clair (message `kem`, section 6). `ss` = secret partagé ML-KEM (32 octets). L'ordinateur refuse une `ek` de mauvaise longueur ou dont un coefficient n'est pas réduit modulo q (contrôle d'entrée de FIPS 203).
+- Sel HKDF = UTF-8 `Plumed-RemoteMic-{version}|{suite}`, soit `Plumed-RemoteMic-6.0.0|P384+MLKEM1024`.
+- Preuve du `hello` = HKDF-SHA256(sel, IKM = `x || secret d'appairage`, info = `"hello-proof" || clé publique de l'ordinateur (97) || clé publique du téléphone (97) || SHA-256(ek)`, L = 32). Elle prouve la lecture du QR code et engage la clé ML-KEM : le relais ne peut pas la remplacer par la sienne.
+- Transcript `T` = SHA-256(`clé publique de l'ordinateur || clé publique du téléphone || ek || ct`).
+- Une chaîne de clés par sens (`direction` = `phone-to-desktop` ou `desktop-to-phone`) :
+  - `chain_0` = HKDF-SHA256(sel, IKM = `x || ss || secret d'appairage`, info = `direction || T`, L = 32) ;
+  - `chain_{n+1}` = HKDF-SHA256(sel vide, IKM = `chain_n`, info = UTF-8 `{sel}|{direction}|chain|{n}`, L = 32) ;
+  - `key_n` = HKDF-SHA256(sel vide, IKM = `chain_n`, info = UTF-8 `{sel}|{direction}|{n}`, L = 32), la clé AES-256-GCM de l'époque `n`.
 
-Le secret d'appairage ne passe jamais par le relais (il est dans le fragment). Sans lui, le relais ne peut ni se faire passer pour un téléphone (preuve invalide) ni s'interposer entre les deux (clés impossibles à dériver) : aucun code n'a besoin d'être comparé à l'écran.
+  Une chaîne par sens, liée à toute la poignée de main : un paquet ne peut être ni renvoyé à son expéditeur ni rejoué dans un autre appairage.
+- Paquet : `époque(u32 big-endian, 4 octets) || IV(12 octets aléatoires) || AES-256-GCM(clair) || tag(16)`, l'époque en clair étant authentifiée comme donnée associée (AAD) : au moins 41 octets avec un clair vide de payload.
+
+Le secret d'appairage ne passe jamais par le relais (il est dans le fragment). Sans lui, le relais ne peut ni se faire passer pour un téléphone (preuve invalide) ni s'interposer entre les deux (clés impossibles à dériver) : aucun code n'a besoin d'être comparé à l'écran. ML-KEM protège en plus le trafic enregistré aujourd'hui contre un futur ordinateur quantique capable de casser P-384, à condition que le secret d'appairage (dans le QR code) n'ait pas fuité.
 
 ## 5. Clair d'un paquet chiffré
 
@@ -132,15 +136,15 @@ Le dernier octet du START donne le codec de l'enregistrement : `0` PCM mono s16l
 
 ## 6. Messages texte (non chiffrés)
 
-Seuls deux messages circulent en clair, avant qu'une clé existe :
+Seuls trois messages circulent en clair, avant qu'une clé existe :
 
 - téléphone -> ordinateur, dans la boîte de l'ordinateur du salon d'accueil :
 
   ```json
-  {"type": "hello", "key": "<clé publique du téléphone>", "to": "<clé publique de l'ordinateur>", "inbox": "<tag>", "proof": "<preuve>"}
+  {"type": "hello", "key": "<clé publique du téléphone>", "to": "<clé publique de l'ordinateur>", "inbox": "<tag>", "proof": "<preuve>", "ek": "<clé ML-KEM du téléphone>"}
   ```
 
-  Les clés sont ici en base64 standard (65 octets, préfixe `0x04`). `to` indique quel QR code le téléphone a scanné. `proof` est la sortie HKDF de label `hello-proof` (32 octets, base64url) : l'ordinateur la compare en temps constant et ignore en silence un `hello` dont la preuve est fausse (la clé du QR code est tout de même consommée).
+  Les clés sont ici en base64 standard (P-384 : 97 octets, préfixe `0x04`, 132 caractères ; `ek` : 1568 octets, 2092 caractères), longueurs vérifiées avant décodage ; le `hello` fait environ 2,5 Ko (l'ordinateur ignore tout texte de plus de 4096 octets). `to` indique quel QR code le téléphone a scanné. `proof` est la preuve de la section 4 (32 octets, base64url) : l'ordinateur la compare en temps constant et ignore en silence un `hello` dont la preuve est fausse (la clé du QR code est tout de même consommée). Un `hello` sans `ek` valide est ignoré sans consommer la clé.
 - ordinateur -> téléphone :
 
   ```json
@@ -148,13 +152,20 @@ Seuls deux messages circulent en clair, avant qu'une clé existe :
   ```
 
   L'ordinateur n'a pas (ou plus) la clé privée correspondant à `to` : le QR code scanné est périmé. Seul le détenteur du secret de l'ordinateur peut écrire dans une boîte de téléphone, un tiers ne peut donc pas forger ce message.
+- ordinateur -> téléphone, juste avant le BOUND (et avant chacun de ses renvois) ou le DENIED :
+
+  ```json
+  {"type": "kem", "to": "<clé publique du téléphone>", "ct": "<chiffré ML-KEM>"}
+  ```
+
+  `ct` en base64 standard (1568 octets, 2092 caractères, longueur vérifiée avant décodage). Le téléphone en dérive les clés (section 4) puis oublie sa clé privée ML-KEM une fois le BOUND reçu. Il ne recalcule les clés que pour un `ct` différent du précédent. Un `ct` forgé (par le relais) ne fait qu'empêcher le BOUND de s'ouvrir : déni de service, que le relais peut de toute façon obtenir en retenant les messages. REPLACED n'en a pas besoin (le téléphone remplacé a déjà ses clés).
 
 ## 7. Déroulement
 
 1. L'ordinateur crée le salon d'accueil (`POST /api/rooms`), génère une paire de clés et affiche le QR code.
-2. Le téléphone ouvre le lien, génère sa paire de clés et son `tag`, envoie `hello` avec sa preuve, puis lit sa boîte `/phone/{tag}`. Il invite à confirmer sur l'ordinateur.
-3. L'ordinateur reçoit le `hello` et vérifie la preuve : le téléphone devient **candidat** (60 s pour confirmer). La clé du QR code étant consommée, une nouvelle paire est générée et le QR code change ; un `hello` adressé à l'ancienne clé reçoit `stale`.
-4. L'utilisateur confirme sur l'ordinateur (un clic : chaque nouveau téléphone doit être accepté). L'ordinateur ouvre un salon privé et envoie, dans la boîte du téléphone du salon d'accueil, un BOUND chiffré qui le désigne (renvoyé toutes les 2 s, 5 fois, au cas où un vieil onglet lisant la même boîte avalerait le premier). En cas de refus ou d'expiration : DENIED.
+2. Le téléphone ouvre le lien, génère ses paires de clés (P-384 et ML-KEM-1024) et son `tag`, envoie `hello` avec sa preuve et sa clé ML-KEM, puis lit sa boîte `/phone/{tag}`. Il invite à confirmer sur l'ordinateur.
+3. L'ordinateur reçoit le `hello`, vérifie la preuve et encapsule vers la clé ML-KEM : le téléphone devient **candidat** (60 s pour confirmer). La clé du QR code étant consommée, une nouvelle paire est générée et le QR code change ; un `hello` adressé à l'ancienne clé reçoit `stale`.
+4. L'utilisateur confirme sur l'ordinateur (un clic : chaque nouveau téléphone doit être accepté). L'ordinateur ouvre un salon privé et envoie, dans la boîte du téléphone du salon d'accueil, le message `kem` puis un BOUND chiffré qui le désigne (les deux renvoyés toutes les 2 s, 5 fois, au cas où un vieil onglet lisant la même boîte avalerait le premier). En cas de refus ou d'expiration : `kem` puis DENIED.
 5. Le téléphone se déplace dans le salon privé, où il écrit dans `/desktop` et lit `/phone/{tag}` avec le secret reçu. L'ordinateur remplace alors le salon d'accueil : la photo d'un ancien QR code n'ouvre plus rien, et quiconque l'a photographié ne peut au plus qu'encombrer le salon d'accueil (8 boîtes de téléphone), jamais le téléphone appairé.
 6. Chaque enregistrement : START, AUDIO..., END (ou CANCEL). L'ordinateur acquitte (ACK), répond RECEIVED puis transcrit et colle le texte.
 7. Le QR code reste affiché : un nouveau téléphone qui le scanne et que l'utilisateur confirme remplace l'actuel, qui reçoit REPLACED.
