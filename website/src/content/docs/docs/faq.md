@@ -83,6 +83,12 @@ Oui. Activez **Paramètres > Avancé > API de transcription locale** : Plumed se
 
 Pas besoin de garder la fenêtre ouverte : `plumed serve` sert la même API sans interface, par exemple sur une machine sans écran ou au démarrage de la session (le réglage doit avoir été activé une fois). L'API n'écoute que sur l'ordinateur lui-même, jamais sur le réseau. Voir [API de transcription locale](/docs/fonctionnalites/api-locale/).
 
+## Les installateurs de Plumed sont-ils reproductibles ?
+
+Pas encore. Une compilation reproductible permet à n'importe qui de recompiler le code source et d'obtenir exactement le même fichier que l'installateur publié, octet par octet, ce qui prouve que l'installateur correspond bien au code. Plumed est construit avec [Tauri](https://tauri.app/), qui ne prend pas encore en charge les compilations reproductibles : deux compilations du même code donnent des fichiers légèrement différents (dates de compilation, ordre des fichiers intégrés).
+
+En attendant, le [code source](https://github.com/PlumedOrg/Plumed) est public et les installateurs sont compilés depuis ce code par GitHub Actions, dont les journaux de compilation sont publics.
+
 ## Comment participer ou améliorer Plumed ?
 
 De plusieurs façons, toutes utiles :
