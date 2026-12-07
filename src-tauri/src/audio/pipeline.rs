@@ -46,7 +46,7 @@ pub fn process_chunk(
     } else {
         samples
     };
-    if resampled.is_empty() {
+    if resampled.is_empty() || crate::audio::silence_gate::is_silent(&resampled) {
         return ChunkOutcome::Empty;
     }
     let resampled = prepare_for_transcription(app, resampled);
@@ -330,6 +330,9 @@ pub fn process_recording_from_samples(
     samples: Vec<f32>,
     trace: &mut StepTrace,
 ) -> Result<String> {
+    if crate::audio::silence_gate::is_silent(&samples) {
+        return Ok(String::new());
+    }
     // 1. Transcribe directly from samples
     let result = transcribe_samples_direct(app, prepare_for_transcription(app, samples))?;
     let raw_text = result.text;

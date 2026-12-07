@@ -7,7 +7,7 @@ use super::session::MeetingCore;
 use super::speakers::SpeakerTrack;
 use super::transcript::Line;
 use super::voices::VoiceTracker;
-use super::words::chunk_words;
+use super::words::{chunk_words, TimedWord};
 use crate::audio::chunking::ChunkJob;
 use crate::audio::helpers::resample;
 use crate::audio::pipeline::{
@@ -146,6 +146,32 @@ impl Meeting {
         Ok(())
     }
 
+    /// Transcribes one chunk and places its words on the meeting timeline.
+    fn transcribe_words(
+        app: &AppHandle,
+        audio: Vec<f32>,
+        chunk_start: f64,
+    ) -> Result<Vec<TimedWord>> {
+        let speed = slow_down_speed(app);
+        // the diarization above keeps the original audio, only the
+        // transcription hears the shortened pauses
+        let (shortened, cuts) = shorten_pauses_if_enabled(app, audio);
+        let input = pad_with_silence(&time_stretch(&shortened, speed), SAMPLE_RATE as u32);
+        let params = ParakeetInferenceParams {
+            timestamp_granularity: TimestampGranularity::Word,
+            ..Default::default()
+        };
+        let result = with_engine(app, |engine| engine.transcribe_samples(input, Some(params)))?
+            .map_err(|e| anyhow!("transcription failed: {e}"))?;
+        Ok(chunk_words(
+            &result.segments,
+            chunk_start,
+            INFERENCE_SILENCE_PAD_SECS as f64,
+            speed as f64,
+            &cuts,
+        ))
+    }
+
     fn add_chunk(
         &mut self,
         app: &AppHandle,
@@ -169,24 +195,11 @@ impl Meeting {
         }
         self.timeline += audio.len() - overlap;
 
-        let speed = slow_down_speed(app);
-        // the diarization above keeps the original audio, only the
-        // transcription hears the shortened pauses
-        let (shortened, cuts) = shorten_pauses_if_enabled(app, audio);
-        let input = pad_with_silence(&time_stretch(&shortened, speed), SAMPLE_RATE as u32);
-        let params = ParakeetInferenceParams {
-            timestamp_granularity: TimestampGranularity::Word,
-            ..Default::default()
+        // silence makes the model invent words, so it is not transcribed
+        let words = match crate::audio::silence_gate::is_silent(&audio) {
+            true => Vec::new(),
+            false => Self::transcribe_words(app, audio, chunk_start)?,
         };
-        let result = with_engine(app, |engine| engine.transcribe_samples(input, Some(params)))?
-            .map_err(|e| anyhow!("transcription failed: {e}"))?;
-        let words = chunk_words(
-            &result.segments,
-            chunk_start,
-            INFERENCE_SILENCE_PAD_SECS as f64,
-            speed as f64,
-            &cuts,
-        );
         debug!("Meeting chunk at {chunk_start:.1}s: {} words", words.len());
         self.core.add_chunk(
             words,

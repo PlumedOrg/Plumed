@@ -148,6 +148,9 @@ fn transcribe_samples(
     } else {
         samples.to_vec()
     };
+    if crate::audio::silence_gate::is_silent(&resampled) {
+        return None;
+    }
 
     let state = app.state::<AudioState>();
     let mut engine_guard = state.engine.lock();

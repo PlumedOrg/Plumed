@@ -8,6 +8,7 @@ pub mod pause_shortening;
 pub mod pipeline;
 pub mod recorder;
 pub mod short_context;
+pub mod silence_gate;
 pub mod sound;
 pub mod streaming;
 pub mod system_audio;

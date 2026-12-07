@@ -117,8 +117,8 @@ impl Biquad {
     }
 }
 
-/// Energy in dB of each 20 ms frame of the speech band.
-fn band_energies(samples: &[f32]) -> Vec<f32> {
+/// Energy in dB of each 20 ms frame of the speech band (16 kHz samples).
+pub(crate) fn band_energies(samples: &[f32]) -> Vec<f32> {
     let mut high = Biquad::new(true, 300.0);
     let mut low = Biquad::new(false, 3400.0);
     let filtered: Vec<f32> = samples
@@ -230,11 +230,11 @@ fn apply_cuts(samples: &[f32], ranges: &[(usize, usize)]) -> (Vec<f32>, CutMap) 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Deterministic noise in [-amp, amp].
-    fn noise(len: usize, amp: f32, seed: &mut u32) -> Vec<f32> {
+    pub(crate) fn noise(len: usize, amp: f32, seed: &mut u32) -> Vec<f32> {
         (0..len)
             .map(|_| {
                 *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -244,7 +244,7 @@ mod tests {
     }
 
     /// A 1 kHz tone (speech band) over the noise.
-    fn speech(len: usize, seed: &mut u32) -> Vec<f32> {
+    pub(crate) fn speech(len: usize, seed: &mut u32) -> Vec<f32> {
         let mut out = noise(len, 0.002, seed);
         for (i, s) in out.iter_mut().enumerate() {
             *s += 0.3 * (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / RATE as f32).sin();
@@ -252,7 +252,7 @@ mod tests {
         out
     }
 
-    fn secs(s: f32) -> usize {
+    pub(crate) fn secs(s: f32) -> usize {
         (s * RATE as f32) as usize
     }
 
