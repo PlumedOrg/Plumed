@@ -56,7 +56,7 @@ Deux de ces options s'appliquent en fait plus loin, ce qui est indiqué à côt�
 
 ## Erreurs résiduelles
 
-Même aidé, le modèle se trompe encore, et souvent de la même façon. Ces erreurs ont été relevées sur des milliers de termes médicaux passés au modèle, puis transformées en règles de correction (environ 45 000) : « veine la faxine », « veine lofaxine » ou « venlofaxine » deviennent « venlafaxine », « par acétamol » devient « paracétamol ».
+Même aidé, le modèle se trompe encore, et souvent de la même façon. Ces erreurs ont été relevées sur des milliers de termes médicaux passés au modèle, puis transformées en règles de correction (environ 47 000) : « veine la faxine », « veine lofaxine » ou « venlofaxine » deviennent « venlafaxine », « par acétamol » devient « paracétamol ».
 
 Les règles viennent du projet [UltiMed-ASR-FR-v2-regex-fixes](https://github.com/UltiMed-Org/UltiMed-ASR-FR-v2-regex-fixes), en plusieurs fichiers selon leur origine :
 
