@@ -1,5 +1,6 @@
 use crate::audio::chunking::{chunk_all, ChunkPipeline, ChunkText};
 use crate::audio::clean_recording::clean_transcription;
+use crate::audio::hallucination_filter::is_hallucination;
 use crate::audio::helpers::{read_wav_mono_native, resample};
 use crate::audio::short_context;
 use crate::audio::types::AudioState;
@@ -82,7 +83,7 @@ pub fn process_chunk(
     match transcribed {
         Ok(result) => {
             let trimmed = result.text.trim();
-            if trimmed.is_empty() {
+            if trimmed.is_empty() || is_hallucination(&result.word_confidences) {
                 ChunkOutcome::Empty
             } else {
                 // 4. Dictionary correction
@@ -335,6 +336,9 @@ pub fn process_recording_from_samples(
     }
     // 1. Transcribe directly from samples
     let result = transcribe_samples_direct(app, prepare_for_transcription(app, samples))?;
+    if is_hallucination(&result.word_confidences) {
+        return Ok(String::new());
+    }
     let raw_text = result.text;
 
     if raw_text.trim().is_empty() {

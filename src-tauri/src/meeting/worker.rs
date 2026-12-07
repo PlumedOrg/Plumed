@@ -9,6 +9,7 @@ use super::transcript::Line;
 use super::voices::VoiceTracker;
 use super::words::{chunk_words, TimedWord};
 use crate::audio::chunking::ChunkJob;
+use crate::audio::hallucination_filter::is_hallucination;
 use crate::audio::helpers::resample;
 use crate::audio::pipeline::{
     pad_with_silence, shorten_pauses_if_enabled, slow_down_speed, with_engine,
@@ -163,6 +164,9 @@ impl Meeting {
         };
         let result = with_engine(app, |engine| engine.transcribe_samples(input, Some(params)))?
             .map_err(|e| anyhow!("transcription failed: {e}"))?;
+        if is_hallucination(&result.word_confidences) {
+            return Ok(Vec::new());
+        }
         Ok(chunk_words(
             &result.segments,
             chunk_start,

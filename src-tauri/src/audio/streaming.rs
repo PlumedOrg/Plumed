@@ -1,4 +1,5 @@
 use crate::audio::clean_recording::clean_transcription;
+use crate::audio::hallucination_filter::is_hallucination;
 use crate::audio::helpers::resample;
 use crate::audio::types::{AudioState, PreviewSnapshot};
 use crate::dictionary::{correct_transcription, sync_boost_words, Dictionary};
@@ -160,6 +161,7 @@ fn transcribe_samples(
     };
     sync_boost_words(engine, dictionary);
     match engine.transcribe_samples(resampled, Some(ParakeetInferenceParams::greedy())) {
+        Ok(result) if is_hallucination(&result.word_confidences) => None,
         Ok(result) => {
             let cleaned = clean_transcription(result.text.trim(), remove_hesitations);
             if cleaned.is_empty() {
