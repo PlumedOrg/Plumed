@@ -5,6 +5,7 @@ import { Terminal, TriangleAlert, FolderOpen } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/select';
 import { useTranslation } from '@/i18n';
 import { useLogLevelState } from './hooks/use-log-level-state';
+import { isSensitiveLogLevel } from './log-level.helpers';
 import { appLogDir } from '@tauri-apps/api/path';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { toast } from 'react-toastify';
@@ -20,13 +21,11 @@ const LOG_LEVELS = [
 
 const [OFF_LEVEL, ...VERBOSITY_LEVELS] = LOG_LEVELS;
 
-const SENSITIVE_LEVELS = new Set(['debug', 'trace']);
-
 export const LogLevelSettings = () => {
     const { t } = useTranslation();
     const { logLevel, setLogLevel } = useLogLevelState();
 
-    const isSensitiveLevel = SENSITIVE_LEVELS.has(logLevel);
+    const isSensitiveLevel = isSensitiveLogLevel(logLevel);
     const isLoggingDisabled = logLevel === OFF_LEVEL.value;
 
     const handleOpenLogFolder = async () => {

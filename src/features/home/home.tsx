@@ -11,6 +11,7 @@ import { MicDisconnectedBanner } from './mic-disconnected-banner/mic-disconnecte
 import { MedicalDataPrompt } from '../onboarding/medical-data-prompt/medical-data-prompt';
 import { MeetingBackupPrompt } from '../meeting/meeting-backup-prompt/meeting-backup-prompt';
 import { HomeInput } from './home-input/home-input';
+import { LogLevelWarning } from '../log-level-warning/log-level-warning';
 import { usePhoneMicChoice } from '../extensions/remote-mic/hooks/use-phone-mic-choice';
 import { PhoneMicDialogs } from '../extensions/remote-mic/phone-mic-dialogs/phone-mic-dialogs';
 import { NoMicrophonePrompt } from '../extensions/remote-mic/no-microphone-prompt/no-microphone-prompt';
@@ -27,6 +28,7 @@ export const Home = () => {
             </Page.Header>
             {isWayland && <WaylandCliOnboardingCard />}
             <MicDisconnectedBanner />
+            <LogLevelWarning />
             <MedicalDataPrompt />
             <MeetingBackupPrompt />
             <MedicalDataCheckFailureNotice />

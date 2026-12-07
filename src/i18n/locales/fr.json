@@ -887,5 +887,7 @@
     "2. Choose the downloaded files:": "2. Choisissez les fichiers téléchargés :",
     "Installed.": "Installé.",
     "Choose the files": "Choisir les fichiers",
-    "Medical and dictation rules": "Règles médicales et de dictée"
+    "Medical and dictation rules": "Règles médicales et de dictée",
+    "Debug logs are on: what you dictate can be written to the log file on disk, which is never deleted automatically.": "Les journaux de débogage sont activés : ce que vous dictez peut être écrit dans le fichier journal sur le disque, qui n'est jamais effacé automatiquement.",
+    "Back to the Info level": "Revenir au niveau Info"
 }

@@ -12,6 +12,7 @@ import { MeetingControls } from './meeting-controls/meeting-controls';
 import { MeetingModelGate } from './meeting-model-gate/meeting-model-gate';
 import { MeetingStatusBar } from './meeting-status-bar/meeting-status-bar';
 import { MeetingTranscript } from './meeting-transcript/meeting-transcript';
+import { LogLevelWarning } from '@/features/log-level-warning/log-level-warning';
 
 // Plumed fork (written with Claude Code): the Réunion page, a meeting
 // transcript with its speakers, from the microphone, PhoneMic or a file.
@@ -32,6 +33,7 @@ export const MeetingPage = () => {
                 )}
                 badge={t('Experimental')}
             />
+            <LogLevelWarning />
             <MeetingModelGate>
                 <MeetingControls meeting={meeting} phone={phone} />
                 {/* The microphone level, as on Dicter, to see that the recording hears something.
