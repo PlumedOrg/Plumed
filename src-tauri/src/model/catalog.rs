@@ -107,8 +107,6 @@ const V1_DECODER_INT8: ModelFile = ModelFile {
     local_name: DECODER,
 };
 
-// TODO: the v2.1 sizes and SHA-256 come from the local release build of
-// 2026-12-03; check them against the files on the hub once the upload is done.
 const V2_1_DECODER_INT8: ModelFile = ModelFile {
     path: "int8/decoder_joint-model.int8.onnx",
     size: 18_203_490,
@@ -117,9 +115,11 @@ const V2_1_DECODER_INT8: ModelFile = ModelFile {
 };
 
 /// Every variant, in the order the UI lists them (the first available one
-/// is the default, see `recommended`). v1 comes first; v2.1 (the retrain that
-/// replaced v2, which often did much worse than v1) is experimental until it
-/// is benchmarked against v1, so it is listed last and warned about. A v2
+/// is the default, see `recommended`). v1 comes first and stays the default
+/// for now (maintainer's choice); v2.1 (the retrain that replaced v2, which
+/// often did much worse than v1) is a normal choice after it: on real
+/// dictation it makes fewer errors than v1 (WER 9.5 % against 11.3 %) and
+/// gets as many drug names right. A v2
 /// install ("ultra-int8", "ultra-w4a8") is no longer in the catalog, so it
 /// counts as no model installed. Every model uses the same medical data (rules
 /// mined from v2, see `MODEL_ID`).
@@ -168,7 +168,7 @@ pub const VARIANTS: &[Variant] = &[
         id: "ultra-v2.1-int8",
         family: &ULTRA_V2_1,
         name: "UltiMed v2.1 int8",
-        summary: "still being evaluated against v1",
+        summary: "the newer model, fewer errors in real dictation, needs about 2 GB of memory",
         files: &[
             ModelFile {
                 path: "int8/encoder-model.int8.onnx",
@@ -181,15 +181,14 @@ pub const VARIANTS: &[Variant] = &[
             VOCAB,
             CONFIG,
         ],
-        // TODO: true once ULTIMED_V2_1_ULTRA pins the uploaded revision.
-        available: false,
-        experimental: true,
+        available: true,
+        experimental: false,
     },
     Variant {
         id: "ultra-v2.1-w4a8",
         family: &ULTRA_V2_1,
         name: "UltiMed v2.1 w4a8",
-        summary: "still being evaluated against v1",
+        summary: "1.7x smaller download, 20% less memory, barely less accurate",
         files: &[
             ModelFile {
                 path: "w4a8/encoder-model.w4a8.onnx",
@@ -202,9 +201,8 @@ pub const VARIANTS: &[Variant] = &[
             VOCAB,
             CONFIG,
         ],
-        // TODO: true once ULTIMED_V2_1_ULTRA pins the uploaded revision.
-        available: false,
-        experimental: true,
+        available: true,
+        experimental: false,
     },
     // TODO: ONNX Runtime 1.31 runs the redux w2a8 encoder (1.23 refused its
     // 2-bit MatMulNBits), but it is kept off for its accuracy: on the 400
@@ -337,14 +335,15 @@ pub fn all_variants() -> impl Iterator<Item = &'static Variant> {
 const LOW_MEMORY: u64 = 8 << 30;
 
 /// The variant to preselect: the default (the first, tested available), or
-/// the lightest available one on a machine with less than `LOW_MEMORY` of
-/// RAM. Unknown RAM keeps the default.
+/// the lightest available one of the default's family on a machine with less
+/// than `LOW_MEMORY` of RAM. Unknown RAM keeps the default. Staying in the
+/// family keeps the default model: v2.1 w4a8 is one byte lighter than v1 w4a8.
 pub fn recommended(total_memory: Option<u64>) -> &'static Variant {
     let default = &VARIANTS[0];
     match total_memory {
         Some(total) if total < LOW_MEMORY => VARIANTS
             .iter()
-            .filter(|v| v.available && !v.experimental)
+            .filter(|v| v.available && !v.experimental && v.family.id == default.family.id)
             .min_by_key(|v| v.total_size())
             .unwrap_or(default),
         _ => default,
@@ -448,5 +447,18 @@ mod tests {
         assert_eq!(recommended(Some(4 << 30)).id, "ultra-v1-w4a8");
         // What an 8 GB laptop reports.
         assert_eq!(recommended(Some(7_700 << 20)).id, "ultra-v1-w4a8");
+    }
+
+    /// v2.1 is a normal choice but never preselected, even where its w4a8
+    /// (one byte lighter than v1's) would win on size.
+    #[test]
+    fn v2_1_is_offered_but_never_recommended() {
+        let v2_1: Vec<&Variant> = VARIANTS.iter().filter(|v| v.family.id == "ultra-v2.1").collect();
+        assert_eq!(v2_1.len(), 2);
+        assert!(v2_1.iter().all(|v| v.available && !v.experimental));
+        assert!(find("ultra-v2.1-w4a8").unwrap().total_size() < find("ultra-v1-w4a8").unwrap().total_size());
+        for memory in [None, Some(2 << 30), Some(LOW_MEMORY - 1), Some(64 << 30)] {
+            assert_eq!(recommended(memory).family.id, "ultra-v1", "{memory:?}");
+        }
     }
 }

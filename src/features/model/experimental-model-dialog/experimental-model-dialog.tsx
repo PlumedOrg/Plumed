@@ -11,7 +11,8 @@ interface ExperimentalModelDialogProps {
 }
 
 // Plumed fork (written with Claude Code): the warning shown when an
-// experimental model (UltiMed v2.1) is picked in the model chooser.
+// experimental model (a redux build, none available for now) is picked in the
+// model chooser.
 export const ExperimentalModelDialog = ({ name, onKeep, onChooseAnyway }: ExperimentalModelDialogProps) => {
     const { t } = useTranslation();
     return (

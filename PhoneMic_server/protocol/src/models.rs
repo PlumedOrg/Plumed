@@ -13,8 +13,8 @@ pub struct ModelRepo {
     pub revision: &'static str,
 }
 
-/// UltiMed v1, "ultra" family (int8 and w4a8 encoders): the default while
-/// v2.1 is still being evaluated.
+/// UltiMed v1, "ultra" family (int8 and w4a8 encoders): the default for now
+/// (maintainer's choice), v2.1 is offered next to it.
 pub const ULTIMED_V1_ULTRA: ModelRepo = ModelRepo {
     repo: "Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v1-onnx",
     revision: "ce5160b5dcc9481fae31a98c3ae0e94c6f12326d",
@@ -29,12 +29,11 @@ pub const ULTIMED_V2_ULTRA: ModelRepo = ModelRepo {
 };
 
 /// UltiMed v2.1, "ultra" family (int8 and w4a8 encoders): the retrain that
-/// replaces v2, experimental until it is benchmarked against v1.
+/// replaced v2 (v1's training recipe on v2's audio, released 2026-12-07), a
+/// normal choice next to the v1 default.
 pub const ULTIMED_V2_1_ULTRA: ModelRepo = ModelRepo {
     repo: "Olicorne/parakeet-tdt-0.6b-v3-ultra-UltiMed-v2.1-onnx",
-    // TODO: pin the commit of the finished v2.1 upload. Until then the catalog
-    // marks the v2.1 variants unavailable, so nothing downloads this revision.
-    revision: "0000000000000000000000000000000000000000",
+    revision: "ee5e90c4632812b53fadf8ec89e6e89dcc30c236",
 };
 
 /// UltiMed v2, "redux" family (experimental, w2a8 encoder).

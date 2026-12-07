@@ -706,7 +706,7 @@
     "The text it is replaced by": "Le texte qui la remplace",
     "Importing text template changes...": "Importation des modifications des textes types...",
     "Late PhoneMic transcript: saved in the history, not pasted": "Transcription PhoneMic arrivée en retard : conservée dans l'historique, non collée",
-    "still being evaluated against v1": "encore en cours d'évaluation face à la v1",
+    "the newer model, fewer errors in real dictation, needs about 2 GB of memory": "le modèle plus récent, moins d'erreurs en dictée réelle, demande environ 2 Go de mémoire",
     "(EXPERIMENTAL)": "(EXPÉRIMENTAL)",
     "Experimental model": "Modèle expérimental",
     "{{name}} is experimental and still being evaluated. Stick to UltiMed v1 unless you want to try it.": "{{name}} est expérimental et encore en cours d'évaluation. Restez sur UltiMed v1, sauf si vous voulez l'essayer.",
