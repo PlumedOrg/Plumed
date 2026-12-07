@@ -31,7 +31,7 @@ fn read_history(app: &AppHandle) -> Result<HistoryData> {
 fn write_history(app: &AppHandle, data: &HistoryData) -> Result<()> {
     let path = get_history_file_path(app)?;
     let content = serde_json::to_string_pretty(data)?;
-    fs::write(path, content)?;
+    crate::utils::atomic_file::write_atomic(&path, content)?;
     Ok(())
 }
 

@@ -4,6 +4,7 @@
 
 use super::manifest::{self, parse_signed, Manifest, ManifestFile};
 use super::{SetError, Spec};
+use crate::utils::atomic_file::write_atomic;
 use crate::utils::verified_file::{VerifiedFile, VerifyError};
 use log::warn;
 use serde::{Deserialize, Serialize};
@@ -38,9 +39,7 @@ pub fn write_active(dir: &Path, version: &str) -> Result<(), String> {
         version: version.to_string(),
     })
     .map_err(|e| e.to_string())?;
-    let tmp = dir.join(format!("{ACTIVE_FILE}.tmp"));
-    fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, dir.join(ACTIVE_FILE)).map_err(|e| e.to_string())
+    write_atomic(&dir.join(ACTIVE_FILE), json).map_err(|e| e.to_string())
 }
 
 /// The files of the set in `set_dir`, after checking the manifest signature

@@ -1,3 +1,4 @@
+pub mod atomic_file;
 pub mod enigo_session;
 pub mod http;
 pub mod log_watchdog;

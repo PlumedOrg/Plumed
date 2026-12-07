@@ -12,6 +12,7 @@
 //! runs after a download and on "Vérifier".
 
 use super::catalog::{self, Variant};
+use crate::utils::atomic_file::write_atomic;
 use crate::utils::verified_file::file_sha256;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -168,12 +169,6 @@ pub fn remove_stale(root: &Path) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, path)
 }
 
 fn remove_if_present(path: &Path) -> io::Result<()> {

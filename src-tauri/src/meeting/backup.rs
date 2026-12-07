@@ -411,11 +411,9 @@ impl Backup {
     /// Written aside then renamed, so a crash leaves the previous version.
     fn write(&self, name: &str, value: &impl Serialize) {
         let path = self.dir.join(name);
-        let tmp = self.dir.join(format!("{name}.tmp"));
         let written = serde_json::to_vec(value)
             .map_err(std::io::Error::other)
-            .and_then(|json| std::fs::write(&tmp, json))
-            .and_then(|()| std::fs::rename(&tmp, &path));
+            .and_then(|json| crate::utils::atomic_file::write_atomic(&path, json));
         if let Err(e) = written {
             warn!("Meeting backup: cannot save {path:?}: {e}");
         }
