@@ -1,5 +1,6 @@
-import { Bug, CheckCircle2, Copy, Loader2, Mail, TriangleAlert, XCircle } from 'lucide-react';
+import { Bug, CheckCircle2, Copy, Loader2, Mail, XCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { WarningNote } from '@/components/warning-note';
 import { useTranslation } from '@/i18n';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog';
 import { Page } from '@/components/page';
@@ -75,19 +76,14 @@ export const BugReportDialog = ({ open, onOpenChange }: BugReportDialogProps) =>
                     </DialogDescription>
                 </DialogHeader>
 
-                <div
-                    className="flex gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-500"
-                    role="note"
-                    data-testid="bug-report-no-patient-data"
-                >
-                    <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
+                <WarningNote data-testid="bug-report-no-patient-data">
                     <span>
                         <strong>{t('Never include patient data.')}</strong>{' '}
                         {t(
                             'No patient names, birth dates or dictated text, even in a screenshot: GitHub issues are public and email is not secure for health data.'
                         )}
                     </span>
-                </div>
+                </WarningNote>
 
                 {loading && (
                     <Typography.Paragraph className="flex items-center gap-2">

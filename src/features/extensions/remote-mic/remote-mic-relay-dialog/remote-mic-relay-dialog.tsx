@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Lock, Server, TriangleAlert } from 'lucide-react';
+import { Lock, Server } from 'lucide-react';
 import { toast } from 'react-toastify';
 import clsx from 'clsx';
+import { WarningNote } from '@/components/warning-note';
 import { useTranslation } from '@/i18n';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog';
 import { ExternalLink } from '@/components/external-link';
@@ -109,15 +110,14 @@ export const RemoteMicRelayDialog = ({ open, onCancel, onConfirmed }: RemoteMicR
                         )}
                     </span>
                 </div>
-                <div className="flex gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-500">
-                    <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <WarningNote>
                     <span>
                         {t(
                             'The relay is not an HDS server (certified health data host). PhoneMic is an experimental feature: avoid sending sensitive content through it.'
                         )}{' '}
                         <ExternalLink href={HDS_INFO_URL}>{t('What is HDS?')}</ExternalLink>
                     </span>
-                </div>
+                </WarningNote>
 
                 <DialogFooter>
                     <Page.SecondaryButton onClick={onCancel} data-testid="remote-mic-relay-cancel">

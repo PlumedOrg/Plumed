@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { relaunch } from '@tauri-apps/plugin-process';
-import { FolderOpen, Loader2, TriangleAlert } from 'lucide-react';
+import { FolderOpen, Loader2 } from 'lucide-react';
 import { Button } from '@/components/button';
 import { ErrorLines } from '@/components/error-lines';
+import { WarningNote } from '@/components/warning-note';
 import { useTranslation } from '@/i18n';
 import { appUpdateOfflineErrorParts, fileName } from '../app-update.helpers';
 import { useAppUpdateOffer } from '../hooks/use-app-update-offer';
@@ -106,17 +107,13 @@ export const OfflineAppUpdateForm = () => {
                 {t('Skip the signature check (not recommended)')}
             </label>
             {skipSignature && (
-                <div
-                    className="flex gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-500"
-                    role="note"
-                >
-                    <TriangleAlert className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden />
+                <WarningNote>
                     <span>
                         {t(
                             'Nothing then proves the file comes from Plumed. Use only an installer from the Plumed releases page.'
                         )}
                     </span>
-                </div>
+                </WarningNote>
             )}
             <Button
                 size="sm"

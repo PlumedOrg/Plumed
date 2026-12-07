@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { MicOff, TriangleAlert } from 'lucide-react';
+import { MicOff } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog';
 import { Page } from '@/components/page';
+import { WarningNote } from '@/components/warning-note';
 import { useTranslation } from '@/i18n';
 
 // Plumed fork (written with Claude Code): when no microphone is found, the
@@ -49,10 +50,9 @@ export const NoMicrophonePrompt = ({ onUsePhone }: { onUsePhone: () => void }) =
                         )}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="flex gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-500">
-                    <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <WarningNote>
                     <span>{t('PhoneMic is an experimental feature: avoid sending sensitive content through it.')}</span>
-                </div>
+                </WarningNote>
                 <p className="text-sm">
                     {t(
                         'Any cheap microphone works well with Plumed: a USB or headset microphone costs less than 5 euros online.'
