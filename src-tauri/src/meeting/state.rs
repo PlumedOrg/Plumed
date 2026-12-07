@@ -203,7 +203,15 @@ impl MeetingState {
                 *self.meeting.lock() = Some(Arc::new(Mutex::new(meeting)));
                 Ok(None)
             }
-            Some(Resume::Audio(path)) => self.start_file(app, &path),
+            Some(Resume::Audio(path)) => {
+                let started = self.start_file(app, &path);
+                // the file source holds the file open and reads on (Rust
+                // opens files with FILE_SHARE_DELETE on Windows), so nothing
+                // is left behind, even after a crash; that audio would never
+                // be offered again anyway, only the new meeting's backup is
+                backup::remove_file(&path);
+                started
+            }
             None => Err(anyhow!("no meeting backup found")),
         }
     }

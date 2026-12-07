@@ -20,9 +20,15 @@ const AUDIO: &str = "audio.wav";
 const TEXT: &str = "transcript.json";
 const METADATA: &str = "meeting.json";
 const DIR_NAME: &str = "plumed-meeting-backup";
-/// The audio of a backup resumed without its transcript is moved here and
-/// transcribed again like a file.
-const RESUMED_AUDIO: &str = "plumed-meeting-resumed.wav";
+/// The audio of a backup resumed without its transcript is moved into this
+/// private folder of the temporary root and transcribed again like a file,
+/// then deleted as soon as it is open (`MeetingState::resume_backup`).
+const RESUMED_DIR: &str = "plumed-meeting-resumed";
+/// Where versions up to 1.9.6 left that audio, loose in the shared temporary
+/// folder and never deleted after reading: still cleaned up.
+const OLD_RESUMED_AUDIO: &str = "plumed-meeting-resumed.wav";
+/// Everything a temporary root can hold.
+const TEMP_ENTRIES: [&str; 3] = [DIR_NAME, RESUMED_DIR, OLD_RESUMED_AUDIO];
 const SAMPLE_RATE: u32 = 16000;
 
 /// What the settings ask to save.
@@ -163,11 +169,16 @@ fn delete_backups(app: &AppHandle) {
 /// Deletes every backup and the audio of a resumed one.
 pub fn delete(app: &AppHandle) {
     delete_backups(app);
-    for resumed in temp_roots().iter().map(|root| root.join(RESUMED_AUDIO)) {
-        if resumed.exists() {
-            if let Err(e) = std::fs::remove_file(&resumed) {
-                warn!("Meeting backup: cannot delete {resumed:?}: {e}");
-            }
+    for root in temp_roots() {
+        remove_dir(&root.join(RESUMED_DIR));
+        remove_file(&root.join(OLD_RESUMED_AUDIO));
+    }
+}
+
+pub(super) fn remove_file(path: &Path) {
+    if path.exists() {
+        if let Err(e) = std::fs::remove_file(path) {
+            warn!("Meeting backup: cannot delete {path:?}: {e}");
         }
     }
 }
@@ -192,7 +203,7 @@ fn last_written(path: &Path) -> Option<SystemTime> {
 fn remove_stale(roots: &[PathBuf], now: SystemTime, max_age: Duration) {
     for path in roots
         .iter()
-        .flat_map(|root| [root.join(DIR_NAME), root.join(RESUMED_AUDIO)])
+        .flat_map(|root| TEMP_ENTRIES.map(|name| root.join(name)))
     {
         let Some(written) = last_written(&path) else {
             continue;
@@ -291,13 +302,21 @@ pub fn take(app: &AppHandle) -> Result<Option<Resume>> {
             read_metadata(&found.dir),
         ))));
     }
-    let resumed = temp_root().join(RESUMED_AUDIO);
-    let audio = found.dir.join(AUDIO);
-    // a rename cannot cross volumes (persistent backup, temporary folder)
-    if std::fs::rename(&audio, &resumed).is_err() {
-        std::fs::copy(&audio, &resumed).context("cannot copy the backed up audio")?;
+    move_to_resumed(&found.dir.join(AUDIO), &temp_root().join(RESUMED_DIR))
+        .map(|resumed| Some(Resume::Audio(resumed)))
+}
+
+/// Moves the backed up `audio` into the private folder `dir` (the
+/// temporary root is shared by every account) and returns its new path.
+fn move_to_resumed(audio: &Path, dir: &Path) -> Result<PathBuf> {
+    crate::audio::helpers::ensure_private_dir(dir)?;
+    let resumed = dir.join(AUDIO);
+    // a rename cannot cross volumes (persistent backup, temporary folder);
+    // after a copy, the new meeting deletes the old backup when it starts
+    if std::fs::rename(audio, &resumed).is_err() {
+        std::fs::copy(audio, &resumed).context("cannot copy the backed up audio")?;
     }
-    Ok(Some(Resume::Audio(resumed)))
+    Ok(resumed)
 }
 
 impl Backup {
@@ -469,7 +488,9 @@ mod tests {
         for root in [&fresh, &old] {
             std::fs::create_dir_all(root.join(DIR_NAME)).unwrap();
             std::fs::write(root.join(DIR_NAME).join(TEXT), "[]").unwrap();
-            std::fs::write(root.join(RESUMED_AUDIO), "x").unwrap();
+            std::fs::write(root.join(OLD_RESUMED_AUDIO), "x").unwrap();
+            std::fs::create_dir_all(root.join(RESUMED_DIR)).unwrap();
+            std::fs::write(root.join(RESUMED_DIR).join(AUDIO), "x").unwrap();
         }
         let now = SystemTime::now();
         // seen from two days later, only `old` is passed: `fresh` is checked
@@ -477,9 +498,11 @@ mod tests {
         remove_stale(std::slice::from_ref(&fresh), now, day);
         remove_stale(std::slice::from_ref(&old), now + 2 * day, day);
         assert!(fresh.join(DIR_NAME).join(TEXT).exists());
-        assert!(fresh.join(RESUMED_AUDIO).exists());
+        assert!(fresh.join(OLD_RESUMED_AUDIO).exists());
+        assert!(fresh.join(RESUMED_DIR).join(AUDIO).exists());
         assert!(!old.join(DIR_NAME).exists());
-        assert!(!old.join(RESUMED_AUDIO).exists());
+        assert!(!old.join(OLD_RESUMED_AUDIO).exists());
+        assert!(!old.join(RESUMED_DIR).exists());
         // the root itself (the system temp folder) is left alone
         assert!(old.exists());
         for root in [fresh, old] {
@@ -526,6 +549,58 @@ mod tests {
         std::os::unix::fs::symlink(&target, &dir).unwrap();
         assert!(Backup::open_in(dir, ALL).is_err());
         assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resumed_audio_goes_to_a_private_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = scratch("resumed-private");
+        std::fs::create_dir_all(root.join(DIR_NAME)).unwrap();
+        let audio = root.join(DIR_NAME).join(AUDIO);
+        std::fs::write(&audio, "wav").unwrap();
+        let resumed = move_to_resumed(&audio, &root.join(RESUMED_DIR)).unwrap();
+        assert_eq!(resumed, root.join(RESUMED_DIR).join(AUDIO));
+        assert_eq!(std::fs::read_to_string(&resumed).unwrap(), "wav");
+        assert!(!audio.exists());
+        let mode = std::fs::metadata(root.join(RESUMED_DIR))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_planted_resumed_folder_is_refused() {
+        let root = scratch("resumed-planted");
+        let target = root.join("elsewhere");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(root.join(AUDIO), "wav").unwrap();
+        let dir = root.join(RESUMED_DIR);
+        std::os::unix::fs::symlink(&target, &dir).unwrap();
+        assert!(move_to_resumed(&root.join(AUDIO), &dir).is_err());
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resumed_audio_deleted_once_open_is_still_read_to_the_end() {
+        let root = scratch("resumed-read");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join(AUDIO);
+        let mut writer = WavWriter::create(&path, wav_spec()).unwrap();
+        for i in 0..SAMPLE_RATE * 3 {
+            writer.write_sample((i % 100) as i16).unwrap();
+        }
+        writer.finalize().unwrap();
+        let decoder = crate::audio::helpers::open_audio_file(&path).unwrap();
+        remove_file(&path);
+        assert!(!path.exists());
+        let samples: usize = crate::audio::helpers::mono_blocks(decoder, 1)
+            .map(|block| block.len())
+            .sum();
+        assert_eq!(samples, SAMPLE_RATE as usize * 3);
         let _ = std::fs::remove_dir_all(&root);
     }
 
