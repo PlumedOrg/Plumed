@@ -44,7 +44,10 @@ mod tests {
 
     /// Decoding benchmark harness: transcribes every 16 kHz mono wav listed
     /// (one path per line) in PLUMED_BENCH_WAVS and prints one
-    /// `HYP<TAB>path<TAB>text` line each. Optional boosting, combinable:
+    /// `HYP<TAB>path<TAB>text` line each (plus, with PLUMED_PRINT_PROBS=1,
+    /// `PROBS<TAB>path<TAB>word:confidence ...`, each word's lowest token
+    /// confidence).
+    /// Optional boosting, combinable:
     /// PLUMED_BOOST_WORDS_FILE (dictionary words, one per line) and
     /// PLUMED_BOOST_LIST (a ParakeetWeb phrase list). PLUMED_BEAM_WIDTH sets
     /// the beam (default: the app's final transcription width, 1 is greedy).
@@ -83,6 +86,7 @@ mod tests {
         }
         let speed: f32 = env("PLUMED_SPEED").map_or(1.0, |s| s.parse().expect("PLUMED_SPEED"));
         let shorten = env("PLUMED_SHORTEN_PAUSES").is_some_and(|v| v == "1");
+        let print_probs = env("PLUMED_PRINT_PROBS").is_some_and(|v| v == "1");
         let wavs = read(env("PLUMED_BENCH_WAVS").expect("PLUMED_BENCH_WAVS"));
         let start = std::time::Instant::now();
         for wav in wavs.lines() {
@@ -100,6 +104,14 @@ mod tests {
                 .transcribe_samples(pad_with_silence(&samples, 16000), Some(params.clone()))
                 .expect("transcribe");
             println!("HYP\t{}\t{}", wav, result.text);
+            if print_probs {
+                let words: Vec<String> = result
+                    .word_confidences
+                    .iter()
+                    .map(|(w, c)| format!("{w}:{c:.3}"))
+                    .collect();
+                println!("PROBS\t{}\t{}", wav, words.join(" "));
+            }
         }
         eprintln!("decoded in {:?}", start.elapsed());
     }
