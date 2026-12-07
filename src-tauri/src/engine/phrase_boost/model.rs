@@ -46,7 +46,8 @@ mod tests {
     /// (one path per line) in PLUMED_BENCH_WAVS and prints one
     /// `HYP<TAB>path<TAB>text` line each (plus, with PLUMED_PRINT_PROBS=1,
     /// `PROBS<TAB>path<TAB>word:confidence ...`, each word's lowest token
-    /// confidence).
+    /// confidence; with PLUMED_PRINT_WORDS=1, `WORDS<TAB>path<TAB>start-end:word ...`,
+    /// word times in seconds of the padded, stretched input).
     /// Optional boosting, combinable:
     /// PLUMED_BOOST_WORDS_FILE (dictionary words, one per line) and
     /// PLUMED_BOOST_LIST (a ParakeetWeb phrase list). PLUMED_BEAM_WIDTH sets
@@ -87,6 +88,10 @@ mod tests {
         let speed: f32 = env("PLUMED_SPEED").map_or(1.0, |s| s.parse().expect("PLUMED_SPEED"));
         let shorten = env("PLUMED_SHORTEN_PAUSES").is_some_and(|v| v == "1");
         let print_probs = env("PLUMED_PRINT_PROBS").is_some_and(|v| v == "1");
+        let print_words = env("PLUMED_PRINT_WORDS").is_some_and(|v| v == "1");
+        if print_words {
+            params.timestamp_granularity = crate::engine::types::TimestampGranularity::Word;
+        }
         let wavs = read(env("PLUMED_BENCH_WAVS").expect("PLUMED_BENCH_WAVS"));
         let start = std::time::Instant::now();
         for wav in wavs.lines() {
@@ -111,6 +116,14 @@ mod tests {
                     .map(|(w, c)| format!("{w}:{c:.3}"))
                     .collect();
                 println!("PROBS\t{}\t{}", wav, words.join(" "));
+            }
+            if print_words {
+                let words: Vec<String> = result
+                    .segments
+                    .iter()
+                    .map(|s| format!("{:.2}-{:.2}:{}", s.start, s.end, s.text.trim()))
+                    .collect();
+                println!("WORDS\t{}\t{}", wav, words.join(" "));
             }
         }
         eprintln!("decoded in {:?}", start.elapsed());
