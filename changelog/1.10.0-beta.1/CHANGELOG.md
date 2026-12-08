@@ -1,0 +1,12 @@
+# Plumed 1.10.0-beta.1 (2026-12-08)
+
+Changements depuis la 1.9.6 :
+
+- **Modèle UltiMed v2.1 proposé au choix** : la v2.1, qui remplace la v2, n'est plus marquée expérimentale et se choisit comme n'importe quel autre modèle (Paramètres > Modèle). Sur de la dictée réelle elle fait moins d'erreurs que la v1 (taux d'erreur de mots 9,5 % contre 11,3 %, anglais 5,7 % contre 7,4 %, noms de médicaments à égalité). La v1 reste le modèle par défaut pour l'instant.
+- **Corrections médicales enrichies** : environ 47 000 règles de correction (47 317), désormais apprises aussi sur les erreurs de la v2.1.
+- **Fini les « Yeah » et « Thank you » inventés** : un enregistrement silencieux (micro coupé, pièce calme) n'est plus transcrit, et une transcription très courte, peu sûre et faite uniquement des mots que le modèle invente à partir du bruit (« Thank you. », « Yeah. », « Oh. »...) est ignorée. Un « Aaaah » prolongé compte maintenant comme une hésitation. Les mots isolés réellement dictés, comme un nom de médicament, sont conservés.
+- **PhoneMic : chiffrement résistant aux ordinateurs quantiques** : l'échange de clés entre le téléphone et Plumed combine maintenant une courbe elliptique (P-384) et une méthode post-quantique (ML-KEM-1024), et les clés sont renouvelées toutes les 5 minutes, pour qu'une clé dérobée plus tard ne permette pas de relire l'audio plus ancien. Le QR code est un peu plus grand. Les versions précédentes de Plumed ne peuvent plus se connecter au nouveau relais : mettez Plumed à jour pour utiliser PhoneMic.
+- **Journaux de débogage** : un avertissement s'affiche sur les pages Dicter et Réunion lorsque le niveau des journaux est « debug » ou « trace », car les mots dictés peuvent alors être écrits dans le fichier journal, avec un bouton pour revenir au niveau normal.
+- **Presse-papiers** : le contenu précédent du presse-papiers est restauré même si le collage a échoué, et les transcriptions sont marquées pour être ignorées par les historiques du presse-papiers (historique de Windows, gestionnaires macOS et Linux X11 qui respectent ces marqueurs).
+- **Sauvegarde de la réunion** : un avertissement indique combien de temps une sauvegarde activée peut survivre à Plumed selon son emplacement, et l'audio d'une sauvegarde reprise sans sa transcription est placé dans un dossier privé puis supprimé dès son ouverture.
+- **Historique** : l'historique enregistré sur le disque (option « Persistance de l'historique ») ne peut plus être tronqué par un plantage pendant son écriture.

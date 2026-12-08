@@ -3321,7 +3321,7 @@ dependencies = [
 
 [[package]]
 name = "murmure"
-version = "1.9.6"
+version = "1.10.0-beta.1"
 dependencies = [
  "anyhow",
  "arboard",
