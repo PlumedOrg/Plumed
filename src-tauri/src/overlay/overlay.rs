@@ -46,7 +46,7 @@ static OVERLAY_LAST_HIDE_MS: AtomicU64 = AtomicU64::new(0);
 #[cfg(target_os = "linux")]
 static GTK_LAYER_SHELL_ACTIVE: AtomicBool = AtomicBool::new(false);
 
-fn is_layer_shell_active() -> bool {
+pub(crate) fn is_layer_shell_active() -> bool {
     #[cfg(target_os = "linux")]
     {
         GTK_LAYER_SHELL_ACTIVE.load(Ordering::Relaxed)
@@ -312,6 +312,12 @@ pub fn warmup_overlay(app_handle: &AppHandle) {
     create_recording_overlay(app_handle);
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     if let Some(window) = app_handle.get_webview_window("recording_overlay") {
+        // Plumed fork: never shown, so no stale frame; keep it as the spare.
+        let mode = settings::load_settings(app_handle).overlay_mode;
+        if super::spare::wants_spare(&mode, is_layer_shell_active()) {
+            super::spare::mark_fresh();
+            return;
+        }
         if let Err(e) = window.destroy() {
             warn!("recording_overlay destroy during warmup failed: {}", e);
         }
@@ -340,6 +346,9 @@ fn present_recording_overlay(app_handle: &AppHandle) {
         return;
     };
     emit_overlay_session_start(app_handle);
+    // Plumed fork: a shown window is no longer a fresh spare.
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    super::spare::clear();
     let _ = window.show();
     let _ = window.set_always_on_top(true);
     crate::overlay::input_region::on_overlay_shown(&window);
@@ -382,7 +391,8 @@ pub fn show_recording_overlay(app_handle: &AppHandle) {
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     if !is_layer_shell_active() {
         if let Some(window) = app_handle.get_webview_window("recording_overlay") {
-            if !window.is_visible().unwrap_or(false) {
+            // Plumed fork: a spare window never shown is presented as is.
+            if !window.is_visible().unwrap_or(false) && !super::spare::take_fresh() {
                 if let Err(e) = window.destroy() {
                     warn!("recording_overlay destroy before show failed: {}", e);
                 }
@@ -423,6 +433,9 @@ fn present_result_overlay(app_handle: &AppHandle) {
     if let Some(payload) = pending {
         let _ = window.emit("final-result", payload);
     }
+    // Plumed fork: a shown window is no longer a fresh spare.
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    super::spare::clear();
     let _ = window.show();
     let _ = window.set_always_on_top(true);
     crate::overlay::input_region::on_overlay_shown(&window);
@@ -563,6 +576,9 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
                 if let Err(e) = window.destroy() {
                     warn!("recording_overlay destroy on hide failed: {}", e);
                 }
+                // Plumed fork: load the next dictation's window in advance.
+                super::spare::clear();
+                super::spare::schedule(app_handle);
                 #[cfg(target_os = "linux")]
                 GTK_LAYER_SHELL_ACTIVE.store(false, Ordering::Relaxed);
             }
