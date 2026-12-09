@@ -6,8 +6,7 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { useTranslation } from '@/i18n';
 import { useLogLevelState } from './hooks/use-log-level-state';
 import { isSensitiveLogLevel } from './log-level.helpers';
-import { appLogDir } from '@tauri-apps/api/path';
-import { revealItemInDir } from '@tauri-apps/plugin-opener';
+import { revealLogFolder } from '@/utils/log-folder';
 import { toast } from 'react-toastify';
 
 const LOG_LEVELS = [
@@ -30,8 +29,7 @@ export const LogLevelSettings = () => {
 
     const handleOpenLogFolder = async () => {
         try {
-            const logDir = await appLogDir();
-            await revealItemInDir(logDir);
+            await revealLogFolder();
         } catch (error) {
             console.error('Failed to open log folder:', error);
             toast.error(t('Failed to open log folder'));
