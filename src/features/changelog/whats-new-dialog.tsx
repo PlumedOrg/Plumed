@@ -7,7 +7,7 @@ import { useTranslation } from '@/i18n';
 import type { AppSettings } from '@/features/settings/settings.types';
 import { ChangelogEntry, changesBetween } from './changelog.data';
 import { compareVersions } from './compare-versions';
-import { ChangelogText } from './changelog-text';
+import { ChangelogText } from '@/components/changelog-text';
 
 // Plumed fork (written with Claude Code): after an update, the release notes
 // of every version since the one last used, so changes made in betas that

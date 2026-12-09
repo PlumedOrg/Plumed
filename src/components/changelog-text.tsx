@@ -1,7 +1,8 @@
 import { ReactNode } from 'react';
 
 // Plumed fork (written with Claude Code): renders the small markdown subset
-// the release notes use: a "# " title, "- " items, paragraphs, **bold** and
+// the release notes use (changelogs in the "what's new" dialog, notes of an
+// app update in its dialog): a "# " title, "- " items, paragraphs, **bold** and
 // `code`.
 
 /** Example: inline("**Tutorial**: `x`") gives [<strong>Tutorial</strong>, ": ", <code>x</code>]. */

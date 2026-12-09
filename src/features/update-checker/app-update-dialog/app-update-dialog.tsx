@@ -4,6 +4,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { Download, Loader2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
+import { ChangelogText } from '@/components/changelog-text';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog';
 import { Page } from '@/components/page';
 import { Typography } from '@/components/typography';
@@ -88,7 +89,7 @@ export const AppUpdateDialog = () => {
 
                 {offer != null && offer.notes.length > 0 && (
                     <div className="max-h-72 overflow-y-auto rounded border border-border p-3">
-                        <Typography.Paragraph className="whitespace-pre-line">{offer.notes}</Typography.Paragraph>
+                        <ChangelogText markdown={offer.notes} />
                     </div>
                 )}
                 <Typography.Paragraph className="text-xs">
