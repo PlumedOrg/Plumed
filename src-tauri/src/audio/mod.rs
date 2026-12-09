@@ -4,6 +4,7 @@ pub mod clean_recording;
 pub mod hallucination_filter;
 pub mod helpers;
 pub mod microphone;
+pub mod model_exclamation;
 pub mod output_volume;
 pub mod pause_shortening;
 pub mod pipeline;

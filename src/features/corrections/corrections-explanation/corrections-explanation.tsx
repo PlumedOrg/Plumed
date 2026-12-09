@@ -117,7 +117,7 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
         clean_up: {
             stage: onText,
             description: t(
-                'Words repeated by mistake are removed, and hesitation sounds like "euh" too when the option is on. Two more options of this tab run later: short text correction ({{shortTextTiming}}) removes capitalization and punctuation from very short transcriptions, and the pre-installed formatting ({{formattingTiming}}) adds a space before ? and !, writes numbers as digits and ends each transcription with a space.',
+                'Words repeated by mistake are removed, and hesitation sounds like "euh" too when the option is on. An exclamation mark written by the model becomes a comma, or a period at the end of a line (a dictated "point d\'exclamation" stays). Two more options of this tab run later: short text correction ({{shortTextTiming}}) removes capitalization and punctuation from very short transcriptions, and the pre-installed formatting ({{formattingTiming}}) adds a space before ? and !, writes numbers as digits and ends each transcription with a space.',
                 {
                     shortTextTiming: cleanUpOptionTiming('short_text', t) ?? '',
                     formattingTiming: cleanUpOptionTiming('built_in_formatting', t) ?? '',
@@ -126,6 +126,10 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
             examples: [
                 { before: 'le le patient', after: 'le patient' },
                 { before: "J'ai instauré euh du paracétamol", after: "J'ai instauré du paracétamol" },
+                {
+                    before: 'Il va bien ! Le traitement est efficace !',
+                    after: 'Il va bien, le traitement est efficace.',
+                },
                 { before: 'Oui.', after: 'oui' },
                 { before: 'Des douleurs?', after: 'Des douleurs ?' },
             ],
@@ -188,7 +192,9 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
             description: t(
                 'Last, a spoken phrase is replaced by a longer text written in advance. It comes after the grammar, so the text is inserted exactly as you wrote it.'
             ),
-            examples: [{ before: "Texte type de l'examen clinique normal.", after: t('A complete normal clinical exam') }],
+            examples: [
+                { before: "Texte type de l'examen clinique normal.", after: t('A complete normal clinical exam') },
+            ],
             statuses: [
                 {
                     label: t('{{count}} text template(s) on', { count: templateCount }),

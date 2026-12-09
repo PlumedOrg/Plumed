@@ -9,3 +9,4 @@ Changements depuis la 1.10.1 :
 - **« Faire le point »** : « faire le point », « faire un point », « faire des points », « faire un nouveau point » et les expressions proches ne sont plus transformés en point final.
 - **Acronymes des soins psychiatriques** : HAV, SPDT, SPPI, SPDRE et SDRE sont toujours écrits en majuscules, y compris quand le modèle les écrit en minuscules ou avec des points (« s.p.d.t » devient « SPDT »).
 - **Mises à jour conseillées** : l'assistant du premier lancement précise que Plumed est mis à jour très souvent et s'améliore vite, et conseille vivement de garder les vérifications de mises à jour.
+- **Points d'exclamation du modèle** : un point d'exclamation que le modèle écrit de lui-même est remplacé par une virgule au milieu d'une ligne (« Il va bien ! Le traitement » devient « Il va bien, le traitement ») ou par un point en fin de ligne. Un « point d'exclamation » dicté est conservé.

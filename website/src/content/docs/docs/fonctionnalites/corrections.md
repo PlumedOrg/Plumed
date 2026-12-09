@@ -52,6 +52,8 @@ Vos mots à vous : noms de collègues, de services, de médicaments rares. Ils s
 
 Des options simples, à cocher : retirer les hésitations (« euh ») et les mots répétés, écrire les nombres en chiffres, mettre une espace avant ? et !, ajouter une espace finale, corriger les textes très courts.
 
+Toujours à cette étape, un point d'exclamation écrit par le modèle de lui-même est remplacé : « Il va bien ! Le traitement est efficace ! » devient « Il va bien, le traitement est efficace. » (une virgule au milieu de la ligne, un point en fin de ligne). Un « point d'exclamation » que vous dictez est conservé, car il est écrit plus tard par les règles de dictée.
+
 Deux de ces options s'appliquent en fait plus loin, ce qui est indiqué à côté d'elles : la correction des textes courts après l'étape 5, et la mise en forme après l'étape 6. Comme les nombres sont écrits en chiffres après les règles de formatage, les règles qui portent sur des chiffres sont appliquées une seconde fois juste après : « J cinq » devient « J 5 », puis « J5 ».
 
 ## Erreurs résiduelles

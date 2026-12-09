@@ -2,6 +2,7 @@ use crate::audio::chunking::{chunk_all, ChunkPipeline, ChunkText};
 use crate::audio::clean_recording::clean_transcription;
 use crate::audio::hallucination_filter::is_hallucination;
 use crate::audio::helpers::{read_wav_mono_native, resample};
+use crate::audio::model_exclamation::soften_exclamations;
 use crate::audio::short_context;
 use crate::audio::types::AudioState;
 use crate::dictionary::{correct_transcription, sync_boost_words, Dictionary};
@@ -218,10 +219,12 @@ fn transcribe_samples_traced(
 }
 
 fn clean_accumulated(app: &AppHandle, accumulated: &str) -> String {
-    clean_transcription(
+    // Plumed fork: an exclamation mark here comes from the model, never from
+    // a dictation rule (they run later), so it is softened.
+    soften_exclamations(&clean_transcription(
         accumulated,
         crate::settings::load_settings(app).remove_hesitations,
-    )
+    ))
 }
 
 fn apply_dictionary_correction(
@@ -347,10 +350,7 @@ pub fn process_recording_from_samples(
     trace.record(PipelineStep::Recognition, &raw_text);
 
     // 2. Deduplicate repeated words
-    let text = clean_transcription(
-        &raw_text,
-        crate::settings::load_settings(app).remove_hesitations,
-    );
+    let text = clean_accumulated(app, &raw_text);
     trace.record(PipelineStep::CleanUp, &text);
 
     // 3. Dictionary correction
