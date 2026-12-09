@@ -24,7 +24,19 @@ import { SlowDownAudioSettings } from './slow-down-audio-settings/slow-down-audi
 import { BlockCliImportSettings } from './block-cli-import-settings/block-cli-import-settings';
 import { LocalApiSettings } from './local-api-settings/local-api-settings';
 import { OnlineSettings } from './online-settings/online-settings';
-import { ArrowDownUp, AudioLines, Brain, Globe, Info, Keyboard, Monitor, Settings, Wrench } from 'lucide-react';
+import {
+    ArrowDownUp,
+    AudioLines,
+    Brain,
+    Globe,
+    Info,
+    Keyboard,
+    Monitor,
+    ScrollText,
+    Settings,
+    Wrench,
+} from 'lucide-react';
+import { LogsSettings } from './logs-settings/logs-settings';
 import { About } from '@/features/about/about';
 import { ImportExport } from '@/features/settings/import-export/import-export';
 import { ModelSettings } from '@/features/model/model-settings/model-settings';
@@ -35,7 +47,7 @@ import { Shortcuts } from '@/features/settings/shortcuts/shortcuts';
 
 // Plumed fork (written with Claude Code): the Settings page (once "System"), its
 // sections are tabs. "Audio" holds how the recording is prepared for the model. "Model" picks the speech model. "Online" holds every setting
-// that reaches the network. Then import / export, and About last. The URL hash selects the tab.
+// that reaches the network. Then import / export, About, and Logs last (the log file as it is written). The URL hash selects the tab.
 const SYSTEM_TABS = [
     'general',
     'shortcuts',
@@ -46,6 +58,7 @@ const SYSTEM_TABS = [
     'import-export',
     'advanced',
     'about',
+    'logs',
 ] as const;
 type SystemTab = (typeof SYSTEM_TABS)[number];
 
@@ -78,6 +91,7 @@ export const System = () => {
                         { value: 'import-export', label: t('Import / Export'), icon: ArrowDownUp },
                         { value: 'advanced', label: t('Advanced'), icon: Wrench },
                         { value: 'about', label: t('About'), icon: Info },
+                        { value: 'logs', label: t('Logs'), icon: ScrollText },
                     ]}
                 >
                     {activeTab === 'general' && (
@@ -141,6 +155,7 @@ export const System = () => {
                     {activeTab === 'shortcuts' && <Shortcuts />}
                     {activeTab === 'import-export' && <ImportExport />}
                     {activeTab === 'about' && <About />}
+                    {activeTab === 'logs' && <LogsSettings />}
                 </Tabs>
             </div>
         </main>

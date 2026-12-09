@@ -896,5 +896,20 @@
     "Relay: {{relay}}.": "Relais : {{relay}}.",
     "Relay in use: {{relay}}.": "Relais utilisé : {{relay}}.",
     "Relay in use: {{relay}}, the backup, because {{failed}} did not answer (the same server under another domain).": "Relais utilisé : {{relay}}, le relais de secours, car {{failed}} n'a pas répondu (le même serveur sous un autre nom de domaine).",
-    "Change": "Changer"
+    "Change": "Changer",
+    "Logs": "Logs",
+    "Export the log": "Exporter les logs",
+    "Log exported": "Logs exportés",
+    "Could not export the log": "Impossible d'exporter les logs",
+    "Could not open the log file": "Impossible d'ouvrir le fichier des logs",
+    "Could not clear the log": "Impossible d'effacer les logs",
+    "Open the file": "Ouvrir le fichier",
+    "Open the folder": "Ouvrir le dossier",
+    "Filter the lines": "Filtrer les lignes",
+    "Follow new lines": "Suivre les nouvelles lignes",
+    "Could not read the log": "Impossible de lire les logs",
+    "No log lines.": "Aucune ligne de log.",
+    "{{shown}} of {{total}} lines shown": "{{shown}} lignes affichées sur {{total}}",
+    "Clear the log?": "Effacer les logs ?",
+    "Every line of the log file is deleted. Export it first if you want to attach it to a bug report.": "Toutes les lignes du fichier de logs sont supprimées. Exportez-les d'abord si vous voulez les joindre à un signalement de bug."
 }
