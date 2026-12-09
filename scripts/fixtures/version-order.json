@@ -1,0 +1,25 @@
+{
+    "comment": "Versions in ascending order. Checked by the TypeScript (src/features/changelog/compare-versions.test.ts) and Python (scripts/test_release_notes.py) version orderings, so both sort releases the same way.",
+    "ascending": [
+        "0.1.0",
+        "0.2.0-beta.1",
+        "0.2.0-beta.2",
+        "0.2.0-beta.10",
+        "0.2.0",
+        "0.10.0",
+        "1.0.0",
+        "1.4.0-beta.5",
+        "1.4.0",
+        "1.5.0-beta.1",
+        "1.9.6",
+        "1.10.0-beta.1",
+        "1.10.0",
+        "1.10.1",
+        "1.11.0",
+        "1.11.1",
+        "1.12.0-alpha.1",
+        "1.12.0-beta.1",
+        "1.12.0",
+        "2.0.0"
+    ]
+}

@@ -4,7 +4,8 @@ import { getVersion } from '@tauri-apps/api/app';
 import { Download, Loader2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
-import { ChangelogText } from '@/components/changelog-text';
+import { ChangelogEntries } from '@/features/changelog/changelog-entries';
+import { notesToOffer } from '@/features/changelog/changelog.helpers';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog';
 import { Page } from '@/components/page';
 import { Typography } from '@/components/typography';
@@ -16,7 +17,8 @@ import { useAppUpdateOffer } from '../hooks/use-app-update-offer';
 import { useIsPacmanManaged } from '../hooks/use-is-pacman-managed';
 
 // Plumed fork (written with Claude Code): offers an app update found by a
-// check (startup, daily, channel change) with its release notes, like the
+// check (startup, daily, channel change) with the release notes of every
+// version since the running one (`notesToOffer`), like the
 // medical rules dialog. "Not now" waits for the next launch, "Skip this
 // version" is saved (`app_update_skipped_version`); the sidebar button keeps
 // offering the update either way. Not shown on a launch that opens the
@@ -47,6 +49,7 @@ export const AppUpdateDialog = () => {
         void wizardDue.then((due) => setAllowed(!due));
     }, []);
 
+    const notes = offer == null ? [] : notesToOffer(offer.notes, currentVersion, offer.version);
     const open = allowed && offer != null && !offer.skipped && offer.version !== closed;
 
     const later = () => {
@@ -87,9 +90,9 @@ export const AppUpdateDialog = () => {
                     </DialogDescription>
                 </DialogHeader>
 
-                {offer != null && offer.notes.length > 0 && (
+                {notes.length > 0 && (
                     <div className="max-h-72 overflow-y-auto rounded border border-border p-3">
-                        <ChangelogText markdown={offer.notes} />
+                        <ChangelogEntries entries={notes} />
                     </div>
                 )}
                 <Typography.Paragraph className="text-xs">

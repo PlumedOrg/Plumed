@@ -5,9 +5,10 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Page } from '@/components/page';
 import { useTranslation } from '@/i18n';
 import type { AppSettings } from '@/features/settings/settings.types';
-import { ChangelogEntry, changesBetween } from './changelog.data';
+import { changesBetween } from './changelog.data';
+import { ChangelogEntry } from './changelog.helpers';
+import { ChangelogEntries } from './changelog-entries';
 import { compareVersions } from './compare-versions';
-import { ChangelogText } from '@/components/changelog-text';
 
 // Plumed fork (written with Claude Code): after an update, the release notes
 // of every version since the one last used, so changes made in betas that
@@ -53,10 +54,8 @@ export const WhatsNewDialog = () => {
                 <DialogHeader>
                     <DialogTitle>{t("What's new in Plumed")}</DialogTitle>
                 </DialogHeader>
-                <div className="max-h-[60vh] space-y-6 overflow-y-auto pr-2">
-                    {notes.map((entry) => (
-                        <ChangelogText key={entry.version} markdown={entry.markdown} />
-                    ))}
+                <div className="max-h-[60vh] overflow-y-auto pr-2">
+                    <ChangelogEntries entries={notes} />
                 </div>
                 <DialogFooter>
                     <Page.PrimaryButton onClick={close} data-testid="whats-new-close">
