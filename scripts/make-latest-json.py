@@ -8,7 +8,7 @@ signature that proves it was built with our private key (checked against
 Usage, after downloading the release workflow's artifacts into one folder
 (subfolders are fine):
 
-    python scripts/make-latest-json.py ARTIFACTS_DIR [--tag 0.1.0] [--notes "..."]
+    python scripts/make-latest-json.py ARTIFACTS_DIR [--tag 0.1.0]
         [--allow-missing] [--add-to OLD_LATEST_JSON]
 
 It writes ARTIFACTS_DIR/latest.json; upload it to the GitHub release next to
@@ -20,6 +20,11 @@ would otherwise ship a release without it); --allow-missing publishes anyway.
 A platform missing from latest.json means "pending": the app then reports no
 update until it is added. --add-to adds the platforms found in ARTIFACTS_DIR
 to an already published latest.json of the same version (a late build).
+
+The notes are the changelogs of the versions an update can skip
+(release_notes.py: changelog/<version>/CHANGELOG.md of this version and the
+older ones, last 10 stable releases), so the update dialog can show every
+version since the installed one. The changelog of this version must exist.
 """
 
 import argparse
@@ -27,6 +32,8 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+from release_notes import ROOT_CHANGELOG, cumulative_notes
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -84,7 +91,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("artifacts", type=Path, help="folder holding the installers and their .sig files")
     parser.add_argument("--tag", help="release tag (default: the version in package.json)")
-    parser.add_argument("--notes", default="", help="release notes shown in the update dialog")
     parser.add_argument("--allow-missing", action="store_true", help="publish even if a REQUIRED platform is missing")
     parser.add_argument("--add-to", type=Path, help="published latest.json to add the found platforms to")
     args = parser.parse_args()
@@ -102,9 +108,13 @@ def main() -> None:
         print(f"adding {added}, replacing {replaced}")
         latest["platforms"] = {**latest["platforms"], **platforms}
     else:
+        try:
+            notes = cumulative_notes(ROOT_CHANGELOG, version)
+        except ValueError as error:
+            sys.exit(str(error))
         latest = {
             "version": version,
-            "notes": args.notes,
+            "notes": notes,
             "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "platforms": platforms,
         }
