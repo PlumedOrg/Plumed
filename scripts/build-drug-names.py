@@ -166,6 +166,21 @@ def main() -> None:
     for cis, names in by_product.items():
         dcis = {normalize_substance(n) for n in names.values()}
         compositions[cis] = None if None in dcis else frozenset(dcis)
+    # The BDPM spells some substances with and without accents (FEXOFENADINE,
+    # FEXOFÉNADINE): keep one spelling per folded name, the most accented, so
+    # the app finds one canonical form and a second pass changes nothing.
+    spellings: dict[str, set[str]] = collections.defaultdict(set)
+    for c in compositions.values():
+        for d in c or ():
+            spellings[fold(d)].add(d)
+    canonical = {
+        d: max(group, key=lambda s: (sum(not ch.isascii() for ch in s), s))
+        for group in spellings.values()
+        for d in group
+    }
+    compositions = {
+        cis: c and frozenset(canonical[d] for d in c) for cis, c in compositions.items()
+    }
 
     lexicon = hunspell_words(args.hunspell)
     left_out: list[str] = []
