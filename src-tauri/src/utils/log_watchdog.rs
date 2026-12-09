@@ -2,25 +2,24 @@ use log::{info, warn};
 use std::fs::{self, OpenOptions};
 use std::path::Path;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Runtime};
 
 pub const MAX_LOG_FILE_SIZE: u64 = 1024 * 1024;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(60);
 
-fn reset_log_file(path: &Path) -> std::io::Result<()> {
+pub(crate) fn reset_log_file(path: &Path) -> std::io::Result<()> {
     OpenOptions::new().write(true).open(path)?.set_len(0)
 }
 
 pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
-    let dir = match app.path().app_log_dir() {
-        Ok(dir) => dir,
+    let path = match crate::log_viewer::log_file_path(app) {
+        Ok(path) => path,
         Err(e) => {
-            warn!("Log watchdog: cannot resolve the log directory: {}", e);
+            warn!("Log watchdog: {}", e);
             return;
         }
     };
-    let path = dir.join(format!("{}.log", app.package_info().name));
 
     std::thread::spawn(move || loop {
         std::thread::sleep(CHECK_INTERVAL);

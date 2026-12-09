@@ -16,6 +16,7 @@ mod formatting_rules;
 mod grammar;
 mod history;
 mod local_api;
+mod log_viewer;
 mod medical;
 mod meeting;
 mod model;
@@ -559,6 +560,10 @@ pub fn run() {
             reset_grammar_rules,
             get_medical_data_status,
             get_bug_report,
+            read_log,
+            clear_log,
+            export_log,
+            open_log_file,
             get_medical_data_offer,
             dismiss_medical_data_offer,
             skip_medical_data_version,
