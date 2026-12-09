@@ -455,6 +455,18 @@ mod tests {
             "point de côté droit",
             "à quel point il souffre",
             "un point noir",
+            "faire le point",
+            "On va faire le point avec la famille",
+            "faire un point",
+            "faire des points",
+            "faire les points",
+            "Nous avons fait le point.",
+            "faire le point sur le traitement",
+            "faire un nouveau point",
+            "faire un autre point",
+            "un rapide point",
+            "un bref point",
+            "le second point",
         ] {
             assert_eq!(out(kept), kept);
         }
