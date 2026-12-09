@@ -1,5 +1,6 @@
 import clsx from 'clsx';
-import { Home, Settings, Info, Bug, SpellCheck, GraduationCap, Users, type LucideIcon } from 'lucide-react';
+import { Home, Settings, Info, Bug, SpellCheck, GraduationCap, Users, RefreshCw, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
     Sidebar,
@@ -31,7 +32,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/tooltip';
 
 // Plumed fork: every page is a direct entry. The Tutorial goes first, and
 // leaves the sidebar once finished (Settings > General brings it back).
-// Corrections and Settings sit at the bottom, above "Report a bug".
+// Corrections, Settings, "Report a bug" and About sit at the bottom, as
+// entries of one menu, above the version (click: check for updates).
 interface PageItem {
     name: string;
     url: string;
@@ -56,7 +58,7 @@ const getBottomItems = (t: (key: string) => string): PageItem[] => [
     { name: t('Settings'), url: '/settings', icon: Settings, dataTestId: 'settings-tab' },
 ];
 
-const PageItems = ({ items }: { items: PageItem[] }) => {
+const PageItems = ({ items, children }: { items: PageItem[]; children?: ReactNode }) => {
     const { pathname } = useLocation();
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
@@ -109,6 +111,7 @@ const PageItems = ({ items }: { items: PageItem[] }) => {
                     </SidebarMenuItem>
                 );
             })}
+            {children}
         </SidebarMenu>
     );
 };
@@ -146,26 +149,23 @@ export const AppSidebar = () => {
                 </SidebarGroup>
             </SidebarContent>
             <SidebarFooter className="bg-background ">
-                <PageItems items={getBottomItems(t)} />
-                <button
-                    type="button"
-                    onClick={openBugReport}
-                    className="text-muted-foreground text-xs hover:text-foreground transition-colors flex items-center gap-2 px-2 cursor-pointer"
-                    data-testid="report-bug"
-                >
-                    <Bug className="w-4 h-4" />
-                    <span>{t('Report a bug')}</span>
-                </button>
+                <PageItems items={getBottomItems(t)}>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton onClick={openBugReport} data-testid="report-bug">
+                            <Bug />
+                            <span>{t('Report a bug')}</span>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton asChild data-testid="about-tab">
+                            <Link to="/settings" hash="about">
+                                <Info />
+                                <span>{t('About')}</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                </PageItems>
                 <BugReportDialog open={bugReportOpen} onOpenChange={setBugReportOpen} />
-                <Link
-                    to="/settings"
-                    hash="about"
-                    className="text-muted-foreground hover:text-foreground text-xs transition-colors flex items-center gap-2 px-2"
-                    data-testid="about-tab"
-                >
-                    <Info className="w-4 h-4" />
-                    <span>{t('About')}</span>
-                </Link>
                 <Separator />
                 <div className="flex flex-wrap items-center gap-x-2 justify-center">
                     <UpdateChecker />
@@ -174,11 +174,16 @@ export const AppSidebar = () => {
                         onClick={() => void checkNow()}
                         disabled={isChecking}
                         title={t('Check for updates')}
-                        className="text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-sky-200 transition-colors cursor-pointer disabled:opacity-50"
                         data-testid="sidebar-version"
                     >
-                        {/* Example: "1.4.0 → 1.5.0-beta.1" while that update is offered. */}
-                        {offer !== null && offer.version !== version ? `${version} → ${offer.version}` : version}
+                        {/* Example: "Plumed 1.4.0 → 1.5.0-beta.1" while that update is offered. */}
+                        <span>
+                            {offer !== null && offer.version !== version
+                                ? `Plumed ${version} → ${offer.version}`
+                                : `Plumed ${version}`}
+                        </span>
+                        <RefreshCw className={clsx('size-3.5', isChecking && 'animate-spin')} aria-hidden="true" />
                     </button>
                 </div>
             </SidebarFooter>
