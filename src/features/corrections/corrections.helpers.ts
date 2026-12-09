@@ -27,6 +27,7 @@ export interface CorrectionsTarget {
 export const RULES_ANCHORS = {
     shortText: 'corrections-short-text',
     formattingOptions: 'corrections-formatting-options',
+    drugNames: 'corrections-drug-names',
     hesitations: 'corrections-hesitations',
 } as const;
 
@@ -51,7 +52,7 @@ export type PipelineStepId =
  * not steps of their own: the Explanation card, the Clean-up tab and the
  * history show them inside step 4, saying when they run.
  */
-export type CleanUpOptionId = 'short_text' | 'built_in_formatting';
+export type CleanUpOptionId = 'short_text' | 'built_in_formatting' | 'drug_names';
 
 /** Anything the history records a text for after recognition. */
 export type TextStepId = PipelineStepId | CleanUpOptionId;
@@ -71,11 +72,13 @@ export const PIPELINE_STEPS: { id: PipelineStepId; tab: CorrectionsTab }[] = [
 /**
  * The step after which each option of the Clean-up tab runs: short text
  * correction after the residual errors (step 5), the pre-installed
- * formatting last, after the user's formatting rules (step 6).
+ * formatting after the user's formatting rules (step 6), the drug names
+ * (DCI in capitals, brands with their substances) after the grammar (step 7).
  */
 export const CLEAN_UP_OPTIONS: { id: CleanUpOptionId; runsAfter: PipelineStepId }[] = [
     { id: 'short_text', runsAfter: 'model_corrections' },
     { id: 'built_in_formatting', runsAfter: 'formatting_rules' },
+    { id: 'drug_names', runsAfter: 'grammar' },
 ];
 
 const isCleanUpOption = (id: TextStepId): id is CleanUpOptionId => CLEAN_UP_OPTIONS.some((option) => option.id === id);
@@ -138,6 +141,8 @@ export const pipelineStepTitle = (id: TextStepId, t: Translate): string => {
             return t('Pre-installed formatting');
         case 'grammar':
             return t('Fix the grammar');
+        case 'drug_names':
+            return t('Drug names');
         case 'templates':
             return t('Insert your text templates');
     }

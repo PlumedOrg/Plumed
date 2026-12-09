@@ -24,6 +24,10 @@ export interface BuiltInOptions {
     phrase_boost_minp: number | null;
     confusion_rescoring: boolean;
     grammar: boolean;
+    /** Plumed: write the DCIs (active substances) in capitals ("PARACÉTAMOL") */
+    dci_capitals: boolean;
+    /** Plumed: follow a brand with its substances ("Doliprane® (PARACÉTAMOL)") */
+    brand_dci: boolean;
 }
 
 export interface FormattingSettings {
@@ -46,6 +50,8 @@ export const defaultFormattingSettings: FormattingSettings = {
         phrase_boost_minp: null,
         confusion_rescoring: true,
         grammar: true,
+        dci_capitals: true,
+        brand_dci: true,
     },
     rules: [],
 };

@@ -100,8 +100,8 @@ const displayStep = (id: HistoryStepId): number => (id === 'recognition' ? 0 : s
 
 /**
  * The changes in Explanation step order. The code runs short text correction
- * after step 5 and the pre-installed formatting after step 6, but both are
- * options of step 4, so they are shown under it (the sort is stable, so they
+ * after step 5, the pre-installed formatting after step 6 and the drug names
+ * after step 7, but all are options of step 4, so they are shown under it (the sort is stable, so they
  * follow the clean-up line in the order they ran). Each keeps the text it
  * really started from, so its diff stays right. Example, as step ids:
  * [recognition, dictionary, clean_up, model_corrections, short_text,

@@ -109,6 +109,8 @@ pub(crate) fn feature_flags(app: &AppHandle, settings: &AppSettings) -> FeatureF
         confusion_rescoring: built_in.confusion_rescoring,
         phrase_boosting: built_in.phrase_boosting,
         grammar: built_in.grammar,
+        dci_capitals: built_in.dci_capitals,
+        brand_dci: built_in.brand_dci,
         tutorial_completed: settings.tutorial_completed,
         local_api: settings.local_api_enabled,
     }

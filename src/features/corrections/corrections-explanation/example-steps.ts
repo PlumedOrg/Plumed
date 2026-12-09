@@ -41,4 +41,9 @@ export const EXAMPLE_STEPS: HistoryStep[] = [
         text_after:
             'Monsieur Martin est suivi pour une hypertension artérielle. Il prend du Doliprane 1000 mg deux fois par jour et les douleurs sont soulagées.',
     },
+    {
+        step_id: 'drug_names',
+        text_after:
+            'Monsieur Martin est suivi pour une hypertension artérielle. Il prend du Doliprane® (PARACÉTAMOL) 1000 mg deux fois par jour et les douleurs sont soulagées.',
+    },
 ];

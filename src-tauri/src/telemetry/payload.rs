@@ -34,6 +34,8 @@ pub struct FeatureFlags {
     pub confusion_rescoring: bool,
     pub phrase_boosting: bool,
     pub grammar: bool,
+    pub dci_capitals: bool,
+    pub brand_dci: bool,
     /// The user ended the Tutorial page ("J'ai terminé le tutoriel").
     pub tutorial_completed: bool,
     /// The local transcription API is turned on (advanced setting).
@@ -125,6 +127,8 @@ pub fn event_data(
         "confusion_rescoring": flags.confusion_rescoring,
         "phrase_boosting": flags.phrase_boosting,
         "grammar": flags.grammar,
+        "dci_capitals": flags.dci_capitals,
+        "brand_dci": flags.brand_dci,
         "tutorial_completed": flags.tutorial_completed,
         "local_api": flags.local_api,
     });
@@ -215,6 +219,8 @@ mod tests {
             confusion_rescoring: true,
             phrase_boosting: true,
             grammar: true,
+            dci_capitals: true,
+            brand_dci: true,
             tutorial_completed: true,
             local_api: true,
         }
@@ -294,6 +300,8 @@ mod tests {
             "confusion_rescoring",
             "phrase_boosting",
             "grammar",
+            "dci_capitals",
+            "brand_dci",
             "tutorial_completed",
             "local_api",
             "api_transcriptions",

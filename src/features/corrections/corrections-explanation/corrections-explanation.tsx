@@ -117,10 +117,11 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
         clean_up: {
             stage: onText,
             description: t(
-                'Words repeated by mistake are removed, and hesitation sounds like "euh" too when the option is on. An exclamation mark written by the model becomes a comma, or a period at the end of a line (a dictated "point d\'exclamation" stays). Two more options of this tab run later: short text correction ({{shortTextTiming}}) removes capitalization and punctuation from very short transcriptions, and the pre-installed formatting ({{formattingTiming}}) adds a space before ? and !, writes numbers as digits and ends each transcription with a space.',
+                'Words repeated by mistake are removed, and hesitation sounds like "euh" too when the option is on. An exclamation mark written by the model becomes a comma, or a period at the end of a line (a dictated "point d\'exclamation" stays). Three more options of this tab run later: short text correction ({{shortTextTiming}}) removes capitalization and punctuation from very short transcriptions, the pre-installed formatting ({{formattingTiming}}) adds a space before ? and !, writes numbers as digits and ends each transcription with a space, and the drug names ({{drugNamesTiming}}) write active substances in capitals and follow a brand with its substances.',
                 {
                     shortTextTiming: cleanUpOptionTiming('short_text', t) ?? '',
                     formattingTiming: cleanUpOptionTiming('built_in_formatting', t) ?? '',
+                    drugNamesTiming: cleanUpOptionTiming('drug_names', t) ?? '',
                 }
             ),
             examples: [
@@ -132,6 +133,7 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
                 },
                 { before: 'Oui.', after: 'oui' },
                 { before: 'Des douleurs?', after: 'Des douleurs ?' },
+                { before: 'du doliprane', after: 'du Doliprane® (PARACÉTAMOL)' },
             ],
             statuses: [
                 namedOnOff(t('Hesitations'), removeHesitations),
@@ -140,6 +142,7 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
                     pipelineStepTitle('built_in_formatting', t),
                     options.space_before_punctuation || options.convert_text_numbers || options.trailing_space
                 ),
+                namedOnOff(pipelineStepTitle('drug_names', t), options.dci_capitals || options.brand_dci),
             ],
             actions: [
                 openOption(RULES_ANCHORS.hesitations, t('Open the hesitation option'), 'corrections-open-hesitations'),
@@ -149,6 +152,7 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
                     t('Open the formatting options'),
                     'corrections-open-formatting-options'
                 ),
+                openOption(RULES_ANCHORS.drugNames, t('Open the drug name options'), 'corrections-open-drug-names'),
             ],
         },
         model_corrections: {

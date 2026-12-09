@@ -242,6 +242,12 @@ fn apply_formatting_rules(app: &AppHandle, text: String, trace: &mut StepTrace) 
             let text = formatting_rules::apply_formatting_traced(text, &settings, trace);
             // Plumed: 7. grammar, so it sees the final spelling
             let text = crate::grammar::apply_traced(app, text, settings.built_in.grammar, trace);
+            // Plumed: drug names after grammar (which would not know "Doliprane®"),
+            // before the templates, whose text is inserted as written
+            let built_in = &settings.built_in;
+            let text =
+                crate::medical::apply_drug_names(text, built_in.dci_capitals, built_in.brand_dci);
+            trace.record(PipelineStep::DrugNames, &text);
             // Plumed: 8. text templates, last, so their text is inserted as written
             let text = crate::medical::apply_text_templates(text);
             trace.record(PipelineStep::Templates, &text);

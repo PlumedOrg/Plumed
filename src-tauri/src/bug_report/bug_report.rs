@@ -223,6 +223,8 @@ mod tests {
                 confusion_rescoring: true,
                 phrase_boosting: true,
                 grammar: true,
+                dci_capitals: true,
+                brand_dci: true,
                 tutorial_completed: false,
                 local_api: false,
             },

@@ -49,7 +49,7 @@ export const CleanUpTab = ({ anchor }: CleanUpTabProps) => {
         <div className="space-y-6" data-testid="built-in-options">
             <Typography.Paragraph>
                 {t(
-                    'The pre-installed options that clean up and standardize the text, step {{step}} of the Explanation tab. Short text correction and the pre-installed formatting run later in the chain, as noted next to them.',
+                    'The pre-installed options that clean up and standardize the text, step {{step}} of the Explanation tab. Short text correction, the pre-installed formatting and the drug names run later in the chain, as noted next to them.',
                     { step: stepNumber('clean_up') }
                 )}
             </Typography.Paragraph>
@@ -224,6 +224,51 @@ export const CleanUpTab = ({ anchor }: CleanUpTabProps) => {
                             </SettingsUI.Item>
                         </>
                     )}
+                </SettingsUI.Container>
+            </section>
+
+            <section className="space-y-3">
+                {stepHeading('drug_names')}
+                <SettingsUI.Container id={RULES_ANCHORS.drugNames}>
+                    <SettingsUI.Item>
+                        <SettingsUI.Description className="w-150">
+                            <Typography.Title>{t('Write active substances in capitals')}</Typography.Title>
+                            <Typography.Paragraph>
+                                {t(
+                                    'Writes the international nonproprietary names (DCI) of the French drug database in capitals, so they stand out in a report.'
+                                )}
+                                <br />
+                                <span className="text-xs italic text-muted-foreground">
+                                    {t('Example: "paracétamol" → "PARACÉTAMOL"')}
+                                </span>
+                            </Typography.Paragraph>
+                        </SettingsUI.Description>
+                        <Switch
+                            checked={settings.built_in.dci_capitals}
+                            onCheckedChange={(checked) => updateBuiltInOption('dci_capitals', checked)}
+                            data-testid="option-dci-capitals"
+                        />
+                    </SettingsUI.Item>
+                    <SettingsUI.Separator />
+                    <SettingsUI.Item>
+                        <SettingsUI.Description className="w-150">
+                            <Typography.Title>{t('Follow brand names with their active substances')}</Typography.Title>
+                            <Typography.Paragraph>
+                                {t(
+                                    'Adds ® and the active substances after a brand name. Brands that are also everyday words, first names or places are left alone, and a brand already followed by ® or by its substances is not changed again.'
+                                )}
+                                <br />
+                                <span className="text-xs italic text-muted-foreground">
+                                    {t('Example: "doliprane" → "Doliprane® (PARACÉTAMOL)"')}
+                                </span>
+                            </Typography.Paragraph>
+                        </SettingsUI.Description>
+                        <Switch
+                            checked={settings.built_in.brand_dci}
+                            onCheckedChange={(checked) => updateBuiltInOption('brand_dci', checked)}
+                            data-testid="option-brand-dci"
+                        />
+                    </SettingsUI.Item>
                 </SettingsUI.Container>
             </section>
         </div>

@@ -23,7 +23,7 @@ Le texte passe par ces étapes, dans cet ordre :
 | 1. Vocabulaire médical | oriente le modèle vers 77 000 termes médicaux | « thrombotique » plus probable après « microangiopathie » |
 | 2. Mots qui se ressemblent | départage des mots proches selon le contexte | « étuximab » devient « rituximab » ou « cetuximab » |
 | 3. Dictionnaire personnel | ajoute vos propres mots | le nom de votre service |
-| 4. Nettoyage | retire les hésitations, écrit les nombres en chiffres | « euh trois comprimés » devient « 3 comprimés » |
+| 4. Nettoyage | retire les hésitations, écrit les nombres en chiffres, les substances actives en majuscules | « euh trois comprimés » devient « 3 comprimés », « du doliprane » devient « du Doliprane® (PARACÉTAMOL) » |
 | 5. Erreurs résiduelles | corrige les erreurs fréquentes du modèle | « veine la faxine » devient « venlafaxine » |
 | 6. Formatage | applique les règles de dictée | « 2 comprimés » devient « 2 cp » |
 | 7. Grammaire | corrige les fautes sûres | accords, espaces |
@@ -54,7 +54,12 @@ Des options simples, à cocher : retirer les hésitations (« euh ») et les mot
 
 Toujours à cette étape, un point d'exclamation écrit par le modèle de lui-même est remplacé : « Il va bien ! Le traitement est efficace ! » devient « Il va bien, le traitement est efficace. » (une virgule au milieu de la ligne, un point en fin de ligne). Un « point d'exclamation » que vous dictez est conservé, car il est écrit plus tard par les règles de dictée.
 
-Deux de ces options s'appliquent en fait plus loin, ce qui est indiqué à côté d'elles : la correction des textes courts après l'étape 5, et la mise en forme après l'étape 6. Comme les nombres sont écrits en chiffres après les règles de formatage, les règles qui portent sur des chiffres sont appliquées une seconde fois juste après : « J cinq » devient « J 5 », puis « J5 ».
+Deux options, activées par défaut, écrivent les noms des médicaments comme dans un compte rendu :
+
+- **Substances actives en majuscules** : les dénominations communes internationales (DCI) de la base de données publique des médicaments sont écrites en majuscules, avec leurs accents : « paracétamol » devient « PARACÉTAMOL ».
+- **Marques suivies de leurs substances** : un nom de marque reçoit ® et ses substances actives entre parenthèses : « doliprane » devient « Doliprane® (PARACÉTAMOL) ». Les marques qui sont aussi des mots courants, des prénoms ou des lieux ne sont pas touchées, et une marque déjà suivie de ® ou de ses substances n'est pas modifiée une seconde fois.
+
+Trois de ces options s'appliquent en fait plus loin, ce qui est indiqué à côté d'elles : la correction des textes courts après l'étape 5, la mise en forme après l'étape 6, et les noms des médicaments après l'étape 7. Comme les nombres sont écrits en chiffres après les règles de formatage, les règles qui portent sur des chiffres sont appliquées une seconde fois juste après : « J cinq » devient « J 5 », puis « J5 ».
 
 ## Erreurs résiduelles
 

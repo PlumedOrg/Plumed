@@ -105,6 +105,10 @@ pub struct BuiltInOptions {
     pub confusion_rescoring: bool,
     /// Plumed: apply Grammalecte's fixes of the chosen rules (grammar step, last)
     pub grammar: bool,
+    /// Plumed: write the DCIs (active substances) in capitals ("PARACÉTAMOL")
+    pub dci_capitals: bool,
+    /// Plumed: follow a brand with its substances ("Doliprane® (PARACÉTAMOL)")
+    pub brand_dci: bool,
 }
 
 impl BuiltInOptions {
@@ -133,6 +137,8 @@ impl Default for BuiltInOptions {
             phrase_boost_minp: None,
             confusion_rescoring: true,
             grammar: true,
+            dci_capitals: true,
+            brand_dci: true,
         }
     }
 }

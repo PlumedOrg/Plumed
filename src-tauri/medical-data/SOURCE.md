@@ -54,6 +54,20 @@ French medical phrase boosting list (~77,000 phrases: drugs, medical terms, LoRN
 cd .. && cargo test --lib phrase_list
 ```
 
+## drug-names/
+
+Drug name lists of the "Drug names" clean-up options (`src-tauri/src/medical/drug_names.rs`, run after grammar): `dci.txt` (1,586 active substances, one per line, uppercase with accents, the spelling Plumed writes: "PARACÉTAMOL") and `brands.tsv` (2,313 lines `BRAND<TAB>SUBSTANCES<TAB>words`: the brand, the composition shared by most of its products, and the words after which the brand is left alone because another composition follows, as in "DAFALGAN CODEINE").
+
+- Built from the BDPM (Base de données publique des médicaments, ANSM, https://base-donnees-publique.medicaments.gouv.fr/telechargement: `CIS_bdpm.txt` and `CIS_COMPO_bdpm.txt`) by `scripts/build-drug-names.py` (written with Claude Code). Left out: names that are also everyday French (a frequent word per wordfreq 3.1.1, an entry of LibreOffice's Hunspell `fr.dic`, a first name), cations and salts (FER, SODIUM...), endogenous or everyday substances (DOPAMINE, GLUCOSE, CAFÉINE, EAU...), and brands that are places. wordfreq and Hunspell are only used to build the lists, never shipped.
+- License: Licence Ouverte / Etalab 2.0 (BDPM data); the selection is AGPL-3.0 like Plumed.
+
+### Refresh
+
+```bash
+uv run scripts/build-drug-names.py --bdpm <folder with the BDPM files> --hunspell <fr.dic> --review $TMPDIR/review.txt
+cd src-tauri && cargo test --lib drug_names
+```
+
 ## Online updates (signed)
 
 The rule files, the confusion groups and the phrase list can be updated without an app release (code in `src-tauri/src/medical/data_set/` and `src-tauri/src/medical/data_update.rs`, section written with Claude Code). The bundled files above stay the fallback.
