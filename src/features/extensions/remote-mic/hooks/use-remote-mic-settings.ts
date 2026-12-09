@@ -42,5 +42,5 @@ export const useRemoteMicSettings = () => {
         setSavedUrl(origin);
     };
 
-    return { enabled, setEnabled, url, setUrl, saveUrl, applySavedUrl };
+    return { enabled, setEnabled, url, setUrl, savedUrl, saveUrl, applySavedUrl };
 };

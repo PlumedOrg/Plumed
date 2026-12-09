@@ -9,6 +9,7 @@ const STOPPED: RemoteMicSnapshot = {
     status: 'stopped',
     qr: null,
     link: null,
+    relay: null,
     fingerprint: null,
     error: null,
     error_params: null,

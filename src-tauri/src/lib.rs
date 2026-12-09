@@ -589,6 +589,7 @@ pub fn run() {
             remote_mic_stop,
             remote_mic_confirm,
             get_remote_mic_state,
+            get_remote_mic_relays,
             remote_mic_prompt_due,
             answer_remote_mic_prompt,
             is_telemetry_available,

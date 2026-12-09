@@ -5,6 +5,8 @@ export interface RemoteMicSnapshot {
     status: RemoteMicStatus;
     qr: string | null;
     link: string | null;
+    /** Origin of the relay the session uses (one of `get_remote_mic_relays`). */
+    relay: string | null;
     fingerprint: string | null;
     error: string | null;
     /** Values interpolated into `error` (a translation key). */

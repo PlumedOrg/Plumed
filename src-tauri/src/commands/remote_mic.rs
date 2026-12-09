@@ -43,6 +43,13 @@ pub fn remote_mic_confirm(state: State<'_, RemoteMicState>, fingerprint: String,
     });
 }
 
+/// Relays tried, in order, for the relay URL `url` (the default one has
+/// fallbacks under other domains), so the interface can list them.
+#[command]
+pub fn get_remote_mic_relays(url: String) -> Result<Vec<String>, String> {
+    relay_origins(&url)
+}
+
 #[command]
 pub fn get_remote_mic_state(state: State<'_, RemoteMicState>) -> Snapshot {
     state.snapshot()

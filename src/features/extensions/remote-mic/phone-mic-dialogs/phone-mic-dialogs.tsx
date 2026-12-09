@@ -2,14 +2,16 @@ import { RadioTower } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog';
 import { useTranslation } from '@/i18n';
 import { useRemoteMic } from '../hooks/use-remote-mic';
+import { useRemoteMicRelays } from '../hooks/use-remote-mic-relays';
 import { PhoneMicChoice } from '../hooks/use-phone-mic-choice';
 import { RemoteMicRelayDialog } from '../remote-mic-relay-dialog/remote-mic-relay-dialog';
 import { RemoteMicSession } from '../remote-mic-session/remote-mic-session';
-import { RemoteMicUrlSettings } from '../remote-mic-url-settings/remote-mic-url-settings';
+import { RemoteMicRelay } from '../remote-mic-relay/remote-mic-relay';
 
 /** Mounted only while the popup is open, so it follows the session only then. */
 const SessionContent = ({ choice }: { choice: PhoneMicChoice }) => {
     const session = useRemoteMic();
+    const relays = useRemoteMicRelays(choice.settings.savedUrl);
     return (
         <>
             <RemoteMicSession
@@ -18,11 +20,13 @@ const SessionContent = ({ choice }: { choice: PhoneMicChoice }) => {
                 stop={session.stop}
                 confirm={session.confirm}
             />
-            <RemoteMicUrlSettings
+            <RemoteMicRelay
+                relays={relays}
+                inUse={session.snapshot.relay}
                 url={choice.settings.url}
                 setUrl={choice.settings.setUrl}
                 saveUrl={choice.settings.saveUrl}
-                disabled={session.snapshot.status !== 'stopped'}
+                editable={session.snapshot.status === 'stopped'}
             />
         </>
     );

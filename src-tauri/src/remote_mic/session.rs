@@ -70,6 +70,8 @@ pub struct Snapshot {
     pub status: Status,
     pub qr: Option<String>,
     pub link: Option<String>,
+    /// Origin of the relay the session uses (one of `client::relay_origins`).
+    pub relay: Option<String>,
     pub fingerprint: Option<String>,
     pub error: Option<String>,
     /// Values interpolated into `error` (a translation key) by the interface.
@@ -152,6 +154,7 @@ impl<R: Runtime> Ui<'_, R> {
                 s.qr = super::qr::encode_svg_data_uri(&link).ok();
                 s.link = Some(link);
             }
+            s.relay = Some(origin.to_owned());
             s.status = status;
             s.fingerprint = fingerprint;
             s.error = None;
@@ -843,6 +846,10 @@ mod serve_tests {
         let mut run = spawn_serve(&client);
         let waiting = snapshot_when(&run.app, |s| s.status == Status::Waiting).await;
         assert!(waiting.qr.is_some());
+        // The interface names the relay in use, which the QR link points to.
+        let relay = waiting.relay.clone().unwrap();
+        assert_eq!(relay, client.origin());
+        assert!(waiting.link.as_deref().unwrap().starts_with(&relay));
         let (lobby, mut phone) = scan(&waiting.link.unwrap());
 
         phone_posts(&client, &lobby, &[phone.hello()]).await;
