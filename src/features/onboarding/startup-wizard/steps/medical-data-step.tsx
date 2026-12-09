@@ -41,6 +41,11 @@ export const MedicalDataStep = ({ onNext }: StepProps) => {
                 </>
             }
         >
+            <p className="text-sm font-semibold" data-testid="medical-data-recommendation">
+                {t(
+                    'Plumed is updated very often and improves quickly: we strongly recommend keeping these checks on unless you have a specific reason not to.'
+                )}
+            </p>
             <ul className="list-disc pl-5 text-sm space-y-1">
                 <li>{t('Nothing is downloaded without asking you first.')}</li>
                 <li>{t('Nothing about you is sent: no identifier, no cookie, no usage data.')}</li>

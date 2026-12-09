@@ -911,5 +911,6 @@
     "No log lines.": "Aucune ligne de log.",
     "{{shown}} of {{total}} lines shown": "{{shown}} lignes affichées sur {{total}}",
     "Clear the log?": "Effacer les logs ?",
-    "Every line of the log file is deleted. Export it first if you want to attach it to a bug report.": "Toutes les lignes du fichier de logs sont supprimées. Exportez-les d'abord si vous voulez les joindre à un signalement de bug."
+    "Every line of the log file is deleted. Export it first if you want to attach it to a bug report.": "Toutes les lignes du fichier de logs sont supprimées. Exportez-les d'abord si vous voulez les joindre à un signalement de bug.",
+    "Plumed is updated very often and improves quickly: we strongly recommend keeping these checks on unless you have a specific reason not to.": "Plumed est mis à jour très souvent et s'améliore très vite : nous vous conseillons vivement d'activer ces vérifications, sauf raison bien précise."
 }

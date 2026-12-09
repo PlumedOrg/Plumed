@@ -33,6 +33,11 @@ export const UpdateChannelStep = ({ onNext }: StepProps) => {
                 </Page.PrimaryButton>
             }
         >
+            <p className="text-sm font-semibold" data-testid="wizard-update-recommendation">
+                {t(
+                    'Plumed is updated very often and improves quickly: we strongly recommend keeping these checks on unless you have a specific reason not to.'
+                )}
+            </p>
             <AppUpdateChannelSelect />
         </WizardStep>
     );
