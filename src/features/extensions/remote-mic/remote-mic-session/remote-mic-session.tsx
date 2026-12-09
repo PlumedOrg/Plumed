@@ -1,6 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { Check, Download, Loader2, QrCode, ShieldCheck, Smartphone, X } from 'lucide-react';
 import { Typography } from '@/components/typography';
+import { WarningNote } from '@/components/warning-note';
 import { Page } from '@/components/page';
 import { useTranslation } from '@/i18n';
 import { RemoteMicSnapshot } from '../remote-mic.types';
@@ -149,8 +150,18 @@ const Body = ({ snapshot, start, stop, confirm }: RemoteMicSessionProps) => {
     }
 };
 
+/** A warning from the running session (`Snapshot.warning`, a translation key). */
+const SessionWarning = ({ snapshot }: { snapshot: RemoteMicSnapshot }) => {
+    const { t } = useTranslation();
+    if (snapshot.warning == null || snapshot.status === 'stopped') {
+        return null;
+    }
+    return <WarningNote data-testid="remote-mic-warning">{t(snapshot.warning)}</WarningNote>;
+};
+
 export const RemoteMicSession = (props: RemoteMicSessionProps) => (
     <div className="flex flex-col items-center gap-4 py-2">
+        <SessionWarning snapshot={props.snapshot} />
         <Body {...props} />
     </div>
 );

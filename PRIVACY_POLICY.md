@@ -1,6 +1,6 @@
 # Politique de confidentialité (Plumed)
 
-**Dernière mise à jour :** 8 décembre 2026
+**Dernière mise à jour :** 9 décembre 2026
 
 Plumed est une application de bureau de reconnaissance vocale libre, qui place la confidentialité au premier plan. Elle est conçue pour fonctionner sans connexion internet et pour garder vos données vocales sur votre appareil.
 
@@ -74,7 +74,7 @@ PhoneMic (le microphone distant) permet à un téléphone, sur n'importe quel r�
 
 - La page du téléphone et le relais sont propres à Plumed (code source dans `PhoneMic_server/`). L'audio est **chiffré de bout en bout** (échange de clés hybride ECDH P-384 et ML-KEM-1024, résistant aux ordinateurs quantiques, puis AES-256-GCM, avec des clés renouvelées toutes les 5 minutes) entre le téléphone et Plumed : le relais transmet des paquets qu'il ne peut pas déchiffrer. Cela suppose que le relais serve une page de téléphone non modifiée : la page et son code de chiffrement proviennent du relais, donc un relais compromis pourrait servir une page qui divulgue l'audio.
 - Le QR code contient un secret d'appairage aléatoire que le relais ne voit jamais, et chaque nouveau téléphone doit être accepté d'un clic sur l'ordinateur avant que tout audio soit accepté. Cela empêche un relais de se faire passer pour le téléphone ou de s'interposer.
-- Une fois par session, Plumed télécharge la page du téléphone depuis le relais pour vérifier qu'elle est identique à celle qu'il embarque, et arrête PhoneMic si elle diffère. Cette vérification décourage une modification de masse de la page, mais pas une attaque ciblée.
+- Une fois par session, Plumed télécharge la page du téléphone depuis le relais pour vérifier qu'elle est identique à celle qu'il embarque, et affiche un avertissement si elle diffère (sans arrêter PhoneMic : un proxy du réseau de l'ordinateur, fréquent au travail, modifie aussi les pages, sans effet sur un téléphone en données mobiles). Cette vérification décourage une modification de masse de la page, mais pas une attaque ciblée.
 - Le téléphone conserve sa session (clés de chiffrement non extractibles, salon) dans le stockage du navigateur pendant 12 h au plus, pour qu'un rechargement de la page ne demande pas de nouveau scan. Elle est effacée à toute erreur définitive (salon fermé, téléphone remplacé, appairage refusé) et lorsqu'un nouveau QR code est scanné. Aucun audio n'y est conservé.
 - Le relais conserve tout en mémoire et n'enregistre aucune adresse IP ni aucun identifiant de salon, mais il voit tout de même des métadonnées réseau : les adresses IP, l'horaire et la taille des paquets chiffrés (donc, approximativement, la durée de chaque dictée). N'utilisez qu'un relais auquel vous-même ou votre établissement faites confiance.
 - L'audio est conservé en mémoire jusqu'à sa transcription, puis supprimé. La session prend fin lorsque vous cliquez sur « Déconnecter » ou fermez Plumed.

@@ -66,8 +66,10 @@ pub fn relay_is_newer(relay: &str) -> bool {
     }
 }
 
-/// Translation key of [`ClientError::PageTampered`].
-pub const PAGE_TAMPERED: &str = "The phone page served by the relay differs from the one built into Plumed: the relay, or a proxy on this network, changed it. PhoneMic was stopped.";
+/// Translation key of [`ClientError::PageTampered`], shown as a warning while
+/// the session goes on (see `serve` in session.rs: a proxy on the computer's
+/// network, which the phone may not use, alters pages as often as a relay).
+pub const PAGE_TAMPERED: &str = "The phone page this computer received from the relay differs from the one built into Plumed. A proxy on this network (common at work) can cause this, and it does not affect a phone on mobile data. Otherwise the relay may be compromised: do not use PhoneMic and report it.";
 
 /// What a phone browser sends, so the page check looks like a phone. Only the
 /// headers: the TLS handshake of reqwest (or WinHTTP, on Windows after a

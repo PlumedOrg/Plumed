@@ -310,7 +310,7 @@ async fn a_relay_on_another_protocol_or_page_is_refused() {
 }
 
 #[tokio::test]
-async fn any_change_to_the_phone_page_stops_phonemic() {
+async fn any_change_to_the_phone_page_is_tampered() {
     let (client, relay) = relay().await;
     for asset in PAGE {
         let mut flipped = asset.body.to_vec();

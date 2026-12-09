@@ -14,6 +14,7 @@ const STOPPED: RemoteMicSnapshot = {
     error: null,
     error_params: null,
     update_app: false,
+    warning: null,
 };
 
 /** Follows the Rust remote-mic session and exposes its commands. */

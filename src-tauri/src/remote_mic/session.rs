@@ -82,6 +82,9 @@ pub struct Snapshot {
     /// The relay is on a newer protocol: the interface offers to update Plumed,
     /// even when the automatic update check is disabled.
     pub update_app: bool,
+    /// A translation key shown while the session runs: the page check found
+    /// a page file this computer received changed (`PAGE_TAMPERED`).
+    pub warning: Option<String>,
 }
 
 pub enum Command {
@@ -492,9 +495,15 @@ async fn serve<R: Runtime>(
             Wake::PageChecked(checked) => {
                 page_checked = true;
                 match checked {
+                    // Warned, not stopped: a filtering proxy on this computer's
+                    // network alters page files as surely as a relay would, and
+                    // stopping made PhoneMic unusable behind it (the QR code
+                    // vanished 2 to 9 s after showing up), although a phone on
+                    // mobile data never goes through that proxy.
                     Err(e @ ClientError::PageTampered) => {
-                        warn!("Remote mic: the phone page served by the relay differs from ours, stopping");
-                        break Err(e.to_string());
+                        warn!("Remote mic: the phone page served by the relay differs from ours, warning the user and going on");
+                        let warning = e.to_string();
+                        ui.update(|s| s.warning = Some(warning));
                     }
                     // An unreachable relay shows up through the polls anyway
                     Err(e) => warn!("Remote mic: phone page check failed, going on: {e}"),
@@ -1063,15 +1072,31 @@ mod serve_tests {
     }
 
     #[tokio::test]
-    async fn a_tampered_phone_page_stops_the_session() {
+    async fn a_tampered_phone_page_warns_and_keeps_the_qr_code() {
         let (client, relay) = relay().await;
         relay.lock().unwrap().page = Some((PAGE[0].path, b"<script>leak()</script>".to_vec()));
         let run = spawn_serve(&client);
-        // The check runs 2 to 9 s after the QR code appears
-        let outcome = tokio::time::timeout(Duration::from_secs(15), run.served)
-            .await
-            .unwrap()
+        // The check runs 2 to 9 s after the QR code appears, past the 10 s
+        // of `snapshot_when` on a slow machine
+        snapshot_when(&run.app, |s| s.status == Status::Waiting).await;
+        let warned = tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                let s = run.app.state::<RemoteMicState>().snapshot();
+                if s.warning.is_some() {
+                    return s;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(warned.warning, Some(ClientError::PageTampered.to_string()));
+        assert_eq!(warned.status, Status::Waiting);
+        assert!(warned.qr.is_some());
+        assert!(!run.served.is_finished());
+        run.commands
+            .send(Command::Stop(StopReason::Disconnect))
             .unwrap();
-        assert_eq!(outcome, Err(ClientError::PageTampered.to_string()));
+        assert_eq!(run.served.await.unwrap(), Ok(()));
     }
 }
