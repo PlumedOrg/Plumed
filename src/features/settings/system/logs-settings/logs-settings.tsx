@@ -155,7 +155,7 @@ export const LogsSettings = () => {
             <div
                 ref={box}
                 onScroll={handleScroll}
-                className="h-[28rem] overflow-auto rounded-md border border-border bg-background p-2 font-mono text-xs"
+                className="h-[calc(100vh-24rem)] min-h-64 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-xs"
                 role="log"
                 aria-live="off"
             >
