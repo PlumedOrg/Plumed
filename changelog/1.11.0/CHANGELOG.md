@@ -1,4 +1,4 @@
-# Plumed 1.11.0 (TODO date)
+# Plumed 1.11.0 (2026-12-09)
 
 Changements depuis la 1.10.1 :
 
