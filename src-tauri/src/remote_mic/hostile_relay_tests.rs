@@ -10,7 +10,7 @@ use super::protocol::{Event, Outgoing, Pairing, Via};
 use crate::utils::test_server::{ok_answer, one_shot};
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{Method, StatusCode, Uri};
+use axum::http::{header, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use plumed_relay_protocol::page::{page_path, PAGE, PAGE_VERSION};
 use plumed_relay_protocol::{
@@ -60,10 +60,11 @@ async fn handle(State(relay): State<Shared>, method: Method, uri: Uri, body: Byt
         .iter()
         .find(|a| page_path(PAGE_VERSION, a.path) == path)
     {
-        return match &relay.page {
-            Some((p, body)) if *p == asset.path => body.clone().into_response(),
-            _ => asset.body.to_vec().into_response(),
+        let body = match &relay.page {
+            Some((p, body)) if *p == asset.path => body.clone(),
+            _ => asset.body.to_vec(),
         };
+        return ([(header::CONTENT_TYPE, asset.content_type)], body).into_response();
     }
     match method {
         Method::POST => {
