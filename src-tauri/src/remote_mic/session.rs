@@ -90,7 +90,38 @@ pub enum Command {
         fingerprint: String,
         accepted: bool,
     },
-    Stop,
+    Stop(StopReason),
+}
+
+/// Who asked the session to stop, for the log: a QR code vanishing on its
+/// own must be told apart from a click.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StopReason {
+    /// The Disconnect button.
+    Disconnect,
+    /// PhoneMic turned off: the Microphone source picked on Dicter or
+    /// Réunion, or the setting itself.
+    Disabled,
+}
+
+impl std::fmt::Display for StopReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            StopReason::Disconnect => "the Disconnect button was clicked",
+            StopReason::Disabled => {
+                "PhoneMic was turned off (Microphone source picked, or the setting)"
+            }
+        })
+    }
+}
+
+/// Logs why the session stops on a command: `None` means the command
+/// channel closed (the app is quitting).
+fn log_stop(command: Option<&Command>) {
+    match command {
+        Some(Command::Stop(why)) => info!("Remote mic: session stopped: {why}"),
+        _ => info!("Remote mic: session stopped: the app dropped the session"),
+    }
 }
 
 /// Tauri-managed handle on the (at most one) running session.
@@ -213,10 +244,15 @@ async fn run(app: AppHandle, origins: Vec<String>, mut commands: mpsc::Unbounded
             ..Snapshot::default()
         }
     });
+    info!(
+        "Remote mic: session starting, relays to try: {}",
+        origins.join(", ")
+    );
     // Before anything else: never talk to a relay on another protocol version
     let client = match client::connect(&origins).await {
         Ok(client) => client,
         Err(e) => {
+            warn!("Remote mic: session ended, no usable relay: {e}");
             commands.close();
             match e {
                 ClientError::ProtocolMismatch(relay) => ui.protocol_mismatch(relay),
@@ -230,8 +266,18 @@ async fn run(app: AppHandle, origins: Vec<String>, mut commands: mpsc::Unbounded
             return;
         }
     };
+    match origins.first().map(String::as_str) {
+        Some(first) if first != client.origin() => warn!(
+            "Remote mic: using the backup relay {} because {first} did not answer",
+            client.origin()
+        ),
+        _ => info!("Remote mic: using the relay {}", client.origin()),
+    }
     let recordings = spawn_transcriber(app.clone());
     let error = serve(&client, &mut commands, &ui, &recordings).await.err();
+    if let Some(e) = &error {
+        warn!("Remote mic: session ended on an error: {e}");
+    }
     // Nothing queued is pasted after a stop
     recordings.flush();
     // Close the channel so a new `start` is accepted before the UI hears "stopped"
@@ -264,8 +310,14 @@ async fn open_room(
     let mut failures = 0;
     loop {
         let delay = match client.create_room().await {
-            Ok(room) => return Ok(Some(room)),
-            Err(ClientError::RateLimited(secs)) => Duration::from_secs(secs.min(60)),
+            Ok(room) => {
+                info!("Remote mic: room opened on the relay (new QR code)");
+                return Ok(Some(room));
+            }
+            Err(ClientError::RateLimited(secs)) => {
+                warn!("Remote mic: the relay is busy, opening a room again in {secs} s");
+                Duration::from_secs(secs.min(60))
+            }
             Err(e) if is_transient(&e) && failures + 1 < MAX_OPEN_FAILURES => {
                 failures += 1;
                 warn!(
@@ -278,7 +330,8 @@ async fn open_room(
         };
         tokio::select! {
             _ = tokio::time::sleep(delay) => {}
-            cmd = commands.recv() => if matches!(cmd, Some(Command::Stop) | None) {
+            cmd = commands.recv() => if matches!(cmd, Some(Command::Stop(_)) | None) {
+                log_stop(cmd.as_ref());
                 return Ok(None);
             },
         }
@@ -344,7 +397,10 @@ async fn open_watched(
 ) -> Result<Option<Watched>, String> {
     match open_room(client, commands).await {
         Ok(room) => Ok(room.map(|room| Watched::new(client, room, tx))),
-        Err(e) => Err(e.to_string()),
+        Err(e) => {
+            warn!("Remote mic: could not open a room on the relay: {e}");
+            Err(e.to_string())
+        }
     }
 }
 
@@ -436,10 +492,13 @@ async fn serve<R: Runtime>(
             Wake::PageChecked(checked) => {
                 page_checked = true;
                 match checked {
-                    Err(e @ ClientError::PageTampered) => break Err(e.to_string()),
+                    Err(e @ ClientError::PageTampered) => {
+                        warn!("Remote mic: the phone page served by the relay differs from ours, stopping");
+                        break Err(e.to_string());
+                    }
                     // An unreachable relay shows up through the polls anyway
-                    Err(e) => warn!("phone page check failed: {e}"),
-                    Ok(()) => info!("phone page served by the relay is genuine"),
+                    Err(e) => warn!("Remote mic: phone page check failed, going on: {e}"),
+                    Ok(()) => info!("Remote mic: phone page served by the relay is genuine"),
                 }
                 continue;
             }
@@ -447,6 +506,7 @@ async fn serve<R: Runtime>(
                 bound_ticks -= 1;
                 match bound_ticks {
                     0 => {
+                        info!("Remote mic: replacing the room of the scanned QR code");
                         let Some(new) = open_watched(client, commands, &tx).await? else {
                             break Ok(());
                         };
@@ -465,7 +525,12 @@ async fn serve<R: Runtime>(
                         old.close(client).await;
                     }
                 }
-                pairing.expire_candidate(Instant::now())
+                let waiting = pairing.fingerprint().is_some();
+                let step = pairing.expire_candidate(Instant::now());
+                if waiting && pairing.fingerprint().is_none() {
+                    info!("Remote mic: nobody accepted the phone in time, refused");
+                }
+                step
             }
             Wake::Command(Some(Command::Confirm {
                 fingerprint,
@@ -486,8 +551,12 @@ async fn serve<R: Runtime>(
                 let link = format!("{}.{}", room.id, room.phone_secret);
                 let step = match pairing.confirm(&fingerprint, Some(&link)) {
                     Ok(step) => step,
-                    Err(e) => break Err(e.to_string()),
+                    Err(e) => {
+                        warn!("Remote mic: could not bind the phone: {e}");
+                        break Err(e.to_string());
+                    }
                 };
+                info!("Remote mic: phone accepted, it moves to its own room");
                 // REPLACED goes through the private room of the replaced phone
                 post(
                     client,
@@ -508,9 +577,18 @@ async fn serve<R: Runtime>(
             Wake::Command(Some(Command::Confirm {
                 fingerprint,
                 accepted: false,
-            })) => pairing.confirm(&fingerprint, None),
-            Wake::Command(Some(Command::Stop) | None) => break Ok(()),
-            Wake::Polled(None) => break Err("relay poller stopped".to_string()),
+            })) => {
+                info!("Remote mic: phone refused by the user");
+                pairing.confirm(&fingerprint, None)
+            }
+            Wake::Command(cmd @ (Some(Command::Stop(_)) | None)) => {
+                log_stop(cmd.as_ref());
+                break Ok(());
+            }
+            Wake::Polled(None) => {
+                warn!("Remote mic: every relay poller stopped");
+                break Err("relay poller stopped".to_string());
+            }
             Wake::Polled(Some((id, result))) => {
                 let from_lobby = lobby.is(&id);
                 let from_private = private.as_ref().is_some_and(|p| p.is(&id));
@@ -532,7 +610,10 @@ async fn serve<R: Runtime>(
                         private = None;
                         Ok(Step::default())
                     }
-                    (Err(e), true, _) | (Err(e), _, true) => break Err(e.to_string()),
+                    (Err(e), true, _) | (Err(e), _, true) => {
+                        warn!("Remote mic: polling the relay failed: {e}");
+                        break Err(e.to_string());
+                    }
                     // A room replaced meanwhile
                     (_, false, false) => continue,
                 }
@@ -543,7 +624,10 @@ async fn serve<R: Runtime>(
                 let private_room = private.as_ref().map(|p| &p.room);
                 post(client, &lobby.room, private_room, step.send).await;
             }
-            Err(e) => break Err(e.to_string()),
+            Err(e) => {
+                warn!("Remote mic: a message from the phone broke the session: {e}");
+                break Err(e.to_string());
+            }
         }
     };
     lobby.close(client).await;
@@ -571,10 +655,16 @@ fn handle_frames(
                 .into_iter()
                 .filter(|o| !(answered && matches!(o.frame, Frame::Text(_)))),
         );
-        if let Some(Event::Recording { pcm, sample_rate }) = step.event {
-            if !recordings.push(pcm, sample_rate) {
-                warn!("Remote mic: transcription queue full, recording dropped");
+        match step.event {
+            Some(Event::Recording { pcm, sample_rate }) => {
+                if !recordings.push(pcm, sample_rate) {
+                    warn!("Remote mic: transcription queue full, recording dropped");
+                }
             }
+            Some(Event::Fingerprint(_)) => {
+                info!("Remote mic: a phone scanned the QR code, waiting for the user")
+            }
+            Some(Event::Paired) | None => {}
         }
     }
     Ok(Step { send, event: None })
@@ -920,7 +1010,9 @@ mod serve_tests {
             .unwrap();
         assert_eq!((queued.pcm, queued.sample_rate), (vec![1, 2, 3], 16000));
 
-        run.commands.send(Command::Stop).unwrap();
+        run.commands
+            .send(Command::Stop(StopReason::Disconnect))
+            .unwrap();
         assert_eq!(run.served.await.unwrap(), Ok(()));
     }
 
@@ -931,7 +1023,9 @@ mod serve_tests {
         let run = spawn_serve(&client);
         let waiting = snapshot_when(&run.app, |s| s.status == Status::Waiting).await;
         assert!(waiting.qr.is_some());
-        run.commands.send(Command::Stop).unwrap();
+        run.commands
+            .send(Command::Stop(StopReason::Disconnect))
+            .unwrap();
         assert_eq!(run.served.await.unwrap(), Ok(()));
     }
 
@@ -962,7 +1056,9 @@ mod serve_tests {
         // DENIED instead of BOUND: the phone learns no private room
         assert_eq!(phone_receives(&client, &lobby, &phone).await.0, op::DENIED);
         snapshot_when(&run.app, |s| s.status == Status::Waiting).await;
-        run.commands.send(Command::Stop).unwrap();
+        run.commands
+            .send(Command::Stop(StopReason::Disconnect))
+            .unwrap();
         assert_eq!(run.served.await.unwrap(), Ok(()));
     }
 

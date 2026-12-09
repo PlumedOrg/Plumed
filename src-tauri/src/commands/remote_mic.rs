@@ -1,7 +1,7 @@
 //! Plumed fork: Tauri commands of the remote microphone (phone through a relay).
 
 use crate::remote_mic::client::relay_origins;
-use crate::remote_mic::session::{Command, RemoteMicState, Snapshot};
+use crate::remote_mic::session::{Command, RemoteMicState, Snapshot, StopReason};
 use tauri::{command, AppHandle, State};
 
 #[command]
@@ -13,7 +13,7 @@ pub fn set_remote_mic_enabled(
     let mut s = crate::settings::load_settings(&app);
     s.remote_mic_enabled = enabled;
     if !enabled {
-        state.send(Command::Stop);
+        state.send(Command::Stop(StopReason::Disabled));
     }
     crate::settings::save_settings(&app, &s)
 }
@@ -30,7 +30,7 @@ pub fn remote_mic_start(app: AppHandle, state: State<'_, RemoteMicState>) -> Res
 
 #[command]
 pub fn remote_mic_stop(state: State<'_, RemoteMicState>) {
-    state.send(Command::Stop);
+    state.send(Command::Stop(StopReason::Disconnect));
 }
 
 /// The user compared the fingerprint shown on both screens. `fingerprint` is
