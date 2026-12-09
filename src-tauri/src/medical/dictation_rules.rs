@@ -473,6 +473,21 @@ mod tests {
     }
 
     #[test]
+    fn default_settings_capitalize_care_acronyms() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim()
+                .to_string()
+        };
+        assert_eq!(out("patient en hav"), "patient en HAV");
+        assert_eq!(out("admis en Spdt"), "admis en SPDT");
+        assert_eq!(out("admis en s.p.p.i"), "admis en SPPI");
+        assert_eq!(out("mesure de SPD RE"), "mesure de SPDRE");
+        assert_eq!(out("levée de la sdre"), "levée de la SDRE");
+        assert_eq!(out("il vit au Havre"), "il vit au Havre");
+    }
+
+    #[test]
     fn default_settings_write_scores_and_days_compactly() {
         let out = |text: &str| {
             apply_formatting(text.to_string(), &FormattingSettings::default())
