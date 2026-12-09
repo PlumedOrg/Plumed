@@ -624,6 +624,58 @@ fn truncated_phrase_lists_and_confusion_files_are_refused() {
     assert!(err.contains("Confusion groups"), "{err}");
 }
 
+/// The drug name lists are optional: a set without them keeps the bundled
+/// lists, a set with them uses them, and the review diff sees both files.
+#[test]
+fn drug_name_lists_are_optional_and_used_when_present() {
+    let without = ActiveData::from_files("2099.01.01", files_map(rule_files())).unwrap();
+    assert!(Arc::ptr_eq(&without.drug_names, &bundled_drug_names()));
+
+    let mut files = files_map(rule_files());
+    files.insert(DCI_FILE.to_string(), format!("{BUNDLED_DCI}ZZZEXEMPLINE\n"));
+    let with = ActiveData::from_files("2099.01.01", files).unwrap();
+    assert_eq!(
+        with.drug_names.apply("du zzzexempline", true, true),
+        "du ZZZEXEMPLINE"
+    );
+    assert_eq!(
+        with.drug_names.brand_count(),
+        bundled_drug_names().brand_count()
+    );
+
+    let bundled = ActiveData::bundled_files();
+    assert_eq!(bundled[DCI_FILE], BUNDLED_DCI);
+    assert_eq!(bundled[BRANDS_FILE], BUNDLED_BRANDS);
+}
+
+#[test]
+fn truncated_or_broken_drug_name_lists_are_refused() {
+    let half = |text: &str| -> String {
+        let lines: Vec<&str> = text.lines().collect();
+        lines[..lines.len() / 3].join("\n")
+    };
+    let mut files = files_map(rule_files());
+    files.insert(DCI_FILE.to_string(), half(BUNDLED_DCI));
+    let err = ActiveData::from_files("2099.01.01", files).err().unwrap();
+    assert!(err.contains("DCI list"), "{err}");
+
+    let mut files = files_map(rule_files());
+    files.insert(BRANDS_FILE.to_string(), half(BUNDLED_BRANDS));
+    let err = ActiveData::from_files("2099.01.01", files).err().unwrap();
+    assert!(err.contains("Brand list"), "{err}");
+
+    // Brands without their substances cannot match.
+    let broken: String = BUNDLED_BRANDS
+        .lines()
+        .map(|line| line.split('\t').next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut files = files_map(rule_files());
+    files.insert(BRANDS_FILE.to_string(), broken);
+    let err = ActiveData::from_files("2099.01.01", files).err().unwrap();
+    assert!(err.contains("drug names"), "{err}");
+}
+
 #[test]
 fn the_bundled_rules_pass_their_own_canary() {
     let bundled = Arc::new(Bundled::from_jsonl(&BUNDLED_RULES));

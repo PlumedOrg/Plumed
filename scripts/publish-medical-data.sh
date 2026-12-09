@@ -61,7 +61,9 @@ fi
 
 # Same names, and for the medical rules the same order, as the set's Spec and
 # files in src-tauri/src/medical/data_set/ (mod.rs: RULE_FILES,
-# CONFUSION_FILE, PHRASE_FILE; dictation.rs: DICTATION_FILE).
+# CONFUSION_FILE, PHRASE_FILE, DCI_FILE, BRANDS_FILE; dictation.rs:
+# DICTATION_FILE). The drug name lists need Plumed 1.11.0 or newer: an older
+# app refuses a manifest naming them, so keep PLUMED_MIN_APP_VERSION >= 1.11.0.
 case "$set_kind" in
 medical)
     tag="medical-data"
@@ -80,6 +82,8 @@ regex-fixes/manual_fix_rules.jsonl
 plumed-rules/plumed_fix_rules.jsonl
 regex-fixes/confusion_groups.jsonl
 phrase-boosting/french_medical.txt
+drug-names/dci.txt
+drug-names/brands.tsv
 "
     ;;
 dictation)

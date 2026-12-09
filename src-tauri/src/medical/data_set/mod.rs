@@ -23,6 +23,7 @@ pub use dictation::DictationData;
 pub use disk::StagedFile;
 pub use error::SetError;
 
+use super::drug_names::DrugNames;
 use super::drug_rules::{Bundled, DrugRules};
 use crate::engine::confusion::ConfusionGroups;
 use crate::engine::phrase_boost::list::parse_boost_list;
@@ -31,7 +32,7 @@ use manifest::DataVersion;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 use tauri::{AppHandle, Manager};
 
 /// The model the bundled rules were mined from (UltiMed v2). Every variant,
@@ -93,6 +94,10 @@ pub const RULE_FILES: [&str; 7] = [
 /// Optional in a downloaded set: missing means the bundled one is kept.
 pub const CONFUSION_FILE: &str = "confusion_groups.jsonl";
 pub const PHRASE_FILE: &str = "french_medical.txt";
+/// Drug name lists (Corrections > Clean-up options), also optional; known
+/// from Plumed 1.11.0 on, so a set listing them needs that `min_app_version`.
+pub const DCI_FILE: &str = "dci.txt";
+pub const BRANDS_FILE: &str = "brands.tsv";
 
 const MEDICAL_SPEC: Spec = Spec {
     name: "medical-data",
@@ -109,6 +114,8 @@ const MEDICAL_SPEC: Spec = Spec {
         RULE_FILES[6],
         PHRASE_FILE,
         CONFUSION_FILE,
+        DCI_FILE,
+        BRANDS_FILE,
     ],
     required: &RULE_FILES,
 };
@@ -130,6 +137,16 @@ pub(super) const BUNDLED_CONFUSION_GROUPS: &str =
     include_str!("../../../medical-data/regex-fixes/confusion_groups.jsonl");
 pub(super) const BUNDLED_PHRASE_LIST: &str =
     include_str!("../../../medical-data/phrase-boosting/french_medical.txt");
+pub(super) const BUNDLED_DCI: &str = include_str!("../../../medical-data/drug-names/dci.txt");
+pub(super) const BUNDLED_BRANDS: &str = include_str!("../../../medical-data/drug-names/brands.tsv");
+/// Parsed once and shared, since the bundled set is rebuilt on every read
+/// before [`init`].
+static BUNDLED_DRUG_NAMES: LazyLock<Arc<DrugNames>> =
+    LazyLock::new(|| Arc::new(DrugNames::parse(BUNDLED_DCI, BUNDLED_BRANDS)));
+
+pub(super) fn bundled_drug_names() -> Arc<DrugNames> {
+    BUNDLED_DRUG_NAMES.clone()
+}
 
 /// Minisign public key of the `medical-data` release, set at build time
 /// (base64 key line of `plumed-rules.pub`, the `PLUMED_RULES_PUBKEY`
@@ -205,6 +222,29 @@ pub struct ActiveData {
     pub rules: Arc<Bundled>,
     pub phrase_list: Cow<'static, str>,
     pub confusion_groups: Cow<'static, str>,
+    pub drug_names: Arc<DrugNames>,
+}
+
+/// The drug name lists of a downloaded set, each file falling back to the
+/// bundled one when the set does not list it.
+fn drug_names(dci: Option<String>, brands: Option<String>) -> Result<Arc<DrugNames>, String> {
+    if dci.is_none() && brands.is_none() {
+        return Ok(bundled_drug_names());
+    }
+    let names = DrugNames::parse(
+        dci.as_deref().unwrap_or(BUNDLED_DCI),
+        brands.as_deref().unwrap_or(BUNDLED_BRANDS),
+    );
+    let total = names.dci_count() + names.brand_count();
+    check_unusable("drug names", names.unusable(), total)?;
+    let bundled = bundled_drug_names();
+    if dci.is_some() {
+        check_size("DCI list", names.dci_count(), bundled.dci_count())?;
+    }
+    if brands.is_some() {
+        check_size("Brand list", names.brand_count(), bundled.brand_count())?;
+    }
+    Ok(Arc::new(names))
 }
 
 static ACTIVE_MEDICAL: Mutex<Option<Arc<ActiveData>>> = Mutex::new(None);
@@ -218,6 +258,7 @@ impl Kind for ActiveData {
             rules: Arc::new(Bundled::from_jsonl(&BUNDLED_RULES)),
             phrase_list: Cow::Borrowed(BUNDLED_PHRASE_LIST),
             confusion_groups: Cow::Borrowed(BUNDLED_CONFUSION_GROUPS),
+            drug_names: bundled_drug_names(),
         }
     }
 
@@ -253,11 +294,13 @@ impl Kind for ActiveData {
             }
             None => Cow::Borrowed(BUNDLED_CONFUSION_GROUPS),
         };
+        let drug_names = drug_names(files.remove(DCI_FILE), files.remove(BRANDS_FILE))?;
         Ok(Self {
             downloaded: Some(version.to_string()),
             rules,
             phrase_list,
             confusion_groups,
+            drug_names,
         })
     }
 
@@ -268,6 +311,8 @@ impl Kind for ActiveData {
             .chain([
                 (&PHRASE_FILE, BUNDLED_PHRASE_LIST),
                 (&CONFUSION_FILE, BUNDLED_CONFUSION_GROUPS),
+                (&DCI_FILE, BUNDLED_DCI),
+                (&BRANDS_FILE, BUNDLED_BRANDS),
             ])
             .map(|(name, text)| (name.to_string(), text.to_string()))
             .collect()

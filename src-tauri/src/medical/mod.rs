@@ -94,7 +94,7 @@ pub fn apply_text_templates(text: String) -> String {
 /// Writes the DCIs in capitals and follows brands with their substances
 /// (Corrections > Clean-up options), see [`drug_names`].
 pub fn apply_drug_names(text: String, dci: bool, brands: bool) -> String {
-    drug_names::apply(&text, dci, brands)
+    data_set::current().drug_names.apply(&text, dci, brands)
 }
 
 /// Fixes drug names and medical terms that speech recognition mishears.

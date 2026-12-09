@@ -4,7 +4,9 @@
 //! substances ("Doliprane" gives "Doliprane® (PARACÉTAMOL)").
 //!
 //! The lists come from the BDPM, built by `scripts/build-drug-names.py` into
-//! `medical-data/drug-names/`: `dci.txt` (one name per line) and `brands.tsv`
+//! `medical-data/drug-names/`, and are part of the updatable medical data
+//! set (`data_set::ActiveData::drug_names`, files `DCI_FILE`, `BRANDS_FILE`):
+//! `dci.txt` (one name per line) and `brands.tsv`
 //! (brand, substances, folded words that turn the brand off when they follow
 //! it, as in "Dafalgan codéine" whose substances are not Doliprane's). Names
 //! that are also common words, first names or places are left out there.
@@ -17,12 +19,6 @@
 
 use super::drug_rules::{fold, is_apostrophe, is_word_char};
 use std::collections::HashMap;
-use std::sync::LazyLock;
-
-const DCI: &str = include_str!("../../medical-data/drug-names/dci.txt");
-const BRANDS: &str = include_str!("../../medical-data/drug-names/brands.tsv");
-
-static INDEX: LazyLock<Index> = LazyLock::new(Index::bundled);
 
 /// What separates two words of a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,10 +32,10 @@ enum Sep {
 
 #[derive(Debug)]
 enum Kind {
-    Dci(&'static str),
+    Dci(String),
     Brand {
-        substances: &'static str,
-        stops: Vec<&'static str>,
+        substances: String,
+        stops: Vec<String>,
     },
 }
 
@@ -99,36 +95,77 @@ fn words(text: &str) -> Vec<Word> {
     words
 }
 
-struct Index {
+/// The drug names of a data set, indexed for [`DrugNames::apply`].
+#[derive(Debug)]
+pub struct DrugNames {
     /// Names by their first folded word, longest first.
     by_first: HashMap<String, Vec<Name>>,
+    dci: usize,
+    brands: usize,
+    /// Lines that cannot be matched (punctuation inside a name, a brand
+    /// line without substances).
+    unusable: usize,
 }
 
-impl Index {
-    fn bundled() -> Self {
-        let dci = DCI.lines().map(str::trim).filter(|l| !l.is_empty());
-        let brands = BRANDS.lines().filter_map(|line| {
+impl DrugNames {
+    /// The lists from `dci.txt` and `brands.tsv` text.
+    pub fn parse(dci: &str, brands: &str) -> Self {
+        let mut names = Self {
+            by_first: HashMap::new(),
+            dci: 0,
+            brands: 0,
+            unusable: 0,
+        };
+        for name in dci.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            names.dci += 1;
+            names.add(name, Kind::Dci(name.to_string()));
+        }
+        for line in brands.lines().filter(|l| !l.trim().is_empty()) {
+            names.brands += 1;
             let mut fields = line.split('\t');
-            let brand = fields.next()?.trim();
-            let substances = fields.next()?.trim();
-            let stops = fields.next().unwrap_or("").split_whitespace().collect();
-            Some((brand, Kind::Brand { substances, stops }))
-        });
-        Self::new(dci.map(|name| (name, Kind::Dci(name))).chain(brands))
+            let brand = fields.next().unwrap_or("").trim();
+            let substances = fields.next().unwrap_or("").trim();
+            if substances.is_empty() {
+                names.unusable += 1;
+                continue;
+            }
+            let stops = fields.next().unwrap_or("").split_whitespace();
+            let kind = Kind::Brand {
+                substances: substances.to_string(),
+                stops: stops.map(str::to_string).collect(),
+            };
+            names.add(brand, kind);
+        }
+        for list in names.by_first.values_mut() {
+            list.sort_by_key(|n| std::cmp::Reverse(n.rest.len()));
+        }
+        names
     }
 
-    fn new(names: impl Iterator<Item = (&'static str, Kind)>) -> Self {
-        let mut by_first: HashMap<String, Vec<Name>> = HashMap::new();
-        for (written, kind) in names {
-            let Some((first, rest)) = Self::split(written) else {
-                continue;
-            };
-            by_first.entry(first).or_default().push(Name { rest, kind });
+    fn add(&mut self, written: &str, kind: Kind) {
+        match Self::split(written) {
+            Some((first, rest)) => self
+                .by_first
+                .entry(first)
+                .or_default()
+                .push(Name { rest, kind }),
+            None => self.unusable += 1,
         }
-        for names in by_first.values_mut() {
-            names.sort_by_key(|n| std::cmp::Reverse(n.rest.len()));
-        }
-        Self { by_first }
+    }
+
+    /// Active substance lines.
+    pub fn dci_count(&self) -> usize {
+        self.dci
+    }
+
+    /// Brand lines.
+    pub fn brand_count(&self) -> usize {
+        self.brands
+    }
+
+    /// Lines that cannot be matched.
+    pub fn unusable(&self) -> usize {
+        self.unusable
     }
 
     /// The first folded word and the others with their separators, `None`
@@ -184,8 +221,8 @@ fn already_annotated(after: &str, substances: &str) -> bool {
 }
 
 /// Whether the word after the brand (`next`, after `sep`) turns it off.
-fn stopped(sep: Option<Sep>, next: Option<&Word>, stops: &[&str]) -> bool {
-    sep == Some(Sep::Space) && next.is_some_and(|w| stops.contains(&w.folded.as_str()))
+fn stopped(sep: Option<Sep>, next: Option<&Word>, stops: &[String]) -> bool {
+    sep == Some(Sep::Space) && next.is_some_and(|w| stops.contains(&w.folded))
 }
 
 fn push_capitalized(out: &mut String, word: &str) {
@@ -196,49 +233,56 @@ fn push_capitalized(out: &mut String, word: &str) {
     }
 }
 
-/// Writes the DCIs in capitals (`dci`) and annotates the brands (`brands`).
-pub fn apply(text: &str, dci: bool, brands: bool) -> String {
-    if !dci && !brands {
-        return text.to_string();
-    }
-    let words = words(text);
-    let mut out = String::with_capacity(text.len() + 32);
-    let mut copied = 0;
-    let mut i = 0;
-    while i < words.len() {
-        let Some((name, last)) = INDEX.find(&words, i, dci, brands) else {
-            i += 1;
-            continue;
-        };
-        let (start, end) = (words[i].start, words[last].end);
-        match &name.kind {
-            Kind::Dci(written) => {
-                out.push_str(&text[copied..start]);
-                out.push_str(written);
-                copied = end;
-            }
-            Kind::Brand { substances, stops } => {
-                let skip = already_annotated(&text[end..], substances)
-                    || stopped(words[last].sep, words.get(last + 1), stops);
-                if !skip {
+impl DrugNames {
+    /// Writes the DCIs in capitals (`dci`) and annotates the brands (`brands`).
+    pub fn apply(&self, text: &str, dci: bool, brands: bool) -> String {
+        if !dci && !brands {
+            return text.to_string();
+        }
+        let words = words(text);
+        let mut out = String::with_capacity(text.len() + 32);
+        let mut copied = 0;
+        let mut i = 0;
+        while i < words.len() {
+            let Some((name, last)) = self.find(&words, i, dci, brands) else {
+                i += 1;
+                continue;
+            };
+            let (start, end) = (words[i].start, words[last].end);
+            match &name.kind {
+                Kind::Dci(written) => {
                     out.push_str(&text[copied..start]);
-                    push_capitalized(&mut out, &text[start..end]);
-                    out.push_str("® (");
-                    out.push_str(substances);
-                    out.push(')');
+                    out.push_str(written);
                     copied = end;
                 }
+                Kind::Brand { substances, stops } => {
+                    let skip = already_annotated(&text[end..], substances)
+                        || stopped(words[last].sep, words.get(last + 1), stops);
+                    if !skip {
+                        out.push_str(&text[copied..start]);
+                        push_capitalized(&mut out, &text[start..end]);
+                        out.push_str("® (");
+                        out.push_str(substances);
+                        out.push(')');
+                        copied = end;
+                    }
+                }
             }
+            i = last + 1;
         }
-        i = last + 1;
+        out.push_str(&text[copied..]);
+        out
     }
-    out.push_str(&text[copied..]);
-    out
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::data_set::{bundled_drug_names, BUNDLED_BRANDS, BUNDLED_DCI};
     use super::*;
+
+    fn apply(text: &str, dci: bool, brands: bool) -> String {
+        bundled_drug_names().apply(text, dci, brands)
+    }
 
     fn both(text: &str) -> String {
         apply(text, true, true)
@@ -315,9 +359,25 @@ mod tests {
 
     #[test]
     fn every_bundled_name_can_match() {
-        let names = DCI.lines().filter(|l| !l.trim().is_empty()).count() + BRANDS.lines().count();
-        let indexed: usize = INDEX.by_first.values().map(Vec::len).sum();
-        assert_eq!(indexed, names);
+        let names = bundled_drug_names();
+        assert_eq!(names.unusable(), 0);
+        let indexed: usize = names.by_first.values().map(Vec::len).sum();
+        assert_eq!(indexed, names.dci_count() + names.brand_count());
+    }
+
+    #[test]
+    fn lines_that_cannot_match_are_counted() {
+        let names = DrugNames::parse("paracétamol\nfoo.bar\n\n", "Doliprane\tPARACÉTAMOL\nVide\n");
+        assert_eq!((names.dci_count(), names.brand_count()), (2, 2));
+        assert_eq!(
+            names.unusable(),
+            2,
+            "a dot inside a name, a brand without substances"
+        );
+        assert_eq!(
+            names.apply("doliprane", true, true),
+            "Doliprane® (PARACÉTAMOL)"
+        );
     }
 
     #[test]
@@ -326,15 +386,19 @@ mod tests {
         // make the canonical form depend on file order and flip on a second
         // pass: scripts/build-drug-names.py keeps the most accented one.
         let mut seen = std::collections::HashSet::new();
-        for dci in DCI.lines().filter(|l| !l.trim().is_empty()) {
+        for dci in BUNDLED_DCI.lines().filter(|l| !l.trim().is_empty()) {
             assert!(seen.insert(fold(dci)), "{dci} has another spelling");
         }
     }
 
     #[test]
     fn every_bundled_name_is_stable_on_a_second_pass() {
-        let brands = BRANDS.lines().filter_map(|l| l.split('\t').next());
-        for name in DCI.lines().filter(|l| !l.trim().is_empty()).chain(brands) {
+        let brands = BUNDLED_BRANDS.lines().filter_map(|l| l.split('\t').next());
+        for name in BUNDLED_DCI
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .chain(brands)
+        {
             let text = format!("Prendre {} le matin", name.to_lowercase());
             let once = both(&text);
             assert_ne!(once, text, "{name} did not match");

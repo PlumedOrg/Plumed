@@ -60,6 +60,7 @@ Drug name lists of the "Drug names" clean-up options (`src-tauri/src/medical/dru
 
 - Built from the BDPM (Base de données publique des médicaments, ANSM, https://base-donnees-publique.medicaments.gouv.fr/telechargement: `CIS_bdpm.txt` and `CIS_COMPO_bdpm.txt`) by `scripts/build-drug-names.py` (written with Claude Code). Left out: names that are also everyday French (a frequent word per wordfreq 3.1.1, an entry of LibreOffice's Hunspell `fr.dic`, a first name), cations and salts (FER, SODIUM...), endogenous or everyday substances (DOPAMINE, GLUCOSE, CAFÉINE, EAU...), and brands that are places. wordfreq and Hunspell are only used to build the lists, never shipped.
 - License: Licence Ouverte / Etalab 2.0 (BDPM data); the selection is AGPL-3.0 like Plumed.
+- Part of the signed medical data set (see "Online updates"), so a refreshed list reaches users with the next medical data publish, without an app release. Plumed 1.11.0 is the first version that knows these files.
 
 ### Refresh
 
@@ -98,14 +99,14 @@ Everything is an asset of the GitHub release with the fixed tag `medical-data` o
 - `model`: must equal the app's `MODEL_ID`, otherwise the whole manifest is refused (the rules fix the errors of one model).
 - `min_app_version`: semver; refused when above the app version. `scripts/publish-medical-data.sh` writes the `package.json` version, or `PLUMED_MIN_APP_VERSION` when set (a data-only change older apps can read).
 - `notes`: shown in the update dialog (2,000 characters at most).
-- `files`: only these names are accepted, any other name refuses the whole manifest: the seven rule files (`drug_fix_rules.jsonl`, `dictionary_fix_rules.jsonl`, `parhaf_fix_rules.jsonl`, `parrot_fix_rules.jsonl`, `acronyms_fix_rules.jsonl`, `manual_fix_rules.jsonl`, `plumed_fix_rules.jsonl`, all required), `confusion_groups.jsonl` and `french_medical.txt` (optional: missing means the bundled one is kept). Each file is at most 50 MB.
+- `files`: only these names are accepted, any other name refuses the whole manifest: the seven rule files (`drug_fix_rules.jsonl`, `dictionary_fix_rules.jsonl`, `parhaf_fix_rules.jsonl`, `parrot_fix_rules.jsonl`, `acronyms_fix_rules.jsonl`, `manual_fix_rules.jsonl`, `plumed_fix_rules.jsonl`, all required), `confusion_groups.jsonl`, `french_medical.txt`, `dci.txt` and `brands.tsv` (optional: missing means the bundled one is kept; the last two are only known from Plumed 1.11.0 on, so a set listing them needs `min_app_version` 1.11.0 or above). Each file is at most 50 MB.
 
 ### What the app checks
 
 1. The minisign signature of `manifest.json`, against the public key compiled into the app (`PLUMED_RULES_PUBKEY` at build time). Builds without it never check, download or show anything.
 2. The manifest content as above.
 3. Each downloaded file's size and SHA-256, before anything is moved into place (download into a staging folder, then a rename).
-4. That the new set parses (at most 5% unusable rule lines, a non-empty phrase list and confusion groups when present). Otherwise it is deleted and the previous data stays.
+4. That the new set parses (at most 5% unusable rule lines, a non-empty phrase list and confusion groups when present; drug name lists with at most 5% lines that cannot match and at least half the bundled entries). Otherwise it is deleted and the previous data stays.
 
 The same checks and install code apply when the user installs a set by hand ("Offline update"): the release assets downloaded with a browser (`manifest.json`, `manifest.json.minisig` and the data files, under their published names) are verified and copied into a staging folder, then installed like a download. The startup check itself only runs once the user agreed to it on the first launch question.
 
