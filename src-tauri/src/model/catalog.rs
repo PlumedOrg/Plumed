@@ -453,10 +453,16 @@ mod tests {
     /// (one byte lighter than v1's) would win on size.
     #[test]
     fn v2_1_is_offered_but_never_recommended() {
-        let v2_1: Vec<&Variant> = VARIANTS.iter().filter(|v| v.family.id == "ultra-v2.1").collect();
+        let v2_1: Vec<&Variant> = VARIANTS
+            .iter()
+            .filter(|v| v.family.id == "ultra-v2.1")
+            .collect();
         assert_eq!(v2_1.len(), 2);
         assert!(v2_1.iter().all(|v| v.available && !v.experimental));
-        assert!(find("ultra-v2.1-w4a8").unwrap().total_size() < find("ultra-v1-w4a8").unwrap().total_size());
+        assert!(
+            find("ultra-v2.1-w4a8").unwrap().total_size()
+                < find("ultra-v1-w4a8").unwrap().total_size()
+        );
         for memory in [None, Some(2 << 30), Some(LOW_MEMORY - 1), Some(64 << 30)] {
             assert_eq!(recommended(memory).family.id, "ultra-v1", "{memory:?}");
         }
