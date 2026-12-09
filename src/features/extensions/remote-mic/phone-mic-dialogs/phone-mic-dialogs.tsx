@@ -1,4 +1,4 @@
-import { RadioTower } from 'lucide-react';
+import { FlaskConical, RadioTower } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog';
 import { useTranslation } from '@/i18n';
 import { useRemoteMic } from '../hooks/use-remote-mic';
@@ -57,6 +57,12 @@ export const PhoneMicDialogs = ({ choice }: { choice: PhoneMicChoice }) => {
                         <DialogDescription>
                             {t('Dictate from your phone, even on a different network, through an encrypted relay.')}
                         </DialogDescription>
+                        <p className="flex items-center gap-2 text-sm text-yellow-300/90">
+                            <FlaskConical className="w-4 h-4 shrink-0" />
+                            {t(
+                                'Experimental: this feature is a pre-release. Expect bugs, and update Plumed when asked.'
+                            )}
+                        </p>
                     </DialogHeader>
                     <SessionContent choice={choice} />
                 </DialogContent>

@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { Check, Download, FlaskConical, Loader2, QrCode, ShieldCheck, Smartphone, X } from 'lucide-react';
-import { SettingsUI } from '@/components/settings-ui';
+import { ReactNode, useState } from 'react';
+import { Check, Download, Loader2, QrCode, ShieldCheck, Smartphone, X } from 'lucide-react';
 import { Typography } from '@/components/typography';
 import { Page } from '@/components/page';
 import { useTranslation } from '@/i18n';
@@ -58,13 +57,22 @@ const Candidate = ({
     );
 };
 
-const PairingQr = ({ qr, hint }: { qr: string | null; hint: string }) => (
-    <>
+/** QR beside its instructions (stacked on a narrow window), sized with the
+ * window height so the popup fits without scrolling down to 720 px. */
+const PairingQr = ({ qr, hint, children }: { qr: string | null; hint: string; children?: ReactNode }) => (
+    <div className="flex flex-col items-center gap-4 sm:flex-row">
         {qr != null && (
-            <img src={qr} alt="QR code" className="w-[220px] h-[220px] rounded-lg border border-border bg-white" />
+            <img
+                src={qr}
+                alt="QR code"
+                className="size-[clamp(160px,32vh,240px)] shrink-0 rounded-lg border border-border bg-white"
+            />
         )}
-        <Typography.Paragraph className="text-center">{hint}</Typography.Paragraph>
-    </>
+        <div className="flex flex-col items-center gap-3 sm:items-start">
+            <Typography.Paragraph className="text-center sm:text-left">{hint}</Typography.Paragraph>
+            {children}
+        </div>
+    </div>
 );
 
 /** Hidden behind a click: a QR left on screen while a phone is connected is
@@ -116,10 +124,9 @@ const Body = ({ snapshot, start, stop, confirm }: RemoteMicSessionProps) => {
             );
         case 'waiting':
             return (
-                <>
-                    <PairingQr qr={snapshot.qr} hint={t('Scan this QR code with the phone camera.')} />
+                <PairingQr qr={snapshot.qr} hint={t('Scan this QR code with the phone camera.')}>
                     {stopButton}
-                </>
+                </PairingQr>
             );
         case 'verify':
             return (
@@ -142,17 +149,8 @@ const Body = ({ snapshot, start, stop, confirm }: RemoteMicSessionProps) => {
     }
 };
 
-export const RemoteMicSession = (props: RemoteMicSessionProps) => {
-    const { t } = useTranslation();
-    return (
-        <SettingsUI.Section title={t('Connect a phone')} icon={QrCode}>
-            <div className="flex flex-col items-center gap-4 p-6">
-                <Typography.Paragraph className="flex items-center gap-2 text-center text-yellow-300/90">
-                    <FlaskConical className="w-4 h-4 shrink-0" />
-                    {t('Experimental: this feature is a pre-release. Expect bugs, and update Plumed when asked.')}
-                </Typography.Paragraph>
-                <Body {...props} />
-            </div>
-        </SettingsUI.Section>
-    );
-};
+export const RemoteMicSession = (props: RemoteMicSessionProps) => (
+    <div className="flex flex-col items-center gap-4 py-2">
+        <Body {...props} />
+    </div>
+);
