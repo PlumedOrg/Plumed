@@ -11,6 +11,7 @@ pub mod changes;
 pub mod data_set;
 pub mod data_update;
 mod dictation_rules;
+mod drug_names;
 mod drug_rules;
 pub mod engine_lists;
 pub mod list_overlay;
@@ -88,6 +89,12 @@ fn reactivate(app: &AppHandle) -> usize {
 /// Expands the spoken text templates (Corrections > Text templates).
 pub fn apply_text_templates(text: String) -> String {
     text_templates::apply(text)
+}
+
+/// Writes the DCIs in capitals and follows brands with their substances
+/// (Corrections > Clean-up options), see [`drug_names`].
+pub fn apply_drug_names(text: String, dci: bool, brands: bool) -> String {
+    drug_names::apply(&text, dci, brands)
 }
 
 /// Fixes drug names and medical terms that speech recognition mishears.
