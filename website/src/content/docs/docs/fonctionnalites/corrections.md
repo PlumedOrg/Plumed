@@ -50,7 +50,7 @@ Vos mots à vous : noms de collègues, de services, de médicaments rares. Ils s
 
 ## Nettoyage et uniformisation
 
-Des options simples, à cocher : retirer les hésitations (« euh ») et les mots répétés, écrire les nombres en chiffres, mettre une espace avant ? et !, ajouter une espace finale, corriger les textes très courts.
+Des options simples, à cocher : retirer les hésitations (« euh ») et les mots répétés (« du du foie » devient « du foie »), écrire les nombres en chiffres, mettre une espace avant ? et !, ajouter une espace finale, corriger les textes très courts.
 
 Toujours à cette étape, un point d'exclamation écrit par le modèle de lui-même est remplacé : « Il va bien ! Le traitement est efficace ! » devient « Il va bien, le traitement est efficace. » (une virgule au milieu de la ligne, un point en fin de ligne). Un « point d'exclamation » que vous dictez est conservé, car il est écrit plus tard par les règles de dictée.
 

@@ -3,6 +3,7 @@ use crate::audio::clean_recording::clean_transcription;
 use crate::audio::hallucination_filter::is_hallucination;
 use crate::audio::helpers::{read_wav_mono_native, resample};
 use crate::audio::model_exclamation::soften_exclamations;
+use crate::audio::repeated_determiners::collapse_repeated_determiners;
 use crate::audio::short_context;
 use crate::audio::types::AudioState;
 use crate::dictionary::{correct_transcription, sync_boost_words, Dictionary};
@@ -219,12 +220,17 @@ fn transcribe_samples_traced(
 }
 
 fn clean_accumulated(app: &AppHandle, accumulated: &str) -> String {
+    let remove_hesitations = crate::settings::load_settings(app).remove_hesitations;
+    let cleaned = clean_transcription(accumulated, remove_hesitations);
+    // Plumed fork: hesitating repeats determiners ("du du foie").
+    let cleaned = if remove_hesitations {
+        collapse_repeated_determiners(&cleaned)
+    } else {
+        cleaned
+    };
     // Plumed fork: an exclamation mark here comes from the model, never from
     // a dictation rule (they run later), so it is softened.
-    soften_exclamations(&clean_transcription(
-        accumulated,
-        crate::settings::load_settings(app).remove_hesitations,
-    ))
+    soften_exclamations(&cleaned)
 }
 
 fn apply_dictionary_correction(

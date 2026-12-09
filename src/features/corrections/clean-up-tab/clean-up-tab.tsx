@@ -60,7 +60,9 @@ export const CleanUpTab = ({ anchor }: CleanUpTabProps) => {
                         <SettingsUI.Description className="w-150">
                             <Typography.Title>{t('Remove hesitation sounds')}</Typography.Title>
                             <Typography.Paragraph>
-                                {t('Removes sounds like "euh", "um" and "hmm" from transcriptions.')}
+                                {t(
+                                    'Removes sounds like "euh", "um" and "hmm" from transcriptions, and a determiner said twice while hesitating ("du du foie" gives "du foie").'
+                                )}
                                 <br />
                                 <span className="text-xs italic text-muted-foreground">
                                     {t('Example: "I um think so" → "I think so"')}

@@ -117,7 +117,7 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
         clean_up: {
             stage: onText,
             description: t(
-                'Words repeated by mistake are removed, and hesitation sounds like "euh" too when the option is on. An exclamation mark written by the model becomes a comma, or a period at the end of a line (a dictated "point d\'exclamation" stays). Three more options of this tab run later: short text correction ({{shortTextTiming}}) removes capitalization and punctuation from very short transcriptions, the pre-installed formatting ({{formattingTiming}}) adds a space before ? and !, writes numbers as digits and ends each transcription with a space, and the drug names ({{drugNamesTiming}}) write active substances in capitals and follow a brand with its substances.',
+                'Words repeated by mistake are removed, and when the option is on, hesitation sounds like "euh" too, as well as a determiner said twice ("du du foie" gives "du foie"). An exclamation mark written by the model becomes a comma, or a period at the end of a line (a dictated "point d\'exclamation" stays). Three more options of this tab run later: short text correction ({{shortTextTiming}}) removes capitalization and punctuation from very short transcriptions, the pre-installed formatting ({{formattingTiming}}) adds a space before ? and !, writes numbers as digits and ends each transcription with a space, and the drug names ({{drugNamesTiming}}) write active substances in capitals and follow a brand with its substances.',
                 {
                     shortTextTiming: cleanUpOptionTiming('short_text', t) ?? '',
                     formattingTiming: cleanUpOptionTiming('built_in_formatting', t) ?? '',
