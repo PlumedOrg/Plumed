@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Refuses a push when a dependency has a known vulnerability (RustSec for
 # the Rust crates, the npm advisories for the production JS packages) or a
-# frontend unit test fails (`pnpm test`, under a second).
+# frontend unit test or release script test fails (`pnpm test` and the
+# Python tests of scripts/, a few seconds).
 # Set up once per clone: git config core.hooksPath .githooks
 # Ignored advisories, each with its reason and date: `.cargo/audit.toml` of
 # src-tauri (and of PhoneMic_server, to create when needed) for cargo audit,
@@ -29,6 +30,9 @@ done
 
 echo "pre-push: frontend tests"
 (cd "$root" && pnpm test --silent) || failed+=("pnpm test")
+
+echo "pre-push: release script tests"
+(cd "$root" && python -m unittest discover --quiet -s scripts -p 'test_*.py') || failed+=("scripts tests")
 
 if [ ${#failed[@]} -gt 0 ]; then
     echo "pre-push: refused, failed checks: ${failed[*]}" >&2
