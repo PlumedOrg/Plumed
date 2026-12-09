@@ -36,6 +36,9 @@ pub(super) struct Relay {
     version: Option<String>,
     /// A phone page file served with other content.
     pub(super) page: Option<(&'static str, Vec<u8>)>,
+    /// Room creations still to answer with a 502, like a proxy whose
+    /// connection to the relay was reset.
+    pub(super) failing_rooms: u32,
     deliver: Deliver,
 }
 
@@ -51,6 +54,10 @@ async fn handle(State(relay): State<Shared>, method: Method, uri: Uri, body: Byt
         };
     }
     if method == Method::POST && path == ROOMS_PATH {
+        if relay.failing_rooms > 0 {
+            relay.failing_rooms -= 1;
+            return StatusCode::BAD_GATEWAY.into_response();
+        }
         relay.rooms += 1;
         let n = relay.rooms;
         return format!(r#"{{"room":"room{n}","desktop":"desk{n}","phone":"phone{n}"}}"#)
@@ -98,6 +105,7 @@ pub(super) async fn relay() -> (RelayClient, Shared) {
         rooms: 0,
         version: Some(version_answer(PROTOCOL_VERSION, &[PAGE_VERSION])),
         page: None,
+        failing_rooms: 0,
         deliver: Box::new(honest),
     }));
     let app = axum::Router::new()

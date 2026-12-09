@@ -31,7 +31,10 @@ use tokio::sync::mpsc;
 const BOUND_RESEND: Duration = Duration::from_secs(2);
 const BOUND_RESENDS: u32 = 5;
 /// Pause before polling again after a network error.
-const RETRY_DELAY: Duration = Duration::from_secs(3);
+const RETRY_DELAY: Duration = match cfg!(test) {
+    true => Duration::from_millis(20),
+    false => Duration::from_secs(3),
+};
 /// Recordings waiting for the transcriber; more are dropped (a phone flooding
 /// the desktop must not pile up pastes, nor memory).
 const QUEUE_LEN: usize = 4;
@@ -236,16 +239,41 @@ async fn run(app: AppHandle, origins: Vec<String>, mut commands: mpsc::Unbounded
     ui.stopped(error);
 }
 
-/// Creates a room, waiting while the relay is full or rate limits us.
+/// Consecutive failed room creations (network error or server error) before
+/// the session gives up: about 15 s of retries, so a connection reset by a
+/// proxy or firewall does not end the session, while a dead relay still does.
+const MAX_OPEN_FAILURES: u32 = 5;
+
+/// Whether a failed room creation is worth trying again: the request may never
+/// have reached the relay, or a proxy in between answered for it.
+fn is_transient(e: &ClientError) -> bool {
+    match e {
+        ClientError::Network(_) => true,
+        ClientError::Status(status) => status.is_server_error(),
+        _ => false,
+    }
+}
+
+/// Creates a room, waiting while the relay is full or rate limits us, and
+/// retrying transient failures up to `MAX_OPEN_FAILURES` times in a row.
 /// `Ok(None)` means the user stopped meanwhile.
 async fn open_room(
     client: &RelayClient,
     commands: &mut mpsc::UnboundedReceiver<Command>,
 ) -> Result<Option<Room>, ClientError> {
+    let mut failures = 0;
     loop {
         let delay = match client.create_room().await {
             Ok(room) => return Ok(Some(room)),
             Err(ClientError::RateLimited(secs)) => Duration::from_secs(secs.min(60)),
+            Err(e) if is_transient(&e) && failures + 1 < MAX_OPEN_FAILURES => {
+                failures += 1;
+                warn!(
+                    "Remote mic: opening a room failed ({}/{}), retrying: {}",
+                    failures, MAX_OPEN_FAILURES, e
+                );
+                RETRY_DELAY
+            }
             Err(e) => return Err(e),
         };
         tokio::select! {
@@ -894,6 +922,27 @@ mod serve_tests {
 
         run.commands.send(Command::Stop).unwrap();
         assert_eq!(run.served.await.unwrap(), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_failed_room_creation_is_retried() {
+        let (client, relay) = relay().await;
+        relay.lock().unwrap().failing_rooms = MAX_OPEN_FAILURES - 1;
+        let run = spawn_serve(&client);
+        let waiting = snapshot_when(&run.app, |s| s.status == Status::Waiting).await;
+        assert!(waiting.qr.is_some());
+        run.commands.send(Command::Stop).unwrap();
+        assert_eq!(run.served.await.unwrap(), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_relay_failing_every_room_creation_ends_the_session() {
+        let (client, relay) = relay().await;
+        relay.lock().unwrap().failing_rooms = MAX_OPEN_FAILURES;
+        let run = spawn_serve(&client);
+        let error = run.served.await.unwrap().unwrap_err();
+        assert!(error.contains("502"), "{error}");
+        assert_eq!(relay.lock().unwrap().failing_rooms, 0);
     }
 
     #[tokio::test]
