@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { SidebarProvider } from '@/components/sidebar';
+import { AppSidebar } from './app-sidebar';
+
+// Plumed fork (written with Claude Code): the sidebar footer shows
+// "Plumed <version>" with a refresh icon, and a click checks for updates.
+
+const checkNow = vi.fn(() => Promise.resolve());
+const state = {
+    isChecking: false,
+    offer: null as { version: string } | null,
+};
+
+vi.mock('@tanstack/react-router', () => ({
+    // Keeps the props SidebarMenuButton's asChild passes on (data-testid, class).
+    Link: ({ children, to, disabled: _disabled, ...props }: { children: ReactNode; to: string; disabled?: boolean }) => (
+        <a href={to} {...props}>
+            {children}
+        </a>
+    ),
+    useLocation: () => ({ pathname: '/' }),
+}));
+vi.mock('../hooks/use-get-version', () => ({ useGetVersion: () => '1.11.1' }));
+vi.mock('@/features/update-checker/hooks/use-check-app-update-now', () => ({
+    useCheckAppUpdateNow: () => ({
+        isChecking: state.isChecking,
+        checkNow,
+        medicalOffer: null,
+        closeMedicalOffer: vi.fn(),
+    }),
+}));
+vi.mock('@/features/update-checker/hooks/use-app-update-offer', () => ({ useAppUpdateOffer: () => state.offer }));
+vi.mock('@/features/tutorial/tutorial-progress', () => ({
+    useTutorialProgress: () => ({ done: 3, total: 21, completed: false }),
+}));
+vi.mock('@/features/meeting/hooks/use-meeting-running', () => ({ useMeetingRunning: () => false }));
+vi.mock('@/features/bug-report/bug-report-store', () => ({
+    openBugReport: vi.fn(),
+    setBugReportOpen: vi.fn(),
+    useBugReportOpen: () => false,
+}));
+// Dialogs and the update button have their own tests or need the backend.
+vi.mock('@/features/bug-report/bug-report-dialog', () => ({ BugReportDialog: () => null }));
+vi.mock('@/features/medical-data/medical-data-update-dialog/medical-data-update-dialog', () => ({
+    MedicalDataUpdateDialog: () => null,
+}));
+vi.mock('@/features/update-checker/app-update-dialog/app-update-dialog', () => ({ AppUpdateDialog: () => null }));
+vi.mock('@/features/offline-update/offline-update-dialog', () => ({ OfflineUpdateDialog: () => null }));
+vi.mock('../../update-checker/update-checker', () => ({ UpdateChecker: () => null }));
+vi.mock('@/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+
+beforeAll(() => {
+    // jsdom has no matchMedia (the sidebar asks it whether the screen is small).
+    window.matchMedia ??= (query: string) =>
+        ({
+            matches: false,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        }) as unknown as MediaQueryList;
+});
+
+beforeEach(() => {
+    checkNow.mockClear();
+    state.isChecking = false;
+    state.offer = null;
+});
+
+afterEach(cleanup);
+
+const renderSidebar = () =>
+    render(
+        <SidebarProvider>
+            <AppSidebar />
+        </SidebarProvider>
+    );
+
+describe('AppSidebar version button', () => {
+    it('names the app before the version and shows a refresh icon', () => {
+        renderSidebar();
+        const button = screen.getByTestId('sidebar-version');
+        expect(button.textContent).toBe('Plumed 1.11.1');
+        expect(button.getAttribute('title')).toBe('Check for updates');
+        expect(button.querySelector('svg.lucide-refresh-cw')).not.toBeNull();
+    });
+
+    it('checks for updates when clicked', () => {
+        renderSidebar();
+        fireEvent.click(screen.getByTestId('sidebar-version'));
+        expect(checkNow).toHaveBeenCalledTimes(1);
+    });
+
+    it('spins and is disabled while checking', () => {
+        state.isChecking = true;
+        renderSidebar();
+        const button = screen.getByTestId('sidebar-version') as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        expect(button.querySelector('svg')?.getAttribute('class')).toContain('animate-spin');
+    });
+
+    it('shows the offered version next to the running one', () => {
+        state.offer = { version: '1.12.0' };
+        renderSidebar();
+        expect(screen.getByTestId('sidebar-version').textContent).toBe('Plumed 1.11.1 → 1.12.0');
+    });
+
+    it('lists the bottom entries in one menu', () => {
+        renderSidebar();
+        for (const id of ['corrections-tab', 'settings-tab', 'report-bug', 'about-tab']) {
+            expect(screen.getByTestId(id)).toBeTruthy();
+        }
+    });
+});
