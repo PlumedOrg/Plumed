@@ -9,11 +9,13 @@
 #              "dictation-rules", dictation_rules_manifest.json, version
 #              BUNDLED_DICTATION_VERSION of data_set/dictation.rs
 #
-# Builds the manifest (sha256 and size of each file, the model id of
+# Compresses each file (gzip -9 -n, uploaded as <name>.gz), builds the
+# manifest (sha256 and size of each file and of its .gz, the model id of
 # MODEL_ID in src-tauri/src/medical/data_set/mod.rs, min_app_version = the
-# package.json version), signs it with minisign, and uploads the files, the
-# manifest and its signature as assets of the set's GitHub release of
-# PlumedOrg/Plumed. That release is created as a prerelease that is never
+# package.json version), signs it with minisign, and uploads the .gz files,
+# the manifest and its signature as assets of the set's GitHub release of
+# PlumedOrg/Plumed. Each file must stay under 100 MiB, compressed or not
+# (MAX_FILE_SIZE in data_set/manifest.rs). That release is created as a prerelease that is never
 # "latest": the app updater reads releases/latest/download/latest.json, which
 # must keep pointing at the real app release.
 #
@@ -30,7 +32,7 @@
 # the apps already have, or they will not offer it.
 #
 # Requirements: minisign, gh (logged in, allowed to edit releases), python,
-# sha256sum or shasum.
+# gzip, sha256sum or shasum.
 #
 # One-time key setup (keep the secret key off the repo and backed up):
 #   minisign -G -p plumed-rules.pub -s ~/.minisign/plumed-rules.key
@@ -62,8 +64,7 @@ fi
 # Same names, and for the medical rules the same order, as the set's Spec and
 # files in src-tauri/src/medical/data_set/ (mod.rs: RULE_FILES,
 # CONFUSION_FILE, PHRASE_FILE, DCI_FILE, BRANDS_FILE; dictation.rs:
-# DICTATION_FILE). The drug name lists need Plumed 1.11.0 or newer: an older
-# app refuses a manifest naming them, so keep PLUMED_MIN_APP_VERSION >= 1.11.0.
+# DICTATION_FILE).
 case "$set_kind" in
 medical)
     tag="medical-data"
@@ -110,6 +111,21 @@ model="$(sed -n 's/^pub const MODEL_ID: &str = "\(.*\)";$/\1/p' "$data_set/mod.r
 # so already released apps get a set whose format they read (data-only change,
 # e.g. PLUMED_MIN_APP_VERSION=1.6.0 while package.json says 1.7.0-beta.2).
 app_version="${PLUMED_MIN_APP_VERSION:-$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$root/package.json")}"
+# Compressed files (the manifest's "gzip" entries) are read from Plumed 1.12.0
+# on: an older app would look for the plain assets, which are not uploaded.
+# Older apps seeing such a set tell their user to update Plumed first.
+min_gzip_app="1.12.0"
+if ! python - "$app_version" "$min_gzip_app" <<'EOF'
+import re, sys
+def key(v):
+    core = re.match(r"(\d+)\.(\d+)\.(\d+)", v)
+    return tuple(int(x) for x in core.groups()) if core else (0, 0, 0)
+sys.exit(0 if key(sys.argv[1]) >= key(sys.argv[2]) else 1)
+EOF
+then
+    echo "min_app_version $app_version is below $min_gzip_app, the first Plumed reading compressed files" >&2
+    exit 1
+fi
 if [ -z "$model" ]; then
     echo "MODEL_ID not found in src-tauri/src/medical/data_set/mod.rs" >&2
     exit 1
@@ -123,6 +139,8 @@ for file in $files; do
     # parses as an empty list (blank lines are skipped)
     name="$(basename "$file")"
     [ -s "$work/$name" ] || printf '\n' >"$work/$name"
+    # -n leaves out the name and time, so the same file gives the same .gz
+    gzip -9 -n -c "$work/$name" >"$work/$name.gz"
 done
 cd "$work"
 
@@ -138,17 +156,27 @@ listing="$work/listing.tsv"
 : >"$listing"
 for file in $files; do
     name="$(basename "$file")"
-    printf '%s\t%s\t%s\n' "$name" "$(sha256 "$name")" "$(wc -c <"$name" | tr -d ' ')" >>"$listing"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$(sha256 "$name")" "$(wc -c <"$name" | tr -d ' ')" \
+        "$(sha256 "$name.gz")" "$(wc -c <"$name.gz" | tr -d ' ')" >>"$listing"
 done
 
 python - "$version" "$model" "$app_version" "$notes" "$listing" >"$manifest" <<'EOF'
 import json, sys
 version, model, app_version, notes, listing = sys.argv[1:6]
+MAX_FILE_SIZE = 100 * 1024 * 1024  # data_set/manifest.rs, both sizes
 files = []
 with open(listing, encoding="utf-8") as f:
     for line in f:
-        name, sha256, size = line.rstrip("\n").split("\t")
-        files.append({"name": name, "sha256": sha256, "size": int(size)})
+        name, sha256, size, gz_sha256, gz_size = line.rstrip("\n").split("\t")
+        for what, n in (("", int(size)), (".gz", int(gz_size))):
+            if n > MAX_FILE_SIZE:
+                sys.exit(f"{name}{what} is {n} bytes, over the {MAX_FILE_SIZE} bytes apps accept")
+        files.append({
+            "name": name,
+            "sha256": sha256,
+            "size": int(size),
+            "gzip": {"sha256": gz_sha256, "size": int(gz_size)},
+        })
 print(json.dumps({
     "version": version,
     "model": model,
@@ -191,7 +219,7 @@ fi
 # (refused, nothing installed).
 data_files=""
 for file in $files; do
-    data_files="$data_files $(basename "$file")"
+    data_files="$data_files $(basename "$file").gz"
 done
 # shellcheck disable=SC2086
 gh release upload "$tag" $data_files --clobber -R "$repo"
