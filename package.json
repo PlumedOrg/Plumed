@@ -69,6 +69,7 @@
         "eslint": "^9.39.3",
         "eslint-plugin-react": "^7.37.5",
         "eslint-plugin-react-hooks": "^7.0.1",
+        "globals": "^17.15.0",
         "i18next-cli": "^1.46.4",
         "jsdom": "^31.0.1",
         "prettier": "^3.8.1",
