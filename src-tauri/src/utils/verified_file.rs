@@ -20,12 +20,52 @@ impl From<io::Error> for VerifyError {
     }
 }
 
-pub struct VerifiedFile {
-    out: fs::File,
+/// Bytes counted and hashed as they come, compared with the expected size
+/// and SHA-256 (lowercase hex) at the end.
+pub struct Expected {
     hash: ring::digest::Context,
-    written: u64,
+    seen: u64,
     size: u64,
     sha256: String,
+}
+
+impl Expected {
+    pub fn new(size: u64, sha256: &str) -> Self {
+        Self {
+            hash: ring::digest::Context::new(&ring::digest::SHA256),
+            seen: 0,
+            size,
+            sha256: sha256.to_owned(),
+        }
+    }
+
+    /// Counts and hashes `chunk`, refusing it (unhashed) when it goes past
+    /// the expected size.
+    pub fn update(&mut self, chunk: &[u8]) -> Result<(), VerifyError> {
+        self.seen += chunk.len() as u64;
+        if self.seen > self.size {
+            return Err(VerifyError::Mismatch);
+        }
+        self.hash.update(chunk);
+        Ok(())
+    }
+
+    pub fn seen(&self) -> u64 {
+        self.seen
+    }
+
+    /// Whether exactly the expected bytes went through.
+    pub fn check(self) -> Result<(), VerifyError> {
+        if self.seen != self.size || hex_of(self.hash.finish().as_ref()) != self.sha256 {
+            return Err(VerifyError::Mismatch);
+        }
+        Ok(())
+    }
+}
+
+pub struct VerifiedFile {
+    out: fs::File,
+    expected: Expected,
 }
 
 impl VerifiedFile {
@@ -46,39 +86,31 @@ impl VerifiedFile {
             size,
             sha256,
         );
-        file.written = hash_into(&mut file.hash, fs::File::open(path)?)?;
+        file.expected.seen = hash_into(&mut file.expected.hash, fs::File::open(path)?)?;
         Ok(file)
     }
 
     fn new(out: fs::File, size: u64, sha256: &str) -> Self {
         Self {
             out,
-            hash: ring::digest::Context::new(&ring::digest::SHA256),
-            written: 0,
-            size,
-            sha256: sha256.to_owned(),
+            expected: Expected::new(size, sha256),
         }
     }
 
     pub fn written(&self) -> u64 {
-        self.written
+        self.expected.seen()
     }
 
+    /// Refuses `chunk` (nothing written) when it goes past the expected size.
     pub fn write(&mut self, chunk: &[u8]) -> Result<(), VerifyError> {
-        self.written += chunk.len() as u64;
-        if self.written > self.size {
-            return Err(VerifyError::Mismatch);
-        }
+        self.expected.update(chunk)?;
         self.out.write_all(chunk)?;
-        self.hash.update(chunk);
         Ok(())
     }
 
     /// Checks the size and hash, and flushes the file to disk.
     pub fn finish(self) -> Result<(), VerifyError> {
-        if self.written != self.size || hex_of(self.hash.finish().as_ref()) != self.sha256 {
-            return Err(VerifyError::Mismatch);
-        }
+        self.expected.check()?;
         self.out.sync_all()?;
         Ok(())
     }

@@ -3334,6 +3334,7 @@ dependencies = [
  "cpal",
  "enigo",
  "fancy-regex",
+ "flate2",
  "glib",
  "gtk",
  "hound",

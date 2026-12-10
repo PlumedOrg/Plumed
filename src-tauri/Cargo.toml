@@ -60,6 +60,9 @@ base64 = "0.22"
 rubato = "3.0.0"
 # Plumed fork: remote microphone over the Plumed relay (HTTPS long-poll + E2E crypto).
 ring = "0.17"
+# Plumed fork: gzip-compressed medical data files (utils::verified_gzip).
+# Already in the tree; default pure Rust backend (miniz_oxide).
+flate2 = "1"
 # PhoneMic hybrid key exchange: ECDH P-384 + ML-KEM-1024 (FIPS 203), which
 # ring lacks. Already in the tree through rustls.
 aws-lc-rs = { version = "1.18", default-features = false, features = ["aws-lc-sys"] }

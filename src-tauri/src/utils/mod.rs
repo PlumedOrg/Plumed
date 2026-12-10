@@ -9,6 +9,7 @@ pub mod resources;
 pub(crate) mod test_server;
 pub mod user_text;
 pub mod verified_file;
+pub mod verified_gzip;
 #[cfg(target_os = "linux")]
 pub mod wayland_inject;
 #[cfg(target_os = "linux")]
