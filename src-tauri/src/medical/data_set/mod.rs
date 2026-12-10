@@ -40,7 +40,7 @@ use tauri::{AppHandle, Manager};
 /// A downloaded set for another model is refused.
 pub const MODEL_ID: &str = "ultimed-v2";
 /// Version of the bundled data, the same shape as a manifest version.
-pub const BUNDLED_VERSION: &str = "2026.12.01.1";
+pub const BUNDLED_VERSION: &str = "2026.12.10";
 
 /// Where a kind of set is published and stored, and its files.
 #[derive(Debug)]
