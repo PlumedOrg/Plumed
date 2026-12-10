@@ -809,3 +809,21 @@ fn dictation_sets_are_checked_like_medical_ones() {
         Err(SetError::MissingFile { .. })
     ));
 }
+
+/// A signed update ships the same files as the bundled set, so each must fit
+/// under the manifest's per-file cap. The 2026.12.10 dictionary rules (53.2 MB)
+/// went past the old 50 MiB cap: an update carrying them would have been
+/// refused as "too large".
+#[test]
+fn bundled_files_fit_a_manifest() {
+    let bundled = BUNDLED_RULES
+        .iter()
+        .chain([BUNDLED_CONFUSION_GROUPS, BUNDLED_PHRASE_LIST, BUNDLED_DCI].iter());
+    for (i, text) in bundled.enumerate() {
+        assert!(
+            text.len() as u64 <= manifest::MAX_FILE_SIZE,
+            "bundled file #{i} is {} bytes, over MAX_FILE_SIZE",
+            text.len()
+        );
+    }
+}

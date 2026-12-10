@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 /// Largest file a manifest may list, so a bad manifest cannot fill the disk.
-pub const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024;
+/// The UltiMed dictionary rules of 2026.12.10 are 53.2 MB, so leave room for
+/// them to grow (`bundled_files_fit_a_manifest` fails before they outgrow it).
+pub const MAX_FILE_SIZE: u64 = 128 * 1024 * 1024;
 /// Largest manifest and signature accepted, downloaded or picked by hand.
 pub const MAX_MANIFEST_SIZE: u64 = 64 * 1024;
 pub const MAX_SIGNATURE_SIZE: u64 = 4 * 1024;
