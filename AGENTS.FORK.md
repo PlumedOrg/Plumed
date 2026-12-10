@@ -121,7 +121,7 @@ Frontend (React + TypeScript):
 - `interface` for object shapes and props (no `I` prefix), `type` for unions and derived types. `any` is forbidden; narrow `unknown` with guards.
 - Explicit conditions: `if (items.length > 0)`, `if (value != null)`, never `if (items.length)`.
 
-- Unit tests: vitest (`pnpm test`, config `vitest.config.ts`, node environment), files `<name>.test.ts` next to the code they test. Test helpers and stores (pure logic); no component rendering tests yet. Run by the pre-push hook.
+- Unit tests: vitest (`pnpm test`, config `vitest.config.ts`, node environment), files `<name>.test.ts` next to the code they test, for helpers and stores (pure logic). Component tests: `<name>.test.tsx` with `@testing-library/react`, opting in to jsdom with `// @vitest-environment jsdom` on their first line; mock Tauri (`@tauri-apps/api/core`), `@/i18n` and the hooks that call the backend, and assert what the user sees (text, roles, the classes a past bug was about). A bug in a component comes with one. Run by the pre-push hook.
 
 Backend (Rust):
 - Rust API naming (snake_case, PascalCase types, UPPER_SNAKE_CASE constants).
