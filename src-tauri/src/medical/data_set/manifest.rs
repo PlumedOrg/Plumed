@@ -7,10 +7,11 @@ use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-/// Largest file a manifest may list, so a bad manifest cannot fill the disk.
-/// The UltiMed dictionary rules of 2026.12.10 are 53.2 MB, so leave room for
-/// them to grow (`bundled_files_fit_a_manifest` fails before they outgrow it).
-pub const MAX_FILE_SIZE: u64 = 128 * 1024 * 1024;
+/// Largest file a manifest may list, so a bad manifest cannot fill the disk:
+/// both the file and its gzip stream are capped. The UltiMed dictionary rules
+/// of 2026.12.10 are 53.2 MB (about 5 MB compressed), so leave room for them
+/// to grow (`bundled_files_fit_a_manifest` fails before they outgrow it).
+pub const MAX_FILE_SIZE: u64 = 100 * 1024 * 1024;
 /// Largest manifest and signature accepted, downloaded or picked by hand.
 pub const MAX_MANIFEST_SIZE: u64 = 64 * 1024;
 pub const MAX_SIGNATURE_SIZE: u64 = 4 * 1024;
@@ -50,12 +51,62 @@ impl DataVersion {
     }
 }
 
-/// One file of the set, published next to the manifest under `name`.
+/// One file of the set: `sha256` and `size` are those of the file itself,
+/// published next to the manifest under `name`, or, when `gzip` is set,
+/// compressed under `name.gz` (Plumed 1.12.0 and later; older apps ignore the
+/// field, so such a set must ask for 1.12.0 with `min_app_version`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ManifestFile {
     pub name: String,
     pub sha256: String,
     pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gzip: Option<Compressed>,
+}
+
+/// Release asset name of the gzip stream of the file `name`.
+pub fn gzip_asset_name(name: &str) -> String {
+    format!("{name}.gz")
+}
+
+/// The gzip stream a file is published as (a single gzip member).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Compressed {
+    pub sha256: String,
+    pub size: u64,
+}
+
+/// How the bytes of a file arrive: the file itself, or its gzip stream.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Encoding<'a> {
+    Plain,
+    Gzip(&'a Compressed),
+}
+
+impl ManifestFile {
+    /// How the file is published.
+    pub fn published(&self) -> Encoding<'_> {
+        match &self.gzip {
+            Some(compressed) => Encoding::Gzip(compressed),
+            None => Encoding::Plain,
+        }
+    }
+
+    /// Name of the published release asset.
+    pub fn asset_name(&self) -> String {
+        match self.published() {
+            Encoding::Gzip(_) => gzip_asset_name(&self.name),
+            Encoding::Plain => self.name.clone(),
+        }
+    }
+
+    /// Bytes to download.
+    pub fn download_size(&self) -> u64 {
+        match self.published() {
+            Encoding::Gzip(compressed) => compressed.size,
+            Encoding::Plain => self.size,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,13 +161,17 @@ impl Manifest {
             if !names.insert(file.name.as_str()) {
                 return Err(SetError::invalid(format!("\"{}\" listed twice", file.name)));
             }
-            if !is_sha256_hex(&file.sha256) {
+            let compressed_sha_ok = file
+                .gzip
+                .as_ref()
+                .is_none_or(|gzip| is_sha256_hex(&gzip.sha256));
+            if !is_sha256_hex(&file.sha256) || !compressed_sha_ok {
                 return Err(SetError::invalid(format!(
                     "invalid SHA-256 for \"{}\"",
                     file.name
                 )));
             }
-            if file.size > MAX_FILE_SIZE {
+            if file.size.max(file.download_size()) > MAX_FILE_SIZE {
                 return Err(SetError::invalid(format!("\"{}\" too large", file.name)));
             }
         }
@@ -128,8 +183,9 @@ impl Manifest {
         }
     }
 
+    /// Bytes to download for the whole set.
     pub fn total_size(&self) -> u64 {
-        self.files.iter().map(|f| f.size).sum()
+        self.files.iter().map(ManifestFile::download_size).sum()
     }
 }
 

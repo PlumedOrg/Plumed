@@ -318,14 +318,16 @@ fn sources() -> Vec<Source> {
 
 /// Direct GitHub links to every file of the `kind` release (data files, then
 /// the manifest and its signature), to download them with a browser for an
-/// offline update. The publishing script uploads every allowed file.
+/// offline update. The publishing script uploads every allowed file
+/// gzip-compressed (`<name>.gz`, see `ManifestFile::gzip`).
 pub fn download_links(kind: SetKind) -> Vec<String> {
     let spec = kind.spec();
     let github = Source::github();
     spec.allowed
         .iter()
-        .chain([&spec.manifest_file, &spec.signature_file])
-        .map(|file| github.url(spec.name, file))
+        .map(|file| data_set::manifest::gzip_asset_name(file))
+        .chain([spec.manifest_file, spec.signature_file].map(str::to_string))
+        .map(|file| github.url(spec.name, &file))
         .collect()
 }
 
@@ -725,11 +727,11 @@ async fn download_file(
     staging: &Path,
     on_bytes: &mut impl FnMut(i64),
 ) -> Result<(), String> {
-    let url = source.url(release, &file.name);
+    let url = source.url(release, &file.asset_name());
     let client = crate::utils::http::client(&url, DOWNLOAD_TIMEOUT, USER_AGENT, MAX_REDIRECTS)?;
-    let mut staged = StagedFile::create(staging, file)?;
+    let mut staged = StagedFile::create(staging, file, file.published())?;
     let mut received = 0i64;
-    let result = fetch(&client, &url, file.size, |chunk| {
+    let result = fetch(&client, &url, file.download_size(), |chunk| {
         staged.write(chunk)?;
         received += chunk.len() as i64;
         on_bytes(chunk.len() as i64);
@@ -1011,14 +1013,16 @@ mod tests {
         assert_eq!(
             download_links(SetKind::Dictation),
             [
-                "dictation_rules.csv",
+                "dictation_rules.csv.gz",
                 "dictation_rules_manifest.json",
                 "dictation_rules_manifest.json.minisig",
             ]
             .map(|file| format!("{base}/dictation-rules/{file}"))
         );
         let medical = download_links(SetKind::Medical);
-        assert_eq!(medical.len(), SetKind::Medical.spec().allowed.len() + 2);
+        let allowed = SetKind::Medical.spec().allowed.len();
+        assert_eq!(medical.len(), allowed + 2);
+        assert!(medical[..allowed].iter().all(|url| url.ends_with(".gz")));
         assert!(medical
             .iter()
             .all(|url| url.starts_with(&format!("{base}/medical-data/"))));
@@ -1147,6 +1151,7 @@ mod tests {
             name: name.to_string(),
             sha256: data_set::manifest::sha256_hex(body),
             size: body.len() as u64,
+            gzip: None,
         };
         let manifest = Manifest {
             version: "2026.12.03.1".to_string(),
@@ -1192,6 +1197,7 @@ mod tests {
                 name: "a.csv".to_string(),
                 sha256: data_set::manifest::sha256_hex(b"x"),
                 size: 1,
+                gzip: None,
             }],
         };
         let (one, two) = (source(vec![]).await, source(vec![]).await);

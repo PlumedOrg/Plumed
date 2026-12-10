@@ -2,14 +2,16 @@
 //! folder (`medical-data/`, `dictation-rules/`): one `<version>/` folder per set (its signed manifest and its
 //! files) and `active.json` naming the one in use. Written with Claude Code.
 
-use super::manifest::{self, parse_signed, Manifest, ManifestFile};
+use super::manifest::{self, parse_signed, Encoding, Manifest, ManifestFile};
 use super::{SetError, Spec};
 use crate::utils::atomic_file::write_atomic;
 use crate::utils::verified_file::{VerifiedFile, VerifyError};
+use crate::utils::verified_gzip::VerifiedGzip;
 use log::warn;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const ACTIVE_FILE: &str = "active.json";
@@ -91,30 +93,61 @@ pub fn write_manifest(
 
 /// One file of a set being written into a staging folder, downloaded or
 /// copied from files the user picked: refused unless its size and SHA-256
-/// are those of its manifest entry.
+/// are those of its manifest entry, and for a gzip stream unless the stream
+/// too has its signed size and SHA-256 (decompressed as it comes, never past
+/// the signed size: see [`VerifiedGzip`]).
 pub struct StagedFile<'a> {
     entry: &'a ManifestFile,
-    out: VerifiedFile,
+    out: StagedOut,
+}
+
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one lives at a time, while a file is staged"
+)]
+enum StagedOut {
+    Plain(VerifiedFile),
+    Gzip(VerifiedGzip),
 }
 
 impl<'a> StagedFile<'a> {
-    /// `entry` comes from a checked manifest, so its name is allowlisted.
-    pub fn create(staging: &Path, entry: &'a ManifestFile) -> Result<Self, SetError> {
+    /// `entry` comes from a checked manifest, so its name is allowlisted;
+    /// `incoming` says how the bytes written arrive.
+    pub fn create(
+        staging: &Path,
+        entry: &'a ManifestFile,
+        incoming: Encoding,
+    ) -> Result<Self, SetError> {
+        let path = staging.join(&entry.name);
+        let out = match incoming {
+            Encoding::Plain => {
+                VerifiedFile::create(&path, entry.size, &entry.sha256).map(StagedOut::Plain)
+            }
+            Encoding::Gzip(gzip) => {
+                VerifiedGzip::create(&path, gzip.size, &gzip.sha256, entry.size, &entry.sha256)
+                    .map(StagedOut::Gzip)
+            }
+        };
         Ok(Self {
             entry,
-            out: VerifiedFile::create(&staging.join(&entry.name), entry.size, &entry.sha256)
-                .map_err(SetError::other)?,
+            out: out.map_err(SetError::other)?,
         })
     }
 
     pub fn write(&mut self, chunk: &[u8]) -> Result<(), SetError> {
-        let name = &self.entry.name;
-        self.out.write(chunk).map_err(|e| staged_error(name, e))
+        let result = match &mut self.out {
+            StagedOut::Plain(out) => out.write(chunk),
+            StagedOut::Gzip(out) => out.write(chunk),
+        };
+        result.map_err(|e| staged_error(&self.entry.name, e))
     }
 
     pub fn finish(self) -> Result<(), SetError> {
-        let name = &self.entry.name;
-        self.out.finish().map_err(|e| staged_error(name, e))
+        let result = match self.out {
+            StagedOut::Plain(out) => out.finish(),
+            StagedOut::Gzip(out) => out.finish(),
+        };
+        result.map_err(|e| staged_error(&self.entry.name, e))
     }
 }
 
@@ -128,17 +161,26 @@ fn staged_error(name: &str, e: VerifyError) -> SetError {
 }
 
 /// Copies the files of `manifest` from the files the user picked (found by
-/// size and hash, see [`super::picked::data_file`]) into `staging`, checking
-/// each one again while copying.
+/// size and hash, the file itself or its gzip stream, see
+/// [`super::picked::data_file`]) into `staging`, checking each one again
+/// while copying.
 pub fn stage_picked(
     staging: &Path,
     manifest: &Manifest,
     picked: &[PathBuf],
 ) -> Result<(), SetError> {
     for entry in &manifest.files {
-        let path = super::picked::data_file(entry, picked)?;
-        let mut staged = StagedFile::create(staging, entry)?;
-        staged.write(&fs::read(path).map_err(SetError::other)?)?;
+        let (path, incoming) = super::picked::data_file(entry, picked)?;
+        let mut staged = StagedFile::create(staging, entry, incoming)?;
+        let mut file = fs::File::open(path).map_err(SetError::other)?;
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            let read = file.read(&mut buffer).map_err(SetError::other)?;
+            if read == 0 {
+                break;
+            }
+            staged.write(&buffer[..read])?;
+        }
         staged.finish()?;
     }
     Ok(())

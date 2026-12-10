@@ -81,7 +81,7 @@ Everything is an asset of the GitHub release with the fixed tag `medical-data` o
 
 - `https://github.com/PlumedOrg/Plumed/releases/download/medical-data/manifest.json`
 - `https://github.com/PlumedOrg/Plumed/releases/download/medical-data/manifest.json.minisig`: its minisign signature
-- each file of the manifest, same URL prefix + file name
+- each file of the manifest, same URL prefix + file name, or + file name + `.gz` when the manifest gives it a `gzip` entry (`dictionary_fix_rules.jsonl.gz`)
 
 ### manifest.json
 
@@ -91,7 +91,14 @@ Everything is an asset of the GitHub release with the fixed tag `medical-data` o
   "model": "ultimed-v2",
   "min_app_version": "0.1.4",
   "notes": "Texte court en français",
-  "files": [{ "name": "drug_fix_rules.jsonl", "sha256": "<64 lowercase hex>", "size": 123 }]
+  "files": [
+    {
+      "name": "drug_fix_rules.jsonl",
+      "sha256": "<64 lowercase hex>",
+      "size": 123,
+      "gzip": { "sha256": "<64 lowercase hex>", "size": 45 }
+    }
+  ]
 }
 ```
 
@@ -99,16 +106,17 @@ Everything is an asset of the GitHub release with the fixed tag `medical-data` o
 - `model`: must equal the app's `MODEL_ID`, otherwise the whole manifest is refused (the rules fix the errors of one model).
 - `min_app_version`: semver; refused when above the app version. `scripts/publish-medical-data.sh` writes the `package.json` version, or `PLUMED_MIN_APP_VERSION` when set (a data-only change older apps can read).
 - `notes`: shown in the update dialog (2,000 characters at most).
-- `files`: only these names are accepted, any other name refuses the whole manifest: the seven rule files (`drug_fix_rules.jsonl`, `dictionary_fix_rules.jsonl`, `parhaf_fix_rules.jsonl`, `parrot_fix_rules.jsonl`, `acronyms_fix_rules.jsonl`, `manual_fix_rules.jsonl`, `plumed_fix_rules.jsonl`, all required), `confusion_groups.jsonl`, `french_medical.txt`, `dci.txt` and `brands.tsv` (optional: missing means the bundled one is kept; the last two are only known from Plumed 1.11.0 on, so a set listing them needs `min_app_version` 1.11.0 or above). Each file is at most 50 MB.
+- `files`: only these names are accepted, any other name refuses the whole manifest: the seven rule files (`drug_fix_rules.jsonl`, `dictionary_fix_rules.jsonl`, `parhaf_fix_rules.jsonl`, `parrot_fix_rules.jsonl`, `acronyms_fix_rules.jsonl`, `manual_fix_rules.jsonl`, `plumed_fix_rules.jsonl`, all required), `confusion_groups.jsonl`, `french_medical.txt`, `dci.txt` and `brands.tsv` (optional: missing means the bundled one is kept; the last two are only known from Plumed 1.11.0 on, so a set listing them needs `min_app_version` 1.11.0 or above). Each file is at most 100 MiB (`MAX_FILE_SIZE` in `data_set/manifest.rs`), decompressed and compressed.
+- `gzip` (optional, known from Plumed 1.12.0 on): the file is published gzip-compressed as `<name>.gz`, with the SHA-256 and size of the compressed file; `sha256` and `size` stay those of the decompressed file. Both are signed, so the app checks the compressed stream while downloading and the decompressed output while writing it, and stops as soon as the output goes past the signed size (zip bomb guard, `utils/verified_gzip.rs`). Apps up to 1.11.2 ignore the field and download `<name>`, which a compressed set does not publish, so a set with `gzip` entries needs `min_app_version` 1.12.0 or above. Plumed 1.11.2 and older also cap each file at 50 MiB.
 
 ### What the app checks
 
 1. The minisign signature of `manifest.json`, against the public key compiled into the app (`PLUMED_RULES_PUBKEY` at build time). Builds without it never check, download or show anything.
 2. The manifest content as above.
-3. Each downloaded file's size and SHA-256, before anything is moved into place (download into a staging folder, then a rename).
+3. Each downloaded file's size and SHA-256 (compressed and decompressed for a gzip file), before anything is moved into place (download into a staging folder, then a rename).
 4. That the new set parses (at most 5% unusable rule lines, a non-empty phrase list and confusion groups when present; drug name lists with at most 5% lines that cannot match and at least half the bundled entries). Otherwise it is deleted and the previous data stays.
 
-The same checks and install code apply when the user installs a set by hand ("Offline update"): the release assets downloaded with a browser (`manifest.json`, `manifest.json.minisig` and the data files, under their published names) are verified and copied into a staging folder, then installed like a download. The startup check itself only runs once the user agreed to it on the first launch question.
+The same checks and install code apply when the user installs a set by hand ("Offline update"): the release assets downloaded with a browser (`manifest.json`, `manifest.json.minisig` and the data files, compressed `.gz` or not, matched by size and SHA-256 whatever their name) are verified and copied into a staging folder, then installed like a download. The startup check itself only runs once the user agreed to it on the first launch question.
 
 Installed sets live in `medical-data/<version>/` in the app data folder (files + signed manifest), and `medical-data/active.json` names the one in use. At every start the signature and hashes are checked again; a missing, corrupt or unparsable set, or one not newer than the bundled data, falls back to the bundled data with a warning in the log. The user's changes (`medical_rules.json`, `medical_phrases.json`, `medical_confusion_groups.json`) are never touched; changes to entries that no longer exist are kept and listed in their tab.
 

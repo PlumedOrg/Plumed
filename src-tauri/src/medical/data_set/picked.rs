@@ -6,7 +6,7 @@
 //! always a candidate, so its errors (bad signature, wrong content) are the
 //! ones reported.
 
-use super::manifest::{Manifest, ManifestFile, MAX_MANIFEST_SIZE, MAX_SIGNATURE_SIZE};
+use super::manifest::{Encoding, Manifest, ManifestFile, MAX_MANIFEST_SIZE, MAX_SIGNATURE_SIZE};
 use super::{checked_manifest, SetError, Spec};
 use crate::utils::verified_file::file_sha256;
 use std::fs;
@@ -76,15 +76,37 @@ pub fn signed_manifest(
     Err(first_error.unwrap_or_else(|| missing(spec.manifest_file)))
 }
 
-/// The picked file holding `entry` (its size and SHA-256), whatever its name.
-pub fn data_file<'a>(entry: &ManifestFile, paths: &'a [PathBuf]) -> Result<&'a Path, SetError> {
+/// The picked file holding `entry`, whatever its name, and how: the file
+/// itself (its size and SHA-256) or, for a set published compressed, its
+/// gzip stream as published (the stream's signed size and SHA-256).
+pub fn data_file<'a, 'e>(
+    entry: &'e ManifestFile,
+    paths: &'a [PathBuf],
+) -> Result<(&'a Path, Encoding<'e>), SetError> {
+    let mut forms = vec![(entry.size, entry.sha256.as_str(), Encoding::Plain)];
+    if let Some(gzip) = &entry.gzip {
+        forms.push((gzip.size, gzip.sha256.as_str(), Encoding::Gzip(gzip)));
+    }
     for path in paths {
-        let size_ok = fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == entry.size);
-        if size_ok && file_sha256(path).map_err(SetError::other)? == entry.sha256 {
-            return Ok(path);
+        let Ok(meta) = fs::metadata(path) else {
+            continue;
+        };
+        if !meta.is_file() || forms.iter().all(|(size, _, _)| meta.len() != *size) {
+            continue;
+        }
+        let hash = file_sha256(path).map_err(SetError::other)?;
+        let found = forms
+            .iter()
+            .find(|(size, sha256, _)| meta.len() == *size && hash == *sha256);
+        if let Some(&(_, _, incoming)) = found {
+            return Ok((path, incoming));
         }
     }
-    if paths.iter().any(|path| has_name(path, &entry.name)) {
+    let asset = entry.asset_name();
+    if paths
+        .iter()
+        .any(|path| has_name(path, &entry.name) || has_name(path, &asset))
+    {
         Err(SetError::FileMismatch {
             name: entry.name.clone(),
         })

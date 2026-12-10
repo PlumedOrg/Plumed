@@ -81,6 +81,7 @@ fn manifest_for(version: &str, files: &[(String, String)]) -> Manifest {
                 name: name.clone(),
                 sha256: sha256_hex(content.as_bytes()),
                 size: content.len() as u64,
+                gzip: None,
             })
             .collect(),
     }
@@ -189,9 +190,46 @@ fn other_models_newer_apps_and_bad_hashes_are_refused() {
     let mut bad_hash = base.clone();
     bad_hash.files[0].sha256 = "ABC".to_string();
     assert!(bad_hash.check(SPEC, &app_version()).is_err());
-    let mut huge = base;
+    let mut huge = base.clone();
     huge.files[0].size = manifest::MAX_FILE_SIZE + 1;
     assert!(huge.check(SPEC, &app_version()).is_err());
+    // The gzip stream is held to the same rules as the file itself.
+    let mut gzipped = gzipped_manifest(&base, &gzip_files(&rule_files()));
+    assert!(gzipped.check(SPEC, &app_version()).is_ok());
+    gzipped.files[0].gzip.as_mut().unwrap().sha256 = "ABC".to_string();
+    assert!(gzipped.check(SPEC, &app_version()).is_err());
+    let mut huge_stream = gzipped_manifest(&base, &gzip_files(&rule_files()));
+    huge_stream.files[0].gzip.as_mut().unwrap().size = manifest::MAX_FILE_SIZE + 1;
+    assert!(huge_stream.check(SPEC, &app_version()).is_err());
+}
+
+/// The gzip stream of each file, under its release asset name
+/// (`dci.txt.gz`), as `scripts/publish-medical-data.sh` publishes it.
+fn gzip_files(files: &[(String, String)]) -> Vec<(String, Vec<u8>)> {
+    files
+        .iter()
+        .map(|(name, content)| (manifest::gzip_asset_name(name), gzip(content.as_bytes())))
+        .collect()
+}
+
+fn gzip(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    encoder.write_all(bytes).unwrap();
+    encoder.finish().unwrap()
+}
+
+/// `manifest` with the `gzip` field of every file set from `streams`
+/// (from [`gzip_files`], same order as the manifest files).
+fn gzipped_manifest(manifest: &Manifest, streams: &[(String, Vec<u8>)]) -> Manifest {
+    let mut manifest = manifest.clone();
+    for (file, (_, stream)) in manifest.files.iter_mut().zip(streams) {
+        file.gzip = Some(manifest::Compressed {
+            sha256: sha256_hex(stream),
+            size: stream.len() as u64,
+        });
+    }
+    manifest
 }
 
 #[test]
@@ -508,6 +546,66 @@ fn browser_renamed_downloads_are_installed() {
         install_picked_test(&dir, &key, &paths).as_deref(),
         Ok("2099.01.01")
     );
+    fs::remove_dir_all(dir).unwrap();
+    fs::remove_dir_all(downloads).unwrap();
+}
+
+/// Release assets are gzip streams since 1.12.0: picked `.gz` files (even
+/// renamed by the browser) install the decompressed files, checked against
+/// both signed hashes.
+#[test]
+fn picked_gzip_streams_are_installed() {
+    let (dir, downloads) = (temp_dir(), temp_dir());
+    let key = TestKey::new(11);
+    let files = rule_files();
+    let streams = gzip_files(&files);
+    let manifest = gzipped_manifest(&manifest_for("2099.01.01", &files), &streams);
+    let mut paths = write_downloads(&downloads, &key, &manifest, &[]);
+    for (name, stream) in &streams {
+        let path = downloads.join(name.replacen('.', " (1).", 1));
+        fs::write(&path, stream).unwrap();
+        paths.push(path);
+    }
+    assert_eq!(
+        install_picked_test(&dir, &key, &paths).as_deref(),
+        Ok("2099.01.01")
+    );
+    for (name, content) in &files {
+        let installed = fs::read_to_string(dir.join("2099.01.01").join(name)).unwrap();
+        assert_eq!(&installed, content, "{name}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+    fs::remove_dir_all(downloads).unwrap();
+}
+
+/// A signed manifest whose stream inflates past the signed file size (a
+/// gzip bomb) installs nothing: decompression stops at the signed size.
+#[test]
+fn a_gzip_bomb_is_refused() {
+    let (dir, downloads) = (temp_dir(), temp_dir());
+    let key = TestKey::new(12);
+    let files = rule_files();
+    let mut streams = gzip_files(&files);
+    let bomb_index = files
+        .iter()
+        .position(|(name, _)| name == "plumed_fix_rules.jsonl")
+        .unwrap();
+    // 64 MiB of zeros, about 64 KiB compressed.
+    streams[bomb_index].1 = gzip(&vec![0u8; 64 * 1024 * 1024]);
+    let manifest = gzipped_manifest(&manifest_for("2099.01.01", &files), &streams);
+    let mut paths = write_downloads(&downloads, &key, &manifest, &[]);
+    for (name, stream) in &streams {
+        let path = downloads.join(name);
+        fs::write(&path, stream).unwrap();
+        paths.push(path);
+    }
+    let result = install_picked_test(&dir, &key, &paths);
+    assert!(
+        matches!(&result, Err(SetError::FileMismatch { name }) if name == "plumed_fix_rules.jsonl"),
+        "{result:?}"
+    );
+    // Nothing installed, no staging folder left behind.
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
     fs::remove_dir_all(dir).unwrap();
     fs::remove_dir_all(downloads).unwrap();
 }
