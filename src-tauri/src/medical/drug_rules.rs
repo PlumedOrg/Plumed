@@ -13,11 +13,15 @@
 //! ```text
 //! (?<!(?<!W)docteur )...   optional "not right after this title" lookbehinds
 //! (?<![W-])(?:(?<!['’])|(?<=(?<!W)[dlnjmtsc]['’])|(?<=qu['’]))   PREFIX
+//!   or (?<![W-])(?<!['’])   NO_ELISION_PREFIX, never right after "l'", "d'"...
 //! CORE                     no lookaround inside
 //! (?![W-])                 SUFFIX
 //! ```
 //!
 //! where `W` is the word class `[0-9A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F]`.
+//! NO_ELISION_PREFIX marks a rule whose replacement starts with an article
+//! (`"no_elision": true`, UltiMed rules 2026.12.10.1): "allève" -> "la lèvre"
+//! must not turn "l'allève" into "l'la lèvre".
 //! The `regex` crate has no lookarounds, so the lookbehinds are checked in
 //! plain Rust at each match start, and only `CORE` plus a consuming version
 //! of `SUFFIX` is compiled. This keeps the `regex` crate's linear-time
@@ -80,9 +84,17 @@ pub struct RuleEdit {
     pub enabled: bool,
 }
 
-struct Rule {
+/// What may precede a match: everything the pattern's lookbehinds check.
+#[derive(Default)]
+struct Boundary {
     /// Lowercase titles ("docteur ") the match must not directly follow.
     exclusions: Vec<Vec<char>>,
+    /// NO_ELISION_PREFIX: never right after an apostrophe.
+    no_elision: bool,
+}
+
+struct Rule {
+    boundary: Boundary,
     core: String,
     /// Ends with BEFORE_VOWEL_SUFFIX instead of SUFFIX.
     before_vowel: bool,
@@ -185,9 +197,9 @@ fn has_lookaround(core: &str) -> bool {
     ["(?<", "(?=", "(?!"].iter().any(|l| core.contains(l))
 }
 
-/// Splits a pattern into its title exclusions, its core and whether it is a
+/// Splits a pattern into its boundary, its core and whether it is a
 /// "before vowel" rule, or `None` when it does not have the expected shape.
-fn parse_pattern(pattern: &str) -> Option<(Vec<Vec<char>>, &str, bool)> {
+fn parse_pattern(pattern: &str) -> Option<(Boundary, &str, bool)> {
     let exclusion_start = format!("(?<!(?<!{WORD_CLASS}])");
     let prefix = pattern_prefix();
     let suffix = pattern_suffix();
@@ -199,7 +211,13 @@ fn parse_pattern(pattern: &str) -> Option<(Vec<Vec<char>>, &str, bool)> {
         exclusions.push(unescape_literal(&after[..end])?);
         rest = &after[end + 1..];
     }
-    let rest = rest.strip_prefix(prefix.as_str())?;
+    let (rest, no_elision) = match rest.strip_prefix(prefix.as_str()) {
+        Some(rest) => (rest, false),
+        None => (
+            rest.strip_prefix(pattern_prefix_no_elision().as_str())?,
+            true,
+        ),
+    };
     let (core, before_vowel) = match rest.strip_suffix(BEFORE_VOWEL_SUFFIX) {
         Some(core) => (core, true),
         None => (rest.strip_suffix(suffix.as_str())?, false),
@@ -207,11 +225,22 @@ fn parse_pattern(pattern: &str) -> Option<(Vec<Vec<char>>, &str, bool)> {
     if has_lookaround(core) {
         return None;
     }
-    Some((exclusions, core, before_vowel))
+    Some((
+        Boundary {
+            exclusions,
+            no_elision,
+        },
+        core,
+        before_vowel,
+    ))
 }
 
 fn pattern_prefix() -> String {
     format!("(?<!{WORD_CLASS}-])(?:(?<!['’])|(?<=(?<!{WORD_CLASS}])[dlnjmtsc]['’])|(?<=qu['’]))")
+}
+
+fn pattern_prefix_no_elision() -> String {
+    format!("(?<!{WORD_CLASS}-])(?<!['’])")
 }
 
 fn pattern_suffix() -> String {
@@ -255,8 +284,9 @@ fn unescape_literal(escaped: &str) -> Option<Vec<char>> {
     Some(out)
 }
 
-/// PREFIX and title exclusions at byte offset `start`: what precedes the match.
-fn boundary_ok(text: &str, start: usize, exclusions: &[Vec<char>]) -> bool {
+/// PREFIX (or NO_ELISION_PREFIX) and title exclusions at byte offset `start`:
+/// what precedes the match.
+fn boundary_ok(text: &str, start: usize, boundary: &Boundary) -> bool {
     let mut before = text[..start].chars().rev();
     let c1 = before.next();
     let c2 = before.next();
@@ -264,6 +294,7 @@ fn boundary_ok(text: &str, start: usize, exclusions: &[Vec<char>]) -> bool {
     let not_word = |c: Option<char>| c.is_none_or(|c| !is_word_char(c));
     let prefix_ok = match c1 {
         Some(c) if is_word_char(c) || c == '-' => false,
+        Some(c) if is_apostrophe(c) && boundary.no_elision => false,
         Some(c) if is_apostrophe(c) => match (c2, c3) {
             (Some(b), _) if "dlnjmtsc".chars().any(|e| eq_ignore_case(b, e)) && not_word(c3) => {
                 true
@@ -274,7 +305,8 @@ fn boundary_ok(text: &str, start: usize, exclusions: &[Vec<char>]) -> bool {
         _ => true,
     };
     prefix_ok
-        && !exclusions
+        && !boundary
+            .exclusions
             .iter()
             .any(|title| follows_title(text, start, title))
 }
@@ -309,17 +341,12 @@ fn cased_replacement<'a>(matched: &str, replacement: &'a str) -> std::borrow::Co
 }
 
 impl Rule {
-    fn new(
-        exclusions: Vec<Vec<char>>,
-        core: &str,
-        before_vowel: bool,
-        replacement: &str,
-    ) -> Option<Self> {
+    fn new(boundary: Boundary, core: &str, before_vowel: bool, replacement: &str) -> Option<Self> {
         if replacement.is_empty() || has_unsafe_chars(replacement) {
             return None;
         }
         Some(Self {
-            exclusions,
+            boundary,
             core: core.to_string(),
             before_vowel,
             replacement: replacement.to_string(),
@@ -328,8 +355,8 @@ impl Rule {
     }
 
     fn from_pattern(pattern: &str, replacement: &str) -> Option<Self> {
-        let (exclusions, core, before_vowel) = parse_pattern(pattern)?;
-        Self::new(exclusions, core, before_vowel, replacement)
+        let (boundary, core, before_vowel) = parse_pattern(pattern)?;
+        Self::new(boundary, core, before_vowel, replacement)
     }
 
     fn compile(core: &str, before_vowel: bool) -> Result<Regex, regex::Error> {
@@ -363,7 +390,7 @@ impl Rule {
             let Some(m) = re.captures_at(text, search).and_then(|c| c.get(1)) else {
                 break;
             };
-            if !boundary_ok(text, m.start(), &self.exclusions) {
+            if !boundary_ok(text, m.start(), &self.boundary) {
                 // Lookbehinds only depend on the start: retry one char later.
                 search = m.start() + text[m.start()..].chars().next().map_or(1, char::len_utf8);
                 continue;
@@ -542,10 +569,10 @@ impl DrugRules {
                 .enabled
                 .then_some(())
                 .and_then(|_| match &edit.original {
-                    None => Rule::new(Vec::new(), &edit.core, false, &edit.replacement),
+                    None => Rule::new(Boundary::default(), &edit.core, false, &edit.replacement),
                     Some(original) => {
-                        let (exclusions, _, before_vowel) = parse_pattern(original)?;
-                        Rule::new(exclusions, &edit.core, before_vowel, &edit.replacement)
+                        let (boundary, _, before_vowel) = parse_pattern(original)?;
+                        Rule::new(boundary, &edit.core, before_vowel, &edit.replacement)
                     }
                 });
             match &edit.original {

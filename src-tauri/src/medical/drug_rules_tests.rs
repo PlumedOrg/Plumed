@@ -76,6 +76,18 @@ fn elided_articles_are_allowed_other_apostrophes_are_not() {
     assert_eq!(r.apply("xl'esope"), "xl'esope");
 }
 
+/// A `"no_elision": true` rule: its replacement starts with an article.
+#[test]
+fn no_elision_rules_never_fire_after_an_apostrophe() {
+    let p = format!("(?<!{W}-])(?<!['’])all[eè]ve(?!{W}-])");
+    let r = rules(&[(p, "la lèvre", &["allève"])], &[]);
+    assert_eq!(r.apply("l'allève"), "l'allève");
+    assert_eq!(r.apply("L’allève"), "L’allève");
+    assert_eq!(r.apply("qu'allève"), "qu'allève");
+    assert_eq!(r.apply("une allève"), "une la lèvre");
+    assert_eq!(r.apply("allève"), "la lèvre");
+}
+
 #[test]
 fn title_exclusions_block_only_right_after_the_title() {
     let titles: &[&str] = &["docteur ", r"dr\. "];
