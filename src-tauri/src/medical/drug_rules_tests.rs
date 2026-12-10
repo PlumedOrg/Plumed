@@ -88,6 +88,25 @@ fn no_elision_rules_never_fire_after_an_apostrophe() {
     assert_eq!(r.apply("allève"), "la lèvre");
 }
 
+/// UltiMed rules 2026.12.10.1: "l'asperlatine" used to become
+/// "l'la scarlatine" and "d'audiurétiques" "d'aux diurétiques".
+#[test]
+fn bundled_rules_do_not_double_articles() {
+    let r = bundled();
+    for (heard, want) in [
+        ("l'asperlatine", "l'asperlatine"),
+        ("une asperlatine", "une la scarlatine"),
+        ("d'audiurétiques", "d'audiurétiques"),
+        ("L’audiurétiques", "L’audiurétiques"),
+        (
+            "Prescription devant la faxine.",
+            "Prescription de venlafaxine.",
+        ),
+    ] {
+        assert_eq!(r.apply(heard), want, "input: {heard}");
+    }
+}
+
 #[test]
 fn title_exclusions_block_only_right_after_the_title() {
     let titles: &[&str] = &["docteur ", r"dr\. "];
