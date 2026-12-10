@@ -32,7 +32,7 @@ echo "pre-push: frontend tests"
 (cd "$root" && pnpm test --silent) || failed+=("pnpm test")
 
 echo "pre-push: lint"
-(cd "$root" && pnpm lint --silent) || failed+=("pnpm lint")
+(cd "$root" && pnpm --silent lint) || failed+=("pnpm lint")
 
 echo "pre-push: release script tests"
 (cd "$root" && python -m unittest discover --quiet -s scripts -p 'test_*.py') || failed+=("scripts tests")
