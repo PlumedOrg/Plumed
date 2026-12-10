@@ -114,3 +114,14 @@ describe('AppSidebar version button', () => {
         }
     });
 });
+
+describe('AppSidebar header', () => {
+    it('does not underline the author and InterHop lines', () => {
+        renderSidebar();
+        for (const link of [screen.getByTestId('author-link'), screen.getByText('at InterHop.org')]) {
+            const classes = link.className.split(' ');
+            expect(classes).toContain('no-underline');
+            expect(classes).not.toContain('underline');
+        }
+    });
+});

@@ -116,8 +116,8 @@ const PageItems = ({ items, children }: { items: PageItem[]; children?: ReactNod
     );
 };
 
-/** The author and InterHop lines under the logo. */
-const HEADER_LINK_CLASS = 'text-xs font-medium text-violet-300 underline underline-offset-2 hover:text-violet-200';
+/** The author and InterHop lines under the logo, not underlined (ExternalLink underlines by default). */
+const HEADER_LINK_CLASS = 'text-xs font-medium text-violet-300 no-underline hover:text-violet-200';
 
 export const AppSidebar = () => {
     const version = useGetVersion();
