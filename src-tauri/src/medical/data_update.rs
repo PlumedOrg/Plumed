@@ -17,7 +17,7 @@ use super::data_set::{
 };
 use crate::model::download::relay_bases;
 use crate::settings::AppSettings;
-use log::warn;
+use log::{info, warn};
 use plumed_relay_protocol::releases::{ReleaseFile, GITHUB_URL};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -394,8 +394,11 @@ async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, SetError> {
     let active = tauri::async_runtime::spawn_blocking(move || kind.active_version())
         .await
         .map_err(|e| e.to_string())?;
-    let (manifest, newer) =
-        data_set::checked_manifest(kind.spec(), key, &bytes, &signature, app_version, &active)?;
+    let checked =
+        data_set::checked_manifest(kind.spec(), key, &bytes, &signature, app_version, &active);
+    let Some((manifest, newer)) = unless_app_too_old(kind, checked)? else {
+        return Ok(None);
+    };
     Ok(newer.then_some(Pending {
         kind,
         manifest,
@@ -404,6 +407,27 @@ async fn fetch_newer(kind: SetKind) -> Result<Option<Pending>, SetError> {
         prompt: false,
         staged: None,
     }))
+}
+
+/// A set made for a newer Plumed is no update, not a failure: the app update
+/// brings it, so the check stays quiet instead of showing an error at every
+/// launch until the user updates (example: a set needing 1.13.0 seen by
+/// 1.12.0 gives `Ok(None)`).
+fn unless_app_too_old<T>(
+    kind: SetKind,
+    checked: Result<T, SetError>,
+) -> Result<Option<T>, SetError> {
+    match checked {
+        Ok(found) => Ok(Some(found)),
+        Err(SetError::AppTooOld { min_app_version }) => {
+            info!(
+                "The published {} need Plumed {min_app_version} or newer, waiting for the app update",
+                kind.spec().name
+            );
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// The manifest of a set and its signature, both from the first of `sources`
@@ -1069,6 +1093,22 @@ mod tests {
     fn the_automatic_check_waits_minutes_for_a_publish() {
         let total: Duration = AUTOMATIC_RETRY_DELAYS.iter().sum();
         assert!(total >= Duration::from_secs(180), "{total:?}");
+    }
+
+    #[test]
+    fn a_set_for_a_newer_app_is_no_update() {
+        let too_old = Err::<u8, _>(SetError::AppTooOld {
+            min_app_version: "99.0.0".to_string(),
+        });
+        assert!(matches!(
+            unless_app_too_old(SetKind::Medical, too_old),
+            Ok(None)
+        ));
+        assert!(matches!(
+            unless_app_too_old(SetKind::Medical, Ok(7)),
+            Ok(Some(7))
+        ));
+        assert!(unless_app_too_old::<u8>(SetKind::Medical, Err(bad_signature())).is_err());
     }
 
     #[tokio::test]
