@@ -396,6 +396,8 @@ pub fn preload_engine(app: &AppHandle) -> Result<()> {
 
         *engine = Some(new_engine);
         info!("Model loaded and cached in memory");
+        // Loading leaves large temporary buffers behind: give them back.
+        crate::utils::memory::release_freed_memory();
     }
 
     Ok(())

@@ -73,6 +73,8 @@ parking_lot = "0.12"
 
 # rdev (fufesou fork): keyboard capture on Linux X11, F13-F20 key support.
 [target.'cfg(target_os = "linux")'.dependencies]
+# libc: malloc_trim, gives freed heap memory back (src/utils/memory.rs).
+libc = "0.2"
 rdev = { git = "https://github.com/fufesou/rdev" }
 # Direct `/dev/uinput` virtual keyboard for Wayland keystroke injection.
 # Wayland forbids inter-client input injection by design; uinput

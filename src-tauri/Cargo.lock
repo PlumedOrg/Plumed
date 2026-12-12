@@ -3473,6 +3473,7 @@ dependencies = [
  "hyper",
  "input-linux",
  "keyring",
+ "libc",
  "libloading 0.8.9",
  "local-ip-address",
  "log",

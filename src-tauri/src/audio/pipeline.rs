@@ -360,6 +360,7 @@ pub fn process_recording_from_samples(
     // 1. Transcribe directly from samples
     let result = transcribe_samples_direct(app, samples)?;
     let raw_text = result.text;
+    crate::utils::memory::release_freed_memory();
 
     if raw_text.trim().is_empty() {
         return Ok(raw_text);

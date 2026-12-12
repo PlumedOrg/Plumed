@@ -146,6 +146,8 @@ impl ChunkPipeline {
                 error!("Chunk pipeline: worker thread panicked, returning text accumulated so far");
             }
         }
+        // The transcription buffers are freed now: give them back.
+        crate::utils::memory::release_freed_memory();
         self.accumulated
             .lock()
             .map(|guard| guard.clone())
