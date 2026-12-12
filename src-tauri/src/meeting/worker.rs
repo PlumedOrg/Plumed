@@ -290,6 +290,8 @@ pub fn spawn(
             error!("Meeting pause failed: {e:#}");
         }
         meeting.emit_released(&app);
+        // The recording is fully transcribed: give the freed buffers back.
+        crate::utils::memory::release_freed_memory();
         let _ = app.emit(IDLE_EVENT, ());
     })
 }
