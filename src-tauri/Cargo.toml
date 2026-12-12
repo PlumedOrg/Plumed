@@ -151,7 +151,8 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 # Plumed fork: `geteuid`, to check that the temp recordings folder is ours;
-# `sysconf`, the total RAM for the model recommendation.
+# `sysconf`, the total RAM for the model recommendation; `malloc_trim`, gives
+# freed heap memory back on Linux glibc (src/utils/memory.rs).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

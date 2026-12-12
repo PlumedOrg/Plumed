@@ -153,6 +153,8 @@ impl ChunkPipeline {
                 error!("Chunk pipeline: worker thread panicked, returning text accumulated so far");
             }
         }
+        // The transcription buffers are freed now: give them back.
+        crate::utils::memory::release_freed_memory();
         let read =
             |text: &Arc<Mutex<String>>| text.lock().map(|guard| guard.clone()).unwrap_or_default();
         ChunkText {

@@ -2,6 +2,7 @@ pub mod atomic_file;
 pub mod enigo_session;
 pub mod http;
 pub mod log_watchdog;
+pub mod memory;
 pub mod platform;
 pub mod private_dir;
 pub mod resources;

@@ -355,6 +355,7 @@ pub fn process_recording_from_samples(
         return Ok(String::new());
     }
     let raw_text = result.text;
+    crate::utils::memory::release_freed_memory();
 
     if raw_text.trim().is_empty() {
         return Ok(raw_text);
