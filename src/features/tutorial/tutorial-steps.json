@@ -24,6 +24,12 @@
         "target": "Fin de l'examen clinique du jour\n\nconclusion favorable pour le patient"
     },
     {
+        "section": "layout",
+        "commands": ["paragraphe suivant"],
+        "read": "Pas d'antécédent médical notable paragraphe suivant traitement habituel par paracétamol",
+        "target": "Pas d'antécédent médical notable\n\ntraitement habituel par paracétamol"
+    },
+    {
         "section": "punctuation",
         "commands": ["deux points"],
         "read": "Traitement de sortie deux points paracétamol en cas de douleur ou de fièvre",
