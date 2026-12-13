@@ -85,6 +85,8 @@ pub fn apply_formatting_traced(
             result = apply_custom_rule(&result, &rule.trigger, &rule.replacement, &rule.match_mode);
         }
     }
+    // Plumed: rules cannot uppercase, so a paragraph they open after a period gets its capital here
+    result = super::paragraph_capitals::capitalize_new_paragraphs(&result);
     trace.record(PipelineStep::FormattingRules, &result);
 
     // 3. Apply built-in option: space before ? and !

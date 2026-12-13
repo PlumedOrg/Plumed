@@ -3,6 +3,7 @@ mod digit_rules;
 mod formatter;
 mod helpers;
 pub mod highlighter;
+pub(crate) mod paragraph_capitals;
 mod rule_regex;
 mod store;
 pub mod types;

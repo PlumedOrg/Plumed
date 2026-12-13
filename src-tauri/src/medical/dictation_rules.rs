@@ -150,6 +150,7 @@ pub fn default_rules() -> Vec<FormattingRule> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formatting_rules::paragraph_capitals::capitalize_new_paragraphs;
     use crate::formatting_rules::types::BuiltInOptions;
     use crate::formatting_rules::{apply_formatting, FormattingSettings};
 
@@ -255,6 +256,13 @@ mod tests {
         "05244cd5-e557-5a03-86e6-0e3f5c03e470",
     ];
 
+    /// The text Plumed should write for an example: the rules repo checks its
+    /// examples without the app's paragraph capitals step
+    /// (`formatting_rules::paragraph_capitals`), so it is applied here.
+    fn expected(source: &DictationRule) -> String {
+        capitalize_new_paragraphs(&source.example_post)
+    }
+
     /// Every example whose output differs from the expected text, when run
     /// through the settings that `settings_for` builds from the example's rule.
     /// Rules whose id is in `skip` are not checked.
@@ -268,10 +276,11 @@ mod tests {
             .filter(|(_, source)| !skip.contains(&source.id.as_str()))
             .filter_map(|(rule, source)| {
                 let got = apply_formatting(source.example_pre.clone(), &settings_for(rule));
-                (got != source.example_post).then(|| {
+                let want = expected(&source);
+                (got != want).then(|| {
                     format!(
-                        "{}: {:?} -> {got:?}, expected {:?}",
-                        source.id, source.example_pre, source.example_post
+                        "{}: {:?} -> {got:?}, expected {want:?}",
+                        source.id, source.example_pre
                     )
                 })
             })
@@ -473,6 +482,26 @@ mod tests {
     }
 
     #[test]
+    fn default_settings_open_a_capitalized_paragraph() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim()
+                .to_string()
+        };
+        assert_eq!(
+            out("fin de l'examen paragraphe suivant conclusion favorable"),
+            "fin de l'examen.\n\nConclusion favorable"
+        );
+        // said as plain words after a determiner
+        assert_eq!(
+            out("voir le paragraphe suivant"),
+            "voir le paragraphe suivant"
+        );
+        // a plain line break keeps the case
+        assert_eq!(out("a saut de ligne b"), "a\n\nb");
+    }
+
+    #[test]
     fn default_settings_capitalize_care_acronyms() {
         let out = |text: &str| {
             apply_formatting(text.to_string(), &FormattingSettings::default())
@@ -546,9 +575,9 @@ mod tests {
             .into_iter()
             .zip(bundled())
             .filter_map(|(rule, source)| {
-                let got = apply_formatting(source.example_post.clone(), &rules_only(vec![rule]));
-                (got != source.example_post)
-                    .then(|| format!("{}: {:?} -> {got:?}", source.id, source.example_post))
+                let want = expected(&source);
+                let got = apply_formatting(want.clone(), &rules_only(vec![rule]));
+                (got != want).then(|| format!("{}: {want:?} -> {got:?}", source.id))
             })
             .collect::<Vec<_>>()
             .join("\n");
