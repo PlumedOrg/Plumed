@@ -127,7 +127,8 @@ Une nouvelle installation contient 74 règles de dictée médicale : unités, co
 | ouvrez la parenthèse | ( |
 | point d'interrogation | ? |
 | saute une ligne | (retour à la ligne) |
-| saut de ligne, paragraphe suivant | (ligne vide) |
+| saut de ligne | (ligne vide) |
+| paragraphe suivant | . (ligne vide) puis une majuscule |
 
 - La liste : [dictation_rules.csv](https://github.com/PlumedOrg/Plumed/blob/medmain/src-tauri/medical-data/regex-fixes/dictation_rules.csv), d'UltiMed, avec pour chaque règle un exemple avant et après.
 - Comme les règles médicales, cette liste peut être mise à jour en ligne (même vérification, même fenêtre). Les règles que vous n'avez jamais modifiées suivent la nouvelle version ; celles que vous avez modifiées ou supprimées restent telles quelles.

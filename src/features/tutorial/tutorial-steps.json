@@ -27,7 +27,7 @@
         "section": "layout",
         "commands": ["paragraphe suivant"],
         "read": "Pas d'antécédent médical notable paragraphe suivant traitement habituel par paracétamol",
-        "target": "Pas d'antécédent médical notable\n\ntraitement habituel par paracétamol"
+        "target": "Pas d'antécédent médical notable.\n\nTraitement habituel par paracétamol"
     },
     {
         "section": "punctuation",
