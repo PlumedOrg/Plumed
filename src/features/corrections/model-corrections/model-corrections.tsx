@@ -18,7 +18,7 @@ export const ModelCorrections = () => {
             <ListHeader
                 title={pipelineStepTitle('model_corrections', t)}
                 description={t(
-                    "About 25,000 rules rewrite what the model often gets wrong on drug names and medical terms: UltiMed's rules, then Plumed's own. Your changes come on top: an added rule runs before the others, a changed or turned off rule replaces its pre-installed version."
+                    "About 60,000 rules rewrite what the model often gets wrong on drug names and medical terms: UltiMed's rules, then Plumed's own. Your changes come on top: an added rule runs before the others, a changed or turned off rule replaces its pre-installed version."
                 )}
                 option={{
                     checked: settings.built_in.medical_fixes,

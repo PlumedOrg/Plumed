@@ -158,7 +158,7 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
         model_corrections: {
             stage: onText,
             description: t(
-                "About 25,000 rules rewrite what the model often gets wrong on drug names and medical terms: UltiMed's rules, then Plumed's own, with your changes on top."
+                "About 60,000 rules rewrite what the model often gets wrong on drug names and medical terms: UltiMed's rules, then Plumed's own, with your changes on top."
             ),
             examples: [{ before: 'veine lafaxine', after: 'venlafaxine' }],
             note: t(
