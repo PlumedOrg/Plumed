@@ -42,7 +42,7 @@ Avant même d'écrire, le modèle hésite souvent entre plusieurs mots qui sonne
 
 Certains mots sont si proches que le modèle ne peut pas trancher seul : il entend « étuximab », qui peut être « cetuximab » ou « rituximab ». Pour ces cas, Plumed réécoute le passage avec chaque candidat et garde celui qui colle le mieux au contexte : « rituximab » après « on instaure », « cetuximab » après « on passe au ».
 
-- La liste : [confusion_groups.jsonl](https://github.com/PlumedOrg/Plumed/blob/medmain/src-tauri/medical-data/regex-fixes/confusion_groups.jsonl), environ 400 groupes. Chaque ligne donne le mot entendu et ses candidats, par exemple `{"heard": "torvastatine", "candidates": [{"text": "atorvastatine"}, ...]}`.
+- La liste : [confusion_groups.jsonl](https://github.com/PlumedOrg/Plumed/blob/medmain/src-tauri/medical-data/regex-fixes/confusion_groups.jsonl), 415 groupes, dont 68 vraiment ambigus que Plumed utilise. Chaque ligne donne le mot entendu et ses candidats, par exemple `{"heard": "torvastatine", "candidates": [{"text": "atorvastatine"}, ...]}`.
 
 ## Dictionnaire personnel
 
@@ -112,7 +112,7 @@ Vos règles de mise en forme : « dire ceci » donne « écrire cela ». Au dép
 
 ### Règles de dictée
 
-Une nouvelle installation contient 74 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
+Une nouvelle installation contient 80 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
 
 | Vous dites | Plumed écrit |
 | --- | --- |
