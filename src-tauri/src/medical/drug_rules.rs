@@ -1,6 +1,6 @@
 //! Drug-name and medical-term fix rules (Plumed fork).
 //!
-//! Port of ParakeetWeb's `app/ui/src/lib/drugRules.js`: ~25,000 regexes that
+//! Port of ParakeetWeb's `app/ui/src/lib/drugRules.js`: ~60,000 regexes that
 //! fix how French speech recognition mishears drug names and medical terms
 //! ("l'ananas de l'umab" -> "lanadelumab", "ostéophite" -> "ostéophyte").
 //! The rules are the `rules/*_fix_rules.jsonl` files of the UltiMed v2 rules
@@ -30,7 +30,7 @@
 //!
 //! Rules are compiled lazily: a rule only runs when one of the text's words is
 //! its anchor (the longest accent-folded word of a misspelling it fixes), so a
-//! typical sentence compiles and runs ~100 rules instead of 25,000. The result
+//! typical sentence compiles and runs ~100 rules instead of 60,000. The result
 //! is the same as running every rule in file order on the whole text.
 //!
 //! User edits ([`RuleEdit`]) are an overlay on the bundled rules: a rule can be

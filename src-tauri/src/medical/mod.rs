@@ -65,7 +65,7 @@ fn load_edits(app: &AppHandle) -> Vec<RuleEdit> {
 }
 
 /// Finds the data set in use, then parses its rules and loads the saved
-/// edits off the main thread (parsing ~25,000 rules takes a fraction of a
+/// edits off the main thread (parsing ~60,000 rules takes a fraction of a
 /// second). Call once at startup.
 pub fn init(app: &AppHandle) {
     data_set::init(app);
