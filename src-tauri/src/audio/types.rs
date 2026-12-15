@@ -40,6 +40,9 @@ pub struct AudioState {
     /// Plumed fork: the dictation was started from the Accueil button, its
     /// text is copied instead of pasted (Plumed itself has the focus).
     pub copy_only: AtomicBool,
+    /// Plumed fork: an engine is loaded, readable without waiting for the
+    /// `engine` mutex (held for the whole of a load or a transcription).
+    engine_ready: AtomicBool,
 }
 
 impl AudioState {
@@ -57,7 +60,17 @@ impl AudioState {
             session_active: AtomicBool::new(false),
             short_context: Arc::new(Mutex::new(ContextAudio::default())),
             copy_only: AtomicBool::new(false),
+            engine_ready: AtomicBool::new(false),
         }
+    }
+
+    /// Plumed fork: whether a model is loaded (local API health check).
+    pub fn is_engine_ready(&self) -> bool {
+        self.engine_ready.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_engine_ready(&self, ready: bool) {
+        self.engine_ready.store(ready, Ordering::SeqCst);
     }
 
     pub fn begin_session(&self) -> u64 {

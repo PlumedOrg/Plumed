@@ -34,10 +34,12 @@ with open("dictee.wav", "rb") as f:
 
 Fichiers WAV PCM 16 bits uniquement (mono ou stéréo, toute fréquence d'échantillonnage), 100 Mo au plus. `response_format` vaut `json` (par défaut, `{"text": "..."}`) ou `text` ; `model`, `language` et `prompt` sont acceptés et ignorés. `GET /v1/models` liste un seul modèle, `plumed`.
 
+`GET /api/health` (sans clé, pour un outil de supervision) répond `200` avec `{"service": "plumed", "status": "ready"}` quand un modèle est chargé, sinon `503` avec `"status": "not_ready"` (pendant le chargement du modèle ou un changement de modèle). Il ne lance aucune transcription et répond aussitôt, même pendant une transcription.
+
 ## Sécurité
 
 - L'API n'écoute que sur cet ordinateur (127.0.0.1), jamais sur le réseau.
-- Chaque requête doit porter la clé affichée dans le réglage (`Authorization: Bearer <CLÉ>`), générée au hasard et régénérable.
+- Chaque requête, sauf `/api/health`, doit porter la clé affichée dans le réglage (`Authorization: Bearer <CLÉ>`), générée au hasard et régénérable.
 - Les requêtes venant d'une page web (en-tête `Origin`) ou adressées à un autre nom que `localhost` ou `127.0.0.1` sont refusées, pour qu'un site ouvert dans le navigateur ne puisse pas s'en servir.
 - Une seule transcription à la fois.
 

@@ -402,7 +402,10 @@ pub fn write_last_transcription(app: &AppHandle, transcription: &str) -> Result<
 
 /// Drops the loaded engine (Plumed fork: the model in use changed).
 pub fn unload_engine(app: &AppHandle) {
-    *app.state::<AudioState>().engine.lock() = None;
+    let state = app.state::<AudioState>();
+    let mut engine = state.engine.lock();
+    *engine = None;
+    state.set_engine_ready(false);
 }
 
 pub fn preload_engine(app: &AppHandle) -> Result<()> {
@@ -423,6 +426,7 @@ pub fn preload_engine(app: &AppHandle) -> Result<()> {
         crate::medical::engine_lists::arm(app, &mut new_engine);
 
         *engine = Some(new_engine);
+        state.set_engine_ready(true);
         info!("Model loaded and cached in memory");
         // Loading leaves large temporary buffers behind: give them back.
         crate::utils::memory::release_freed_memory();

@@ -94,6 +94,7 @@ fn bind(port: u16) -> Result<TcpListener, String> {
 }
 
 fn context(app: &AppHandle, token: Arc<RwLock<String>>) -> ApiContext {
+    let ready_app = app.clone();
     let app = app.clone();
     ApiContext {
         token,
@@ -115,6 +116,11 @@ fn context(app: &AppHandle, token: Arc<RwLock<String>>) -> ApiContext {
             Ok(text)
         }),
         busy: Arc::new(tokio::sync::Mutex::new(())),
+        ready: Arc::new(move || {
+            ready_app
+                .state::<crate::audio::types::AudioState>()
+                .is_engine_ready()
+        }),
     }
 }
 

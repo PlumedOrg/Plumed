@@ -32,14 +32,19 @@ pub struct ApiContext {
     pub transcribe: Arc<Transcriber>,
     /// One transcription at a time: they share the single speech engine.
     pub busy: Arc<tokio::sync::Mutex<()>>,
+    /// Whether a model is loaded; must answer at once, never wait for the engine.
+    pub ready: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 pub fn router(ctx: ApiContext) -> Router {
     Router::new()
         .route("/v1/audio/transcriptions", post(transcriptions))
         .route("/v1/models", get(models))
+        .route_layer(middleware::from_fn_with_state(ctx.clone(), require_token))
+        // Without the key, so a supervision tool can poll it; still behind
+        // the Host and Origin checks below.
+        .route("/api/health", get(health))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(middleware::from_fn_with_state(ctx.clone(), require_token))
         // Layers run from the last added: Host, then Origin, then the token.
         .layer(middleware::from_fn(reject_browsers))
         .layer(middleware::from_fn(reject_foreign_host))
@@ -109,6 +114,22 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
     let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let (scheme, token) = value.split_once(' ')?;
     scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+}
+
+/// Readiness probe (same route and answers as the Vauclaire hospital fork):
+/// 200 `{"status":"ready"}` once a model is loaded, else 503
+/// `{"status":"not_ready"}` (still loading, or no model downloaded).
+async fn health(State(ctx): State<ApiContext>) -> Response {
+    let (status, label) = match (ctx.ready)() {
+        true => (StatusCode::OK, "ready"),
+        false => (StatusCode::SERVICE_UNAVAILABLE, "not_ready"),
+    };
+    (
+        status,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "service": "plumed", "status": label })),
+    )
+        .into_response()
 }
 
 async fn require_token(State(ctx): State<ApiContext>, request: Request, next: Next) -> Response {
@@ -223,6 +244,10 @@ mod tests {
     const BOUNDARY: &str = "XBOUNDARYX";
 
     fn app() -> Router {
+        app_ready(true)
+    }
+
+    fn app_ready(ready: bool) -> Router {
         router(ApiContext {
             token: Arc::new(RwLock::new(TOKEN.to_string())),
             // Echoes what it received, so tests see the decoded audio.
@@ -230,6 +255,7 @@ mod tests {
                 Ok(format!("{} samples at {rate} Hz", samples.len()))
             }),
             busy: Arc::new(tokio::sync::Mutex::new(())),
+            ready: Arc::new(move || ready),
         })
     }
 
@@ -362,6 +388,7 @@ mod tests {
             token: Arc::new(RwLock::new(String::new())),
             transcribe: Arc::new(|_: &[f32], _: u32| Ok(String::new())),
             busy: Arc::new(tokio::sync::Mutex::new(())),
+            ready: Arc::new(|| true),
         });
         let request = Request::get("/v1/models")
             .header(header::HOST, "localhost")
@@ -390,6 +417,56 @@ mod tests {
         let (status, body) = send(request).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.contains(r#""id":"plumed""#), "{body}");
+    }
+
+    async fn health(ready: bool, request: axum::http::request::Builder) -> Response {
+        app_ready(ready)
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+    }
+
+    async fn body_text(response: Response) -> String {
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn health_needs_no_key_and_says_ready() {
+        let request = Request::get("/api/health").header(header::HOST, "127.0.0.1:4800");
+        let response = health(true, request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(
+            body_text(response).await,
+            r#"{"service":"plumed","status":"ready"}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn health_is_503_until_a_model_is_loaded() {
+        let request = Request::get("/api/health").header(header::HOST, "localhost");
+        let response = health(false, request).await;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            body_text(response).await,
+            r#"{"service":"plumed","status":"not_ready"}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn health_keeps_the_host_and_origin_checks() {
+        let from_page = Request::get("/api/health")
+            .header(header::HOST, "localhost")
+            .header(header::ORIGIN, "https://evil.example");
+        assert_eq!(
+            health(true, from_page).await.status(),
+            StatusCode::FORBIDDEN
+        );
+        let rebound = Request::get("/api/health").header(header::HOST, "evil.example");
+        assert_eq!(health(true, rebound).await.status(), StatusCode::FORBIDDEN);
     }
 
     #[test]
