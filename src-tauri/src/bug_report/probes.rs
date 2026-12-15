@@ -3,7 +3,7 @@
 //! user agent, no identifier, run only while the bug report dialog is open.
 
 use crate::model::catalog::VARIANTS;
-use crate::model::download::relay_bases;
+use crate::model::download::{relay_bases, update_mirror};
 use crate::remote_mic::client::{relay_origins, DEFAULT_RELAY};
 use crate::utils::http;
 use plumed_relay_protocol::models::{hub_path, HUB_URL};
@@ -84,15 +84,21 @@ fn probe(url: String, expect: Expect) -> Probe {
 
 /// Everything Plumed may need to reach, in the order of the report: where
 /// app updates and models come from, then the relays (models and updates,
-/// then PhoneMic).
+/// then PhoneMic). With an administrator update mirror, GitHub and Hugging
+/// Face are never contacted, so only the mirror is tested in their place;
+/// with an imposed PhoneMic relay, only that relay is.
 fn probes() -> Vec<Probe> {
-    let mut list = vec![probe(
-        format!("{GITHUB_URL}{}", ReleaseFile::LatestJson.github_path()),
-        Expect::Success,
-    )];
+    let mut list = Vec::new();
+    if update_mirror().is_none() {
+        list.push(probe(
+            format!("{GITHUB_URL}{}", ReleaseFile::LatestJson.github_path()),
+            Expect::Success,
+        ));
+    }
     // The smallest file of the default model, at its pinned revision.
     let variant = &VARIANTS[0];
-    if let Some(file) = variant.files.iter().min_by_key(|f| f.size) {
+    let smallest = variant.files.iter().min_by_key(|f| f.size);
+    if let Some(file) = smallest.filter(|_| update_mirror().is_none()) {
         let repo = &variant.family.repo;
         list.push(probe(
             format!("{HUB_URL}{}", hub_path(repo.repo, repo.revision, file.path)),
@@ -100,7 +106,9 @@ fn probes() -> Vec<Probe> {
         ));
     }
     let relays = relay_bases().into_iter().map(str::to_owned);
-    let phone_relays = relay_origins(DEFAULT_RELAY).unwrap_or_default();
+    // The relay the administrator imposes replaces Plumed's PhoneMic relays.
+    let phone_relay = crate::admin::policy::current().phone_mic_relay.as_deref();
+    let phone_relays = relay_origins(phone_relay.unwrap_or(DEFAULT_RELAY)).unwrap_or_default();
     list.extend(relays.chain(phone_relays).map(|base| {
         probe(
             format!("{}/healthz", base.trim_end_matches('/')),

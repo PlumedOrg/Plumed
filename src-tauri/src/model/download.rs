@@ -86,7 +86,8 @@ pub struct Progress {
 
 /// Where the files come from. Tests point both at a local server.
 pub struct Endpoints {
-    pub hub: String,
+    /// Hugging Face, none when the administrator imposes an update mirror.
+    pub hub: Option<String>,
     /// Tried in order after the hub.
     pub relays: Vec<String>,
     pub hub_redirect: fn(&reqwest::Url) -> bool,
@@ -97,16 +98,28 @@ pub struct Endpoints {
 impl Endpoints {
     pub fn public() -> Self {
         Self {
-            hub: HUB_URL.to_owned(),
+            hub: update_mirror().is_none().then(|| HUB_URL.to_owned()),
             relays: relay_bases().into_iter().map(str::to_owned).collect(),
             hub_redirect: |url| allowed_hub_host(url.scheme(), url.host_str().unwrap_or("")),
             backoff: Duration::from_secs(1),
         }
     }
 
-    /// The base urls of every source: the hub (route 0), then the relays.
+    /// The base urls of every source: the hub (route 0, when there is one),
+    /// then the relays.
     fn bases(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(self.hub.as_str()).chain(self.relays.iter().map(String::as_str))
+        self.hub
+            .iter()
+            .map(String::as_str)
+            .chain(self.relays.iter().map(String::as_str))
+    }
+
+    /// Route 0 is the hub when there is one, the others are relays.
+    fn source_of(&self, route: usize) -> Source {
+        match (&self.hub, route) {
+            (Some(_), 0) => Source::HuggingFace,
+            _ => Source::Relay,
+        }
     }
 
     /// `route`'s base without its scheme (`huggingface.co`), to name it in
@@ -137,7 +150,7 @@ impl Endpoints {
     fn url(&self, route: usize, variant: &Variant, file: &ModelFile) -> String {
         let repo = &variant.family.repo;
         let base = self.bases().nth(route).unwrap_or_default();
-        let path = match source_of(route) {
+        let path = match self.source_of(route) {
             Source::HuggingFace => hub_path(repo.repo, repo.revision, file.path),
             // `source_of` never gives `Offline` (a marker value only).
             Source::Relay | Source::Offline => relay_path(repo, file.path),
@@ -146,17 +159,20 @@ impl Endpoints {
     }
 }
 
-/// Route 0 is the hub, the others are relays.
-fn source_of(route: usize) -> Source {
-    match route {
-        0 => Source::HuggingFace,
-        _ => Source::Relay,
-    }
+/// The update mirror imposed by the administrator (`policy.json`
+/// `update_mirror`): it replaces GitHub, Hugging Face and the Plumed relays.
+pub fn update_mirror() -> Option<&'static str> {
+    crate::admin::policy::current().update_mirror.as_deref()
 }
 
-/// The relay base urls of this build, in order (also used by `app_update`).
+/// The relay base urls, in order (also used by `app_update` and the rules
+/// updates): the administrator's mirror alone when there is one, else this
+/// build's relays.
 pub fn relay_bases() -> Vec<&'static str> {
-    relay_urls(RELAY_URL_OVERRIDE)
+    match update_mirror() {
+        Some(mirror) => vec![mirror],
+        None => relay_urls(RELAY_URL_OVERRIDE),
+    }
 }
 
 /// The relay base urls: the build-time override alone unless it is empty.
@@ -293,7 +309,8 @@ pub async fn download(
             .bases()
             .enumerate()
             .map(|(route, base)| {
-                let redirect = (route == 0).then_some(endpoints.hub_redirect);
+                let redirect = (endpoints.source_of(route) == Source::HuggingFace)
+                    .then_some(endpoints.hub_redirect);
                 crate::utils::http::streaming_client(base, USER_AGENT, redirect)
             })
             .collect::<Result<_, _>>()
@@ -308,7 +325,7 @@ pub async fn download(
         job.fetch_file(&dir, file).await?;
         job.done += file.size;
     }
-    let source = source_of(job.route);
+    let source = endpoints.source_of(job.route);
     store::write_marker(root, variant, source).map_err(DownloadError::io)?;
     Ok(source)
 }
@@ -422,7 +439,7 @@ impl<F: FnMut(Progress)> Job<'_, F> {
                 downloaded,
                 total: self.variant.total_size(),
                 speed,
-                source: source_of(self.route),
+                source: self.endpoints.source_of(self.route),
             });
         }
     }

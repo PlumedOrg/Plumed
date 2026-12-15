@@ -58,7 +58,7 @@ async fn serve(
         }
     });
     let endpoints = Endpoints {
-        hub: base.clone(),
+        hub: Some(base.clone()),
         relays: vec![base],
         hub_redirect: |_| false,
         backoff: Duration::from_millis(1),
@@ -174,6 +174,16 @@ async fn downloads_from_the_hub_and_marks_the_model_installed() {
 }
 
 #[tokio::test]
+async fn without_a_hub_only_the_relays_are_asked() {
+    // An administrator's update mirror removes Hugging Face from the sources.
+    let (mut endpoints, log) = serve(|_, _| Reply::File).await;
+    endpoints.hub = None;
+    let root = temp_root();
+    assert_eq!(run(&root, &endpoints).await, Ok(Source::Relay));
+    assert!(log.lock().unwrap().iter().all(is_relay));
+}
+
+#[tokio::test]
 async fn falls_back_to_the_relay_and_stays_there() {
     let (endpoints, log) = serve(|seen, _| match is_relay(seen) {
         true => Reply::File,
@@ -231,7 +241,12 @@ async fn a_failure_names_each_source_with_its_http_status_or_cause() {
     let refused = format!("http://{}", closed.local_addr().unwrap());
     drop(closed);
     endpoints.relays.push(refused.clone());
-    let hub = endpoints.hub.trim_start_matches("http://").to_owned();
+    let hub = endpoints
+        .hub
+        .as_deref()
+        .unwrap()
+        .trim_start_matches("http://")
+        .to_owned();
     let Err(DownloadError::Network { detail }) = run(&temp_root(), &endpoints).await else {
         panic!("expected a network error");
     };

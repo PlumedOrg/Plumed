@@ -27,6 +27,7 @@ const policy = (relay: string | null): AdminPolicy => ({
     hidden_settings_tabs: [],
     health_endpoint: false,
     phone_mic_relay: relay,
+    update_mirror: null,
 });
 
 const renderRelay = () =>

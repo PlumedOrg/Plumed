@@ -19,7 +19,7 @@
 //!   see AGENTS.FORK.md "Releases") is "no update yet", not an error, and
 //!   is not retried through the relay (it serves the same file).
 
-use crate::model::download::relay_bases;
+use crate::model::download::{relay_bases, update_mirror};
 use base64::Engine;
 use plumed_relay_protocol::models::safe_segment;
 use plumed_relay_protocol::releases::{
@@ -207,14 +207,19 @@ fn no_build_yet_is_no_update<T>(
     }
 }
 
-/// Looks for an update on `channel`: GitHub, then each relay in order.
+/// Looks for an update on `channel`: GitHub, then each relay in order, or
+/// only the administrator's update mirror when the policy sets one (its
+/// installer URLs then point to the mirror too, so `install` stays on it).
 async fn check_channel(app: &AppHandle, channel: UpdateChannel) -> Result<Option<Update>, String> {
     let relays = relay_bases();
-    // The GitHub route ignores the relay argument.
-    let mut errors = match check_on(app, channel, Route::GitHub, "").await {
-        Ok(update) => return Ok(update),
-        Err(github) => vec![format!("GitHub: {github}")],
-    };
+    let mut errors = Vec::new();
+    if update_mirror().is_none() {
+        // The GitHub route ignores the relay argument.
+        match check_on(app, channel, Route::GitHub, "").await {
+            Ok(update) => return Ok(update),
+            Err(github) => errors.push(format!("GitHub: {github}")),
+        }
+    }
     for relay in relays {
         // `dangerousInsecureTransportProtocol` (for the offline update's
         // loopback check) lets the updater take http: online sources must not.
@@ -222,10 +227,12 @@ async fn check_channel(app: &AppHandle, channel: UpdateChannel) -> Result<Option
             log::warn!("Skipping the update relay {relay}: not https");
             continue;
         }
-        log::warn!(
-            "Update check failed ({}), trying {relay}",
-            errors.join("; ")
-        );
+        if !errors.is_empty() {
+            log::warn!(
+                "Update check failed ({}), trying {relay}",
+                errors.join("; ")
+            );
+        }
         match check_on(app, channel, Route::Relay, relay).await {
             Ok(update) => return Ok(update),
             Err(e) => errors.push(format!("{relay}: {e}")),

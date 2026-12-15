@@ -4,7 +4,7 @@
 //! the update channel can be pinned, and pages or settings tabs hidden. It
 //! never turns a feature on, the one exception being `health_endpoint`,
 //! which adds a route to the local API the user turned on. It can impose
-//! where an allowed feature connects (`phone_mic_relay`).
+//! where an allowed feature connects (`phone_mic_relay`, `update_mirror`).
 
 use super::admin::{machine_dir, read_trusted, AdminFileError};
 use crate::app_update::UpdateChannel;
@@ -78,6 +78,12 @@ pub struct Policy {
     /// off until the user turns it on (or `allow_phone_mic` forbids it).
     #[serde(default)]
     pub phone_mic_relay: Option<String>,
+    /// The institution's mirror of the Plumed relay routes (`/releases/...`,
+    /// `/models/...`, `/healthz`), used instead of GitHub, Hugging Face and
+    /// the Plumed relays for app updates, rules and model downloads. An
+    /// https URL, possibly with a path prefix, normalized by `parse`.
+    #[serde(default)]
+    pub update_mirror: Option<String>,
 }
 
 fn allowed() -> bool {
@@ -99,6 +105,7 @@ impl Default for Policy {
             hidden_settings_tabs: Vec::new(),
             health_endpoint: false,
             phone_mic_relay: None,
+            update_mirror: None,
         }
     }
 }
@@ -238,7 +245,22 @@ pub fn parse(content: &str) -> Result<Policy, String> {
             .map_err(|e| format!("phone_mic_relay: {e}"))?;
         policy.phone_mic_relay = Some(origin);
     }
+    if let Some(mirror) = &policy.update_mirror {
+        policy.update_mirror = Some(mirror_base(mirror)?);
+    }
     Ok(policy)
+}
+
+/// An update mirror as a base URL without a trailing slash: https (http
+/// only on localhost, like a relay), a path prefix allowed, no query or
+/// fragment since routes are appended to it.
+fn mirror_base(mirror: &str) -> Result<String, String> {
+    let error = |e: String| format!("update_mirror: {e}");
+    crate::remote_mic::client::origin_of(mirror).map_err(error)?;
+    if mirror.contains(['?', '#']) {
+        return Err(error("no query or fragment allowed".to_owned()));
+    }
+    Ok(mirror.trim().trim_end_matches('/').to_owned())
 }
 
 /// The policy of this computer, read once per run. A file a user could have
@@ -322,7 +344,8 @@ mod tests {
                 "hidden_pages": ["meeting", "tutorial"],
                 "hidden_settings_tabs": ["import-export", "logs"],
                 "health_endpoint": true, "allow_speechmike": false,
-                "phone_mic_relay": "https://relay.example.org/"}"#,
+                "phone_mic_relay": "https://relay.example.org/",
+                "update_mirror": "https://mirror.example.org/plumed/"}"#,
         )
         .unwrap();
         assert_eq!(p.app_update_channel, Some(UpdateChannel::Disabled));
@@ -333,6 +356,10 @@ mod tests {
         assert_eq!(
             p.phone_mic_relay.as_deref(),
             Some("https://relay.example.org")
+        );
+        assert_eq!(
+            p.update_mirror.as_deref(),
+            Some("https://mirror.example.org/plumed")
         );
         assert_eq!(
             p.hidden_settings_tabs,
@@ -386,6 +413,16 @@ mod tests {
         assert_eq!(p.check_channel(UpdateChannel::Stable), Ok(()));
         assert!(p.check_channel(UpdateChannel::Beta).is_err());
         assert_eq!(Policy::default().check_channel(UpdateChannel::Beta), Ok(()));
+    }
+
+    #[test]
+    fn an_update_mirror_must_be_https_without_query() {
+        assert!(parse(r#"{"update_mirror": "http://mirror.example.org"}"#).is_err());
+        assert!(parse(r#"{"update_mirror": "https://mirror.example.org/?a=1"}"#).is_err());
+        assert!(parse(r#"{"update_mirror": "mirror.example.org"}"#).is_err());
+        let p = parse(r#"{"update_mirror": "http://localhost:8080/"}"#).unwrap();
+        assert_eq!(p.update_mirror.as_deref(), Some("http://localhost:8080"));
+        assert_eq!(Policy::strictest().update_mirror, None);
     }
 
     #[test]

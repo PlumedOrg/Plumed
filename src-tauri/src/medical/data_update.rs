@@ -15,7 +15,7 @@ use super::data_set::{
     manifest::{Manifest, ManifestFile},
     ActiveData, DictationData, Kind, SetError, Spec, StagedFile,
 };
-use crate::model::download::relay_bases;
+use crate::model::download::{relay_bases, update_mirror};
 use crate::settings::AppSettings;
 use log::{info, warn};
 use plumed_relay_protocol::releases::{ReleaseFile, GITHUB_URL};
@@ -292,6 +292,13 @@ impl Source {
         }
     }
 
+    fn relay(base: &str) -> Self {
+        Source {
+            base: base.to_owned(),
+            github: false,
+        }
+    }
+
     fn url(&self, release: &str, file: &str) -> String {
         let file = ReleaseFile::Asset {
             tag: release.to_owned(),
@@ -308,21 +315,21 @@ impl Source {
 /// GitHub, then each Plumed relay in order (they stream the same release
 /// files from GitHub, for networks blocking github.com). Safe: every file is
 /// checked against the signed manifest, so a relay can at worst hide an update.
+/// With an administrator update mirror, only the mirror (`relay_bases`).
 fn sources() -> Vec<Source> {
-    let relays = relay_bases().into_iter().map(|base| Source {
-        base: base.to_owned(),
-        github: false,
-    });
-    std::iter::once(Source::github()).chain(relays).collect()
+    let relays = relay_bases().into_iter().map(Source::relay);
+    let github = update_mirror().is_none().then(Source::github);
+    github.into_iter().chain(relays).collect()
 }
 
-/// Direct GitHub links to every file of the `kind` release (data files, then
-/// the manifest and its signature), to download them with a browser for an
-/// offline update. The publishing script uploads every allowed file
-/// gzip-compressed (`<name>.gz`, see `ManifestFile::gzip`).
+/// Direct GitHub links (the administrator update mirror's when there is one)
+/// to every file of the `kind` release (data files, then the manifest and its
+/// signature), to download them with a browser for an offline update. The
+/// publishing script uploads every allowed file gzip-compressed (`<name>.gz`,
+/// see `ManifestFile::gzip`).
 pub fn download_links(kind: SetKind) -> Vec<String> {
     let spec = kind.spec();
-    let github = Source::github();
+    let github = update_mirror().map_or_else(Source::github, Source::relay);
     spec.allowed
         .iter()
         .map(|file| data_set::manifest::gzip_asset_name(file))
