@@ -56,88 +56,82 @@ Removed upstream features (local-first security, exception to minimal diff; keep
 
 ## 5. Versioning
 
-Own semver, independent of upstream, from `0.1.0`; betas as `0.2.0-beta.1` (`beta.1` < `beta.2` < `0.2.0`). Every release must bump it (the updater compares with `latest.json`). It must be identical in `package.json`, `src-tauri/Cargo.toml` (+ `Cargo.lock`) and `src-tauri/tauri.conf.json`; keep ours on merge conflicts. Upstream's version is not tracked (section 2 records the last merged commit).
+Own semver, independent of upstream (betas `0.2.0-beta.1` < `beta.2` < `0.2.0`). Every release bumps it (the updater compares with `latest.json`), identical in `package.json`, `src-tauri/Cargo.toml` (+ `Cargo.lock`) and `src-tauri/tauri.conf.json`; keep ours on merge conflicts.
 
-WiX MSI only accepts numeric pre-releases, so `build-windows.yml` builds NSIS only when the version contains `-`. The NSIS `-setup.exe` is the main Windows installer (no admin rights; `latest.json` and winget use it). Both installers are in French (`languages: ["French"]` for NSIS, `language: "fr-FR"` for WiX in `tauri.conf.json`).
+WiX MSI only accepts numeric pre-releases, so `build-windows.yml` builds NSIS only when the version contains `-`. The NSIS `-setup.exe` is the main Windows installer (no admin rights; `latest.json` and winget use it). Both installers are in French (NSIS `languages: ["French"]`, WiX `language: "fr-FR"` in `tauri.conf.json`).
 
 ## 6. Releases
 
-Identity: identifier `org.olicorne.plumed`, product `Plumed`, binary `plumed` (`mainBinaryName`), so it installs next to Murmure: Linux package `plumed`, `/usr/bin/plumed`, resources, ONNX Runtime and pacman marker in `/usr/lib/Plumed/` (rpath set in `build-linux.yml`), release files `Plumed_*`. Upstream crate names (`murmure`, `murmure_lib`) and the `.murmure` format are kept.
+Identity (installs next to Murmure): identifier `org.olicorne.plumed`, product `Plumed`, binary `plumed` (`mainBinaryName`), Linux package `plumed`, resources, ONNX Runtime and pacman marker in `/usr/lib/Plumed/` (rpath in `build-linux.yml`), release files `Plumed_*`. Upstream crate names (`murmure`, `murmure_lib`) and the `.murmure` format are kept.
 
 ONNX Runtime: `ort` pinned at `2.0.0-rc.15` (ONNX Runtime 1.31.0); sessions share one telemetry-off environment (`ort_environment` in `engine/engine.rs`).
-- Linux CI (`build-linux.yml`): `libonnxruntime.so` from Microsoft's official GitHub release tarball `onnxruntime-linux-x64-1.31.0.tgz` (SHA-256 pinned). The NuGet package served instead while `github.com/microsoft/onnxruntime` returned 404 (2026-11 to 2026-12-07).
-- Windows and Apple Silicon: `ort`'s `download-binaries`.
-- Intel Mac: compiles v1.31.0 from source, unpatched (neither NuGet nor the GitHub release has an `osx-x64` build; old Microsoft builds have AVX-VNNI in AVX2 kernels). Its VNNI detector is calibrated on Microsoft's 1.23.2 NuGet build (SHA-256 pinned). Source fetched from `microsoft/onnxruntime` (404 from 2026-11 to 2026-12-07, back since with the same `v1.31.0` commit), else from our backup fork `PlumedOrg/onnxruntime-backup` (tag `v1.31.0-msft-402979ac`), pinned to commit `402979ac1bef89dcd55add41eaa7277c407599eb` (the one in the 1.31.0 nuspec) and tree `6ebffa882d87ca25e05568f369892e4036124e14`, both checked by the step. Never bump through the backup (take commits from Microsoft's nuspec).
-- To bump: version + checksum in `build-linux.yml`, version + commit + tree in `build-macos-intel.yml` (and push a matching tag to the backup fork).
+- Linux (`build-linux.yml`): Microsoft's GitHub release tarball `onnxruntime-linux-x64-1.31.0.tgz`, SHA-256 pinned. Windows and Apple Silicon: `ort`'s `download-binaries`.
+- Intel Mac (`build-macos-intel.yml`): compiles v1.31.0 from source (no `osx-x64` build exists; old Microsoft builds have AVX-VNNI in AVX2 kernels, detected against the pinned 1.23.2 NuGet build). Source from `microsoft/onnxruntime`, else the backup fork `PlumedOrg/onnxruntime-backup` (tag `v1.31.0-msft-402979ac`), pinned to commit `402979ac1bef89dcd55add41eaa7277c407599eb` (from the 1.31.0 nuspec) and tree `6ebffa882d87ca25e05568f369892e4036124e14`, both checked.
+- To bump: version + checksum in `build-linux.yml`, version + commit + tree in `build-macos-intel.yml`, push a matching tag to the backup fork. Take the commit from Microsoft's nuspec, never bump through the backup.
 
-Auto-updater (`src-tauri/src/app_update.rs`; key and stable endpoint in `plugins.updater` of `tauri.conf.json`): Rust does check and install via `updater_builder().endpoints(...)`; automatic checks (app and medical rules) run in `daily_checks.rs`: at startup without waiting for the model, then daily (hourly wall-clock poll), GUI only (`lib.rs` returns before it for `serve` / `transcribe`, whose hidden window still loads the frontend, so the frontend must never check on mount). Frontend `update-checker.tsx` (sidebar button) and `app-update-dialog.tsx` (popup with the notes, Skip this version / Not now / Install) read `get_app_update_offer` + the `app-update-available` event, checks itself (`check_app_update`) only on a user channel change, and installs with `install_app_update`. Setting `app_update_channel` (Settings > Online, also `set_app_update_channel`; never exported):
-- `stable` (default): `/releases/latest/download/latest.json` (skips pre-releases).
-- `beta`: GitHub API, 10 newest releases; newest non-draft one with a `latest.json` asset wins.
-- `disabled`: no automatic check; sidebar button checks stable on demand (otherwise the button only shows when an update exists).
-
-Never downgrades (beta to stable waits for the next greater version). On any GitHub failure (network, timeout, HTTP error like a proxy 403) the check, the installer URL and failed installer downloads go through the relays in order (`models.plumed.fr`, then `models.plumed.olicorne.org` for networks blocking plumed.fr; `relay_bases()` in `model/download.rs`), whose `/releases/...` routes mirror GitHub minus `/PlumedOrg/Plumed` (`PhoneMic_server/protocol/src/releases.rs`, routes in `PhoneMic_server/README.md`). Medical and dictation rules updates use the same routes the same way (`medical/data_update.rs`). Safe because only installers with a valid minisign signature against `pubkey` install. `latest.json` itself is deliberately unsigned: whoever controls it (GitHub, the relay, a proxy) can at worst hide an update, since a lower or equal version is never installed.
+Updater (internals in docs/ARCHITECTURE.md "App updates"): automatic checks (app and rules) run only in the GUI (`daily_checks.rs`; `lib.rs` returns before it for `serve` / `transcribe`, whose hidden window still loads the frontend, so the frontend must never check on mount). `latest.json` is deliberately unsigned: whoever controls it can at worst hide an update, since only minisign-signed installers of a greater version install.
 
 Updater key one-time setup:
 1. `pnpm tauri signer generate -w ~/.tauri/murmuremed.key` (password). Keep the private key out of the repo and backed up: losing it means installed copies can never update.
-2. Paste `murmuremed.key.pub` content as `pubkey`.
-3. GitHub Actions secrets: `TAURI_PRIVATE_KEY` = output of `base64 -w0 ~/.tauri/murmuremed.key` (workflows `base64 -d` it; raw content fails) and `TAURI_KEY_PASSWORD`.
+2. Paste `murmuremed.key.pub` content as `pubkey` (`plugins.updater` in `tauri.conf.json`).
+3. GitHub Actions secrets: `TAURI_PRIVATE_KEY` = `base64 -w0 ~/.tauri/murmuremed.key` (workflows `base64 -d` it; raw content fails) and `TAURI_KEY_PASSWORD`.
 
 Each release:
 1. Bump the version (section 5).
-2. Write the notes in `changelog/<version>/CHANGELOG.md`, starting with `# Plumed <version> (YYYY-MM-DD)`. The root `CHANGELOG.md` is only an index: never add notes there.
-3. Run the `Release Plumed` workflow, create a GitHub release tagged with the version from its artifacts (betas like `0.2.0-beta.1` marked pre-release).
-4. `python scripts/make-latest-json.py <artifacts folder>` and upload `latest.json` (installer URL + `.sig` per platform, format https://v2.tauri.app/plugin/updater/#static-json-file; workflows don't generate it). Its notes are the changelogs of this version and the older ones, newest first, up to the last 10 stable releases, betas of a listed release left out (`scripts/release_notes.py`), so the update dialog shows every version since the installed one; it refuses when this version's changelog is missing. Every release, beta included, needs it. It refuses when a platform's build is missing (still running, failed, cancelled); `--allow-missing` publishes without it. A platform missing from `latest.json` means "pending": the app reports no update there (not an error) until it is added.
-5. Late platform (Claude Code): rerun its build on the release's commit, then `make-latest-json.py <its artifacts> --add-to <published latest.json>` merges it in; upload its files and the new `latest.json` with `gh release upload <version> --clobber`. The website's `releases/latest/download/...` link for that platform is a 404 until then.
+2. Notes in `changelog/<version>/CHANGELOG.md`, starting with `# Plumed <version> (YYYY-MM-DD)`. The root `CHANGELOG.md` is only an index: never add notes there.
+3. Run the `Release Plumed` workflow, create a GitHub release tagged with the version from its artifacts (betas marked pre-release).
+4. `python scripts/make-latest-json.py <artifacts folder>`, upload `latest.json` (needed for every release, beta included; workflows don't generate it). Its notes are this version's and older changelogs, newest first, up to the last 10 stable releases (`scripts/release_notes.py`). It refuses when this version's changelog or a platform's build is missing (`--allow-missing` publishes without it; a platform missing from `latest.json` just gets no update until added).
+5. Late platform: rerun its build on the release's commit, `make-latest-json.py <its artifacts> --add-to <published latest.json>`, then `gh release upload <version> --clobber` its files and the new `latest.json`. Its website `releases/latest/download/...` link 404s until then.
 
-`gh` commands need `-R PlumedOrg/Plumed` (or `GH_REPO=PlumedOrg/Plumed`): with no default repo set, gh falls back to the `upstream` remote and silently acts on Murmure (1.3.0's publish picked Murmure's latest release run that way).
+`gh` needs `-R PlumedOrg/Plumed` (or `GH_REPO=PlumedOrg/Plumed`): otherwise it falls back to the `upstream` remote and silently acts on Murmure.
 
-Build durations for ETAs (1.2.0, November 2026, job start to end, waiting for a runner excluded): Linux 15 min, Windows 14 min, Apple Silicon 16 min, Intel macOS 21 to 29 min (it compiles ONNX Runtime; the rust cache makes the difference). The jobs run in parallel, so a full release takes about 30 min once every runner is acquired. The wait for a runner is not included: macOS Apple Silicon runners (`macos-15`) were often cancelled with "not acquired" and took hours and several reruns (`gh run rerun <id> --failed`, only once the run is completed).
+Build durations for ETAs (once a runner is acquired, jobs in parallel): Linux 15 min, Windows 14 min, Apple Silicon 16 min, Intel macOS 21 to 29 min (compiles ONNX Runtime), so about 30 min in all. macOS runners (`macos-15`) are often cancelled as "not acquired" and can take hours of reruns (`gh run rerun <id> --failed`, only once the run is completed).
 
-Releases touching `PhoneMic_server/` (the relay has no backward compatibility on purpose, see `PhoneMic_server/protocol_details.md` section 0):
-- Phone page only (`server/static/`): copy the previous page (from git) to `server/pages/<old PAGE_VERSION>/`, bump `PAGE_VERSION` in `protocol/src/page.rs`, update the checksum pin of its test. The relay serves every page under `/p/<version>/` and each Plumed links to and checks its own, so nobody is cut off: deploy the relay before publishing the app, any time before. Archived pages are kept forever (cheap, and protocol bumps empty them anyway).
-- Protocol (`PROTOCOL_VERSION`): empty `server/pages/`, bump `PAGE_VERSION` too, regenerate the test vectors. Apps and relays on different protocols refuse each other, so build the release first without publishing, then publish it and deploy the relay back to back (the upstream author does both with one local script, since the deploy asks for an ssh passphrase).
-- Anything else in `PhoneMic_server/`: deploy the relay whenever, as long as Plumed does not depend on the change.
+Releases touching `PhoneMic_server/` (no backward compatibility on purpose, `PhoneMic_server/protocol_details.md` section 0):
+- Phone page only (`server/static/`): copy the previous page (from git) to `server/pages/<old PAGE_VERSION>/`, bump `PAGE_VERSION` in `protocol/src/page.rs`, update its test's checksum pin. The relay serves every page under `/p/<version>/` and each Plumed uses its own, so deploy the relay any time before publishing the app. Archived pages are kept.
+- Protocol (`PROTOCOL_VERSION`): empty `server/pages/`, bump `PAGE_VERSION` too, regenerate the test vectors. Apps and relays on different protocols refuse each other: build the release without publishing, then publish and deploy the relay back to back.
+- Anything else: deploy the relay whenever, as long as Plumed does not depend on the change.
 
-Code signing: no Apple developer account ever, so macOS is unsigned, not notarized (users allow it in Privacy & Security or `xattr -dr com.apple.quarantine /Applications/Plumed.app`). Apple cert/DMG/notarization steps run only if `MACOS_CODESIGN_P12_B64` exists, else ad-hoc signing (`APPLE_SIGNING_IDENTITY=-`, required on Apple Silicon). Windows SignPath runs only if `SIGNPATH_API_TOKEN` exists, else unsigned (SmartScreen). The updater `.sig` is always made.
+Code signing: macOS unsigned and not notarized (users allow it in Privacy & Security or `xattr -dr com.apple.quarantine /Applications/Plumed.app`); Apple cert/DMG/notarization steps run only if `MACOS_CODESIGN_P12_B64` exists, else ad-hoc signing (`APPLE_SIGNING_IDENTITY=-`, required on Apple Silicon). Windows SignPath runs only if `SIGNPATH_API_TOKEN` exists, else unsigned (SmartScreen). The updater `.sig` is always made.
 
-WinGet (`.github/workflows/publish-winget.yml`, id `Olicorne.Plumed`, NSIS only): runs on every published release but only updates an existing package in microsoft/winget-pkgs. Submit the first version by hand (`komac new` or `wingetcreate new`), then add secret `WINGET_TOKEN` (token allowed to open PRs on winget-pkgs).
+WinGet (`.github/workflows/publish-winget.yml`, id `Olicorne.Plumed`, NSIS only): runs on every published release but only updates an existing package in microsoft/winget-pkgs (first version submitted by hand with `komac new`, secret `WINGET_TOKEN`).
 
 ## 7. Coding conventions
 
-Inherited from upstream Murmure (its GUIDELINES.md and CONTRIBUTING.md, folded in here).
+Inherited from upstream Murmure's GUIDELINES.md and CONTRIBUTING.md.
 
-Principles: privacy first (no user data persisted beyond the last five transcriptions, except the opt-in statistics of section 3), no security compromise (no open CORS, no unsafe shortcut), clean and simple code (single responsibility, no duplication, no over-engineering), small focused commits and PRs (one concern each, no drive-by cleanups).
+Principles: privacy first (no user data persisted beyond the last five transcriptions, except the opt-in statistics of section 3), no security compromise (no open CORS, no unsafe shortcut), simple code (single responsibility, no duplication, no over-engineering), small focused commits (no drive-by cleanups).
 
 Frontend (React + TypeScript):
-- Files and folders in kebab-case (`history-item.tsx`, `use-audio-recorder.ts`, `history.helpers.ts`); components in PascalCase, hooks `useCamelCase`, helpers camelCase.
-- Feature-first: `src/features/<page>/<page>.tsx` entry, `<page>.helpers.ts`, `hooks/use-<hook>.ts`, `<sub-component>/<sub-component>.tsx`. Shared primitives in `src/components/`. No barrel files (`index.ts`): import the source file.
-- Function components only (no `React.FC`, no classes); keep markup simple, logic in hooks or helpers.
+- Files and folders in kebab-case (`history-item.tsx`, `use-audio-recorder.ts`, `history.helpers.ts`); components PascalCase, hooks `useCamelCase`, helpers camelCase.
+- Feature-first: `src/features/<page>/<page>.tsx` entry, `<page>.helpers.ts`, `hooks/use-<hook>.ts`, `<sub-component>/<sub-component>.tsx`. Shared primitives in `src/components/`. No barrel files (`index.ts`).
+- Function components only (no `React.FC`, no classes); logic in hooks or helpers.
 - Styling: Tailwind and shadcn/ui only, icons from lucide-react, no other UI or CSS library, no component CSS files. Semantic HTML and ARIA labels on interactive elements.
-- `interface` for object shapes and props (no `I` prefix), `type` for unions and derived types. `any` is forbidden; narrow `unknown` with guards.
+- `interface` for object shapes and props (no `I` prefix), `type` for unions and derived types. No `any`; narrow `unknown` with guards.
 - Explicit conditions: `if (items.length > 0)`, `if (value != null)`, never `if (items.length)`.
-
-- Unit tests: vitest (`pnpm test`, config `vitest.config.ts`, node environment), files `<name>.test.ts` next to the code they test, for helpers and stores (pure logic). Component tests: `<name>.test.tsx` with `@testing-library/react`, opting in to jsdom with `// @vitest-environment jsdom` on their first line; mock Tauri (`@tauri-apps/api/core`), `@/i18n` and the hooks that call the backend, and assert what the user sees (text, roles, the classes a past bug was about). A bug in a component comes with one. Run by the pre-push hook.
+- Tests: vitest (`pnpm test`, `vitest.config.ts`, node environment), `<name>.test.ts` next to the code for pure logic. Component tests `<name>.test.tsx` with `@testing-library/react`, `// @vitest-environment jsdom` on the first line; mock Tauri (`@tauri-apps/api/core`), `@/i18n` and backend hooks, assert what the user sees (text, roles, the classes a past bug was about). A component bug comes with one.
 
 Backend (Rust):
 - Rust API naming (snake_case, PascalCase types, UPPER_SNAKE_CASE constants).
 - One feature = one directory: `mod.rs` only re-exports, entry file named after the directory (`audio/audio.rs`), helpers in `helpers.rs`, types in `types.rs`. `main.rs` minimal, setup in `lib.rs`.
 - Fallible functions return `Result<T, E>`; `panic!` only for bugs. Prefer `match` over `if let`/`else if` chains on enums.
-- `cargo fmt` and `cargo clippy` clean before committing; be sparing with new dependencies, run `cargo audit`.
-- Known vulnerabilities, failing frontend tests and lint errors block pushes: `.githooks/pre-push` runs `cargo audit` (src-tauri, PhoneMic_server), `pnpm audit --prod` (app, `website/`), `pnpm test`, `pnpm lint` and the release script tests (`python -m unittest discover -s scripts -p 'test_*.py'`, stdlib only), about 15 s. ESLint's flat config ignores `--ext`, so `pnpm lint` also checks the JavaScript files (PhoneMic page with browser globals, `.mjs` scripts with Node globals); gitignored build folders and generated files are in its `ignores`. Set it up once per clone with `git config core.hooksPath .githooks` (needs `cargo install cargo-audit`). An advisory that cannot be fixed yet goes in `src-tauri/.cargo/audit.toml` (or `pnpm.auditConfig.ignoreGhsas`) with why it does not reach Plumed and the date it was checked; remove it once a dependency update brings the fix. Unmaintained, unsound and yanked warnings are shown but do not block.
+- `cargo fmt` and `cargo clippy` clean before committing; few new dependencies.
 
-Development setup: install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), run `bash scripts/fetch-ultimed-model.sh` once (development builds use it while no model is downloaded), then `pnpm install` and `pnpm tauri dev`.
+Pre-push hook (`.githooks/pre-push`, about 15 s; enable once per clone with `git config core.hooksPath .githooks`, needs `cargo install cargo-audit`): `cargo audit` (src-tauri, PhoneMic_server), `pnpm audit --prod` (app, `website/`), `pnpm test`, `pnpm lint` (also lints JS files; gitignored and generated files go in its `ignores`) and the release script tests (`python -m unittest discover -s scripts -p 'test_*.py'`, stdlib only). An advisory that cannot be fixed yet goes in `src-tauri/.cargo/audit.toml` (or `pnpm.auditConfig.ignoreGhsas`) with why it does not reach Plumed and the date checked; remove it once fixed. Unmaintained, unsound and yanked warnings do not block.
 
-AI-assisted contributions are welcome, but the contributor answers for every line: understand it, challenge it, test it by hand. Untested, unreviewed AI output gets closed.
+Development setup: [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), `bash scripts/fetch-ultimed-model.sh` once (dev builds use it while no model is downloaded), `pnpm install`, `pnpm tauri dev`.
+
+AI-assisted contributions: the contributor answers for every line (understand, challenge, test by hand); untested, unreviewed AI output gets closed.
 
 ## 8. Other
 
-- Backlog and tasks: `TODO.local.md` (gitignored, imported through `AGENTS.local.md`) is the single backlog, no ad-hoc note files. It goes stale fast, so:
-  - Planning: when asked what to do next, or before starting a multi-step task, plan from its "Next" section and say which items the work covers.
-  - Trust but verify: an item may already be done or obsolete. Check it against the code and `git log` before working on it or reporting it as open.
-  - Upkeep, in the same session as the work: tick or remove an item once done (with what was done and the date), add every request the author queues or defers (date, harness, the author's decisions and reasons, enough context for a fresh session to start without this conversation), and record a decision that changes or cancels an item.
-  - When a session ends with open follow-ups (a TODO left in code, a test to do on a device, a release step for the author), add them there too.
-- Docs stay in sync with code: every code change updates the related documentation in the same commit, so nothing goes stale. This matters most for the PhoneMic protocol (`PhoneMic_server/protocol_details.md`, `PhoneMic_server/README.md`, `PhoneMic_server/protocol/`): any change to the wire format, handshake, crypto or relay routes must update them.
-- Language: Plumed targets French users, so user-facing documentation (README, user docs, in-app text, PhoneMic server docs) is written in French. Code, code comments and markdown aimed at developers or coding agents (AGENTS*.md, docs/, changelog) stay in English.
+- Instruction files (AGENTS*.md, docs/ARCHITECTURE.md, TODO.local.md) are loaded into every session, so keep them terse: rewrite the paragraph rather than append, and keep no history (dates, hashes, run ids, benchmarks, "released in"), which belongs in git log and changelogs.
+- Backlog: `TODO.local.md` (gitignored, imported through `AGENTS.local.md`) is the single backlog, no ad-hoc note files. It goes stale fast, so:
+  - Planning: when asked what to do next, or before a multi-step task, plan from its "Next" section and say which items the work covers.
+  - Trust but verify: check an item against the code and `git log` before working on it or reporting it as open.
+  - Upkeep, in the same session as the work: delete an item once done (no ticking); for open items keep only the remaining action plus minimal context. Add every request the author queues or defers with the date asked and the author's decisions (one-line reason each), and record a decision that changes or cancels an item. Open follow-ups at session end (TODO left in code, device test, release step for the author) go there too.
+- Docs stay in sync with code, in the same commit. Above all the PhoneMic protocol (`PhoneMic_server/protocol_details.md`, `PhoneMic_server/README.md`, `PhoneMic_server/protocol/`): any change to the wire format, handshake, crypto or relay routes updates them.
+- Language: user-facing documentation (README, user docs, in-app text, PhoneMic server docs) in French; code, comments and developer or agent markdown (AGENTS*.md, docs/, changelog) in English.
 - Machine-specific notes (testable OSes): `AGENTS.local.md` (gitignored), read it if present.
 - Architecture and feature notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), included below.
 
