@@ -29,6 +29,8 @@ export interface ModelStatus {
     /** The variant to preselect, lighter on a machine with little RAM. */
     recommended: string;
     variants: ModelVariantStatus[];
+    /** The administrator imposes the model folder: nothing to choose or download. */
+    admin: boolean;
 }
 
 export interface ModelDownloadProgress {

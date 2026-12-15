@@ -144,6 +144,8 @@ describe('AppSidebar administrator policy', () => {
         health_endpoint: false,
         phone_mic_relay: null,
         update_mirror: null,
+        model_folder: null,
+        allow_non_plumed_models: false,
     });
 
     it('shows every page when no policy hides one', () => {

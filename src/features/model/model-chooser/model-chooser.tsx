@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { Button } from '@/components/button';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
 import { ExperimentalModelDialog } from '../experimental-model-dialog/experimental-model-dialog';
 import { useModelDownload } from '../hooks/use-model-download';
 import { ModelDownloadFailure } from '../model-download-failure/model-download-failure';
@@ -27,7 +28,8 @@ const initialChoice = (status: ModelStatus): string =>
 // on the chosen variant (download, resume, use, delete). No check
 // button: every file is hashed as it downloads, and a model that fails to load
 // is checked in full (`model::manager`). Shared
-// by the first launch dialog and the settings.
+// by the first launch dialog and the settings. A model folder imposed by the
+// administrator (`status.admin`) locks every action.
 export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false }: ModelChooserProps) => {
     const { t, i18n } = useTranslation();
     const download = useModelDownload(onStatus);
@@ -36,6 +38,7 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [warnFor, setWarnFor] = useState<ModelVariantStatus | null>(null);
     const downloading = download.running || status.downloading != null;
+    const locked = status.admin;
     const variant = status.variants.find((v) => v.id === chosen);
 
     useEffect(() => onChosen?.(chosen), [chosen, onChosen]);
@@ -117,7 +120,7 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
 
     const actions = (v: ModelVariantStatus) => {
         // its progress and Cancel button are in the downloads dialog
-        if (downloading) {
+        if (downloading || locked) {
             return null;
         }
         if (v.installed == null) {
@@ -157,6 +160,16 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
 
     return (
         <div className="space-y-3" data-testid="model-chooser">
+            {locked && (
+                <div className="space-y-1">
+                    <AdminLockedNote />
+                    <Typography.Paragraph className="text-xs">
+                        {status.active == null
+                            ? t("The administrator provides the speech model, it is not one of Plumed's models.")
+                            : t('The administrator provides the speech model.')}
+                    </Typography.Paragraph>
+                </div>
+            )}
             <ExperimentalModelDialog
                 name={warnFor?.name ?? null}
                 onKeep={() => setWarnFor(null)}
@@ -174,7 +187,7 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
                         type="button"
                         role="radio"
                         aria-checked={v.id === chosen}
-                        disabled={!v.available || downloading}
+                        disabled={!v.available || downloading || locked}
                         onClick={() => choose(v)}
                         className={clsx(
                             'w-full rounded-md border px-3 py-2 text-left text-sm transition-colors',

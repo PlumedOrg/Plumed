@@ -1,3 +1,4 @@
+pub mod admin_model;
 pub mod catalog;
 pub mod download;
 pub mod downloads;

@@ -1,3 +1,4 @@
+use super::admin_model;
 use super::catalog::Variant;
 use super::store;
 use anyhow::{Context, Result};
@@ -29,13 +30,22 @@ impl Model {
         Ok(self.app_handle.path().app_data_dir()?.join("models"))
     }
 
-    /// The chosen variant if it is installed (cheap check: marker and sizes).
+    /// The chosen variant if it is installed (cheap check: marker and sizes),
+    /// or the catalog variant the administrator's model folder matches.
     pub fn active_variant(&self) -> Option<&'static Variant> {
+        if admin_model::is_imposed() {
+            return admin_model::imposed().and_then(|model| model.variant());
+        }
         let root = self.models_root().ok()?;
         store::active(&root).filter(|v| store::installed_source(&root, v).is_some())
     }
 
     pub fn get_model_path(&self) -> Result<PathBuf> {
+        if admin_model::is_imposed() {
+            return admin_model::imposed()
+                .map(|model| model.dir.clone())
+                .context("The administrator's model folder was refused");
+        }
         let root = self.models_root()?;
         match self.active_variant() {
             Some(variant) => Ok(store::variant_dir(&root, variant)),
@@ -52,9 +62,13 @@ impl Model {
     }
 
     /// The model named in the usage statistics: a catalog variant id, `dev`
-    /// for the development fallback, `none` before any download.
+    /// for the development fallback, `admin` for an administrator's model
+    /// that is not a Plumed one, `none` before any download.
     pub fn telemetry_id(&self) -> &'static str {
-        match (self.active_variant(), dev_model().is_some()) {
+        if let Some(model) = admin_model::imposed() {
+            return model.variant().map_or("admin", |variant| variant.id);
+        }
+        match (self.active_variant(), self.is_dev()) {
             (Some(variant), _) => variant.id,
             (None, true) => "dev",
             (None, false) => "none",
@@ -63,7 +77,7 @@ impl Model {
 
     /// Whether the development fallback model is in use.
     pub fn is_dev(&self) -> bool {
-        self.active_variant().is_none() && dev_model().is_some()
+        !admin_model::is_imposed() && self.active_variant().is_none() && dev_model().is_some()
     }
 }
 

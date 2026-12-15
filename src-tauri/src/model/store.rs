@@ -11,7 +11,7 @@
 //! The launch check is cheap (marker and file sizes); the full SHA-256 check
 //! runs after a download and on "Vérifier".
 
-use super::catalog::{self, Variant};
+use super::catalog::{self, ModelFile, Variant};
 use crate::utils::atomic_file::write_atomic;
 use crate::utils::verified_file::file_sha256;
 use serde::{Deserialize, Serialize};
@@ -97,8 +97,7 @@ pub fn verify(root: &Path, variant: &Variant) -> io::Result<bool> {
     let mut intact = installed_source(root, variant).is_some();
     for file in variant.files {
         let path = dir.join(file.local_name);
-        let good = path.is_file() && file_sha256(&path)? == file.sha256;
-        if !good {
+        if !file_matches(&path, file)? {
             intact = false;
             remove_if_present(&path)?;
         }
@@ -107,6 +106,13 @@ pub fn verify(root: &Path, variant: &Variant) -> io::Result<bool> {
         remove_if_present(&dir.join(MARKER_FILE))?;
     }
     Ok(intact)
+}
+
+/// Whether `path` is a regular file with `file`'s size and SHA-256 (the size
+/// first, so a wrong file is not hashed).
+pub fn file_matches(path: &Path, file: &ModelFile) -> io::Result<bool> {
+    let size_ok = fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == file.size);
+    Ok(size_ok && file_sha256(path)? == file.sha256)
 }
 
 /// Bytes of `variant` already on disk (finished files and partial ones), so
@@ -229,6 +235,22 @@ pub(crate) mod tests {
         fs::write(dir.join(variant.files[0].local_name), b"alpha").unwrap();
         fs::write(dir.join(variant.files[1].local_name), b"beta!").unwrap();
         write_marker(root, variant, Source::Relay).unwrap();
+    }
+
+    #[test]
+    fn a_file_matches_only_with_its_size_and_hash() {
+        let root = temp_root();
+        let file = &tiny_variant().files[0];
+        let path = root.join("a");
+        assert!(!file_matches(&path, file).unwrap(), "missing");
+        fs::write(&path, b"alpha").unwrap();
+        assert!(file_matches(&path, file).unwrap());
+        fs::write(&path, b"alphx").unwrap();
+        assert!(!file_matches(&path, file).unwrap(), "same size, other hash");
+        fs::write(&path, b"alpha!").unwrap();
+        assert!(!file_matches(&path, file).unwrap(), "other size");
+        assert!(!file_matches(&root, file).unwrap(), "a folder");
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

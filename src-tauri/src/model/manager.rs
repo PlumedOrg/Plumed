@@ -3,6 +3,7 @@
 //! alongside it, see `downloads`), the active choice, and reloading the
 //! engine when the model in use changes.
 
+use super::admin_model;
 use super::catalog::{self, Variant};
 use super::download::DownloadError;
 use super::downloads;
@@ -45,6 +46,9 @@ pub struct ModelStatus {
     /// The variant to preselect, lighter on a machine with little RAM.
     pub recommended: &'static str,
     pub variants: Vec<VariantStatus>,
+    /// The administrator imposes the model folder (`policy.json`
+    /// `model_folder`): no choice, download or deletion.
+    pub admin: bool,
 }
 
 /// The speech model being downloaded (cancelled through `downloads`).
@@ -75,6 +79,7 @@ pub fn status(app: &AppHandle) -> ModelStatus {
         downloading: *running(),
         recommended: catalog::recommended(memory::total_memory()).id,
         variants,
+        admin: admin_model::is_imposed(),
     }
 }
 
@@ -92,12 +97,22 @@ fn variant_status(root: Option<&std::path::Path>, v: &'static Variant) -> Varian
     }
 }
 
+/// Refuses to change the speech model while the administrator imposes it.
+/// The UI disables these actions already; this is the backend's lock.
+fn unless_imposed() -> Result<(), String> {
+    match admin_model::is_imposed() {
+        true => Err(crate::admin::policy::LOCKED.to_owned()),
+        false => Ok(()),
+    }
+}
+
 fn find(id: &str) -> Result<&'static Variant, String> {
     catalog::find(id).ok_or_else(|| format!("Unknown model {id}"))
 }
 
 /// Downloads `id`, then makes it the model in use.
 pub async fn download(app: &AppHandle, id: &str) -> Result<ModelStatus, DownloadError> {
+    unless_imposed().map_err(|detail| DownloadError::Io { detail })?;
     let variant = catalog::find(id).ok_or(DownloadError::Unavailable)?;
     let root = root(app).map_err(|detail| DownloadError::Io { detail })?;
     fetch(app, &root, variant).await?;
@@ -192,6 +207,9 @@ pub async fn install_offline(
     let variant = catalog::all_variants()
         .find(|v| v.id == id && v.available)
         .ok_or(OfflineInstallError::Unavailable)?;
+    if catalog::find(variant.id).is_some() {
+        unless_imposed().map_err(|detail| OfflineInstallError::Io { detail })?;
+    }
     if downloads::is_running(variant.id) {
         return Err(OfflineInstallError::Busy);
     }
@@ -218,6 +236,7 @@ pub async fn install_offline(
 
 /// Makes the installed `id` the model in use.
 pub async fn set_active(app: &AppHandle, id: &str) -> Result<ModelStatus, String> {
+    unless_imposed()?;
     let variant = find(id)?;
     let root = root(app)?;
     if store::installed_source(&root, variant).is_none() {
@@ -254,6 +273,7 @@ async fn reload_engine(app: &AppHandle) -> Result<(), String> {
 
 /// Deletes the files of `id` (installed or partly downloaded).
 pub async fn delete(app: &AppHandle, id: &str) -> Result<ModelStatus, String> {
+    unless_imposed()?;
     let variant = find(id)?;
     if downloads::is_running(variant.id) {
         return Err("This model is being downloaded".to_owned());
@@ -273,8 +293,14 @@ pub async fn delete(app: &AppHandle, id: &str) -> Result<ModelStatus, String> {
 }
 
 /// At launch, after the engine failed to load an installed model: a full
-/// check, so a damaged model leads to the download dialog.
+/// check, so a damaged model leads to the download dialog. Never on the
+/// administrator's folder: the check deletes damaged files, and that folder
+/// is the administrator's to fix.
 pub fn check_after_load_failure(app: &AppHandle) {
+    if admin_model::is_imposed() {
+        log::warn!("The administrator's model folder did not load");
+        return;
+    }
     let model = model(app);
     let (Some(variant), Ok(root)) = (model.active_variant(), model.models_root()) else {
         return;

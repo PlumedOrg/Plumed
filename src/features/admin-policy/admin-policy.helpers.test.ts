@@ -14,6 +14,8 @@ const OPEN: AdminPolicy = {
     health_endpoint: false,
     phone_mic_relay: null,
     update_mirror: null,
+    model_folder: null,
+    allow_non_plumed_models: false,
 };
 
 describe('hidesRoute', () => {

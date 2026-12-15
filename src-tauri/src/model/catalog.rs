@@ -100,6 +100,10 @@ const CONFIG: ModelFile = ModelFile {
 const ENCODER: &str = "encoder-model.int8.onnx";
 const DECODER: &str = "decoder_joint-model.int8.onnx";
 
+/// What the engine loads from a speech model folder (every variant installs
+/// exactly these names).
+pub const ENGINE_FILES: [&str; 5] = [ENCODER, DECODER, "nemo128.onnx", "vocab.txt", "config.json"];
+
 const V1_DECODER_INT8: ModelFile = ModelFile {
     path: "int8/decoder_joint-model.int8.onnx",
     size: 18_203_490,
@@ -355,9 +359,6 @@ mod tests {
     use super::*;
     use plumed_relay_protocol::models::{safe_path, MODEL_REPOS};
     use std::collections::HashSet;
-
-    /// What the engine loads from the model folder.
-    const ENGINE_FILES: [&str; 5] = [ENCODER, DECODER, "nemo128.onnx", "vocab.txt", "config.json"];
 
     #[test]
     fn every_variant_installs_exactly_the_files_the_engine_loads() {

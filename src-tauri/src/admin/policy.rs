@@ -4,7 +4,8 @@
 //! the update channel can be pinned, and pages or settings tabs hidden. It
 //! never turns a feature on, the one exception being `health_endpoint`,
 //! which adds a route to the local API the user turned on. It can impose
-//! where an allowed feature connects (`phone_mic_relay`, `update_mirror`).
+//! where an allowed feature connects (`phone_mic_relay`, `update_mirror`)
+//! and which speech model runs (`model_folder`).
 
 use super::admin::{machine_dir, read_trusted, AdminFileError};
 use crate::app_update::UpdateChannel;
@@ -84,6 +85,14 @@ pub struct Policy {
     /// https URL, possibly with a path prefix, normalized by `parse`.
     #[serde(default)]
     pub update_mirror: Option<String>,
+    /// Absolute path of a speech model the administrator installed
+    /// (`model::admin_model`): used instead of any downloaded model, and
+    /// model downloads, switches and deletions are locked.
+    #[serde(default)]
+    pub model_folder: Option<String>,
+    /// Accept a `model_folder` matching no Plumed catalog model.
+    #[serde(default)]
+    pub allow_non_plumed_models: bool,
 }
 
 fn allowed() -> bool {
@@ -106,6 +115,8 @@ impl Default for Policy {
             health_endpoint: false,
             phone_mic_relay: None,
             update_mirror: None,
+            model_folder: None,
+            allow_non_plumed_models: false,
         }
     }
 }
@@ -247,6 +258,11 @@ pub fn parse(content: &str) -> Result<Policy, String> {
     }
     if let Some(mirror) = &policy.update_mirror {
         policy.update_mirror = Some(mirror_base(mirror)?);
+    }
+    if let Some(folder) = &policy.model_folder {
+        if !std::path::Path::new(folder).is_absolute() {
+            return Err("model_folder: must be an absolute path".to_string());
+        }
     }
     Ok(policy)
 }
@@ -423,6 +439,21 @@ mod tests {
         let p = parse(r#"{"update_mirror": "http://localhost:8080/"}"#).unwrap();
         assert_eq!(p.update_mirror.as_deref(), Some("http://localhost:8080"));
         assert_eq!(Policy::strictest().update_mirror, None);
+    }
+
+    #[test]
+    fn a_model_folder_must_be_absolute() {
+        let err = parse(r#"{"model_folder": "models/ultimed"}"#).unwrap_err();
+        assert_eq!(err, "model_folder: must be an absolute path");
+        let dir = std::env::temp_dir().join("plumed-model");
+        let json = serde_json::json!({"model_folder": dir, "allow_non_plumed_models": true});
+        let p = parse(&json.to_string()).unwrap();
+        assert_eq!(p.model_folder.as_deref(), dir.to_str());
+        assert!(p.allow_non_plumed_models);
+        let none = parse("{}").unwrap();
+        assert_eq!(none.model_folder, None);
+        assert!(!none.allow_non_plumed_models);
+        assert_eq!(Policy::strictest().model_folder, None);
     }
 
     #[test]

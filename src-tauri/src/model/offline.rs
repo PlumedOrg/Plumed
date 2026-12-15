@@ -8,7 +8,6 @@
 
 use super::catalog::{ModelFile, Variant};
 use super::store::{self, Source};
-use crate::utils::verified_file::file_sha256;
 use plumed_relay_protocol::models::{hub_path, HUB_URL};
 use serde::Serialize;
 use std::fs;
@@ -96,8 +95,7 @@ fn find_file(dir: &Path, file: &ModelFile, paths: &[PathBuf]) -> io::Result<Opti
     let in_place = dir.join(file.local_name);
     let candidates = std::iter::once(&in_place).chain(paths);
     for path in candidates {
-        let size_ok = fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == file.size);
-        if size_ok && file_sha256(path)? == file.sha256 {
+        if store::file_matches(path, file)? {
             return Ok(Some(path.clone()));
         }
     }

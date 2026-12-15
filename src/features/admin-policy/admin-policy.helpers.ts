@@ -31,6 +31,9 @@ export interface AdminPolicy {
     /** PhoneMic relay every user must use (a normalized origin), or null. */
     phone_mic_relay: string | null;
     update_mirror: string | null;
+    /** Folder of the speech model every user must use, or null. */
+    model_folder: string | null;
+    allow_non_plumed_models: boolean;
 }
 
 /** The route of each page a policy can hide. */

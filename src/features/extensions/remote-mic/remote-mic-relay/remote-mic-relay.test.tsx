@@ -28,6 +28,8 @@ const policy = (relay: string | null): AdminPolicy => ({
     health_endpoint: false,
     phone_mic_relay: relay,
     update_mirror: null,
+    model_folder: null,
+    allow_non_plumed_models: false,
 });
 
 const renderRelay = () =>

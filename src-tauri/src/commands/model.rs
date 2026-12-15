@@ -20,7 +20,9 @@ pub fn get_model_path(model: State<Arc<Model>>) -> Result<String, String> {
 
 // Plumed fork (written with Claude Code): the downloadable models.
 
-#[command]
+/// Off the main thread: with an administrator's model folder, the first call
+/// may wait for its files to be hashed (a few seconds, `admin_model`).
+#[command(async)]
 pub fn get_model_status(app: AppHandle) -> ModelStatus {
     manager::status(&app)
 }

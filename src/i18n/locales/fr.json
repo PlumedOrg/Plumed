@@ -925,5 +925,7 @@
     "Locked by the administrator (policy.json)": "Verrouillé par l'administrateur (policy.json)",
     "Failed to save the SpeechMike setting": "Impossible d'enregistrer le réglage du SpeechMike",
     "Philips SpeechMike buttons": "Boutons du Philips SpeechMike",
-    "When a Philips SpeechMike is connected, its REC button records, F1 cancels and F2 pastes the last transcript. Turn it off if another program (Dragon, SpeechExec) already uses these buttons.": "Quand un Philips SpeechMike est branché, son bouton REC enregistre, F1 annule et F2 colle la dernière transcription. Désactivez-le si un autre logiciel (Dragon, SpeechExec) utilise déjà ces boutons."
+    "When a Philips SpeechMike is connected, its REC button records, F1 cancels and F2 pastes the last transcript. Turn it off if another program (Dragon, SpeechExec) already uses these buttons.": "Quand un Philips SpeechMike est branché, son bouton REC enregistre, F1 annule et F2 colle la dernière transcription. Désactivez-le si un autre logiciel (Dragon, SpeechExec) utilise déjà ces boutons.",
+    "The administrator provides the speech model, it is not one of Plumed's models.": "Le modèle de reconnaissance vocale est fourni par l'administrateur, ce n'est pas un des modèles de Plumed.",
+    "The administrator provides the speech model.": "Le modèle de reconnaissance vocale est fourni par l'administrateur."
 }

@@ -85,7 +85,7 @@ fn read_with(
 
 /// Unix: owned by root, not a symlink, not writable by the group or others.
 #[cfg(unix)]
-fn check_trusted(path: &Path) -> Result<(), String> {
+pub(crate) fn check_trusted(path: &Path) -> Result<(), String> {
     check_owned_by(path, 0)
 }
 
@@ -115,7 +115,7 @@ fn check_owned_by(path: &Path, uid: u32) -> Result<(), String> {
 /// `%ProgramData%`, but they are then owned by that user.
 /// TODO: never run on Windows (only checked by the Windows CI build).
 #[cfg(windows)]
-fn check_trusted(path: &Path) -> Result<(), String> {
+pub(crate) fn check_trusted(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::fs::MetadataExt;
     use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};

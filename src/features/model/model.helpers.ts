@@ -7,7 +7,7 @@ import { isKindError } from '@/utils/is-kind-error';
 type Translate = (key: string, options?: Record<string, string>) => string;
 
 /** No model to transcribe with: the download dialog must open. */
-export const isModelMissing = (status: ModelStatus): boolean => status.active == null && !status.dev;
+export const isModelMissing = (status: ModelStatus): boolean => status.active == null && !status.dev && !status.admin;
 
 /** A size in bytes, for example "668 MB". */
 export const formatBytes = (bytes: number, t: Translate, language: string): string =>

@@ -18,7 +18,7 @@ pub struct Environment {
     pub arch: &'static str,
     pub install_kind: Option<String>,
     pub language: String,
-    /// The speech model in use: a catalog variant id, `dev` or `none`.
+    /// The speech model in use: a catalog variant id, `dev`, `admin` or `none`.
     pub model: &'static str,
 }
 
