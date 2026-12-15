@@ -47,7 +47,7 @@ import { Tabs } from '@/components/tabs';
 import { pickTabFromHash } from '@/components/tabs.helpers';
 import { Shortcuts } from '@/features/settings/shortcuts/shortcuts';
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
-import { hidesSettingsTab } from '@/features/admin-policy/admin-policy.helpers';
+import { allowsSpeechMike, hidesSettingsTab } from '@/features/admin-policy/admin-policy.helpers';
 
 // Plumed fork (written with Claude Code): the Settings page (once "System"), its
 // sections are tabs. "Audio" holds how the recording is prepared for the model. "Model" picks the speech model. "Online" holds every setting
@@ -120,7 +120,7 @@ export const System = () => {
                             <AutoInsertSettings />
                             <SettingsUI.Separator />
                             <StartOnBootSettings />
-                            {isWindows && policy?.allow_speechmike !== false && (
+                            {isWindows && allowsSpeechMike(policy) && (
                                 <>
                                     <SettingsUI.Separator />
                                     <SpeechMikeSettings />

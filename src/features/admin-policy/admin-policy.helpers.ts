@@ -68,6 +68,9 @@ export const hidesSettingsTab = (policy: AdminPolicy | null, tab: string): boole
 export const allowedSources = <T extends { id: string }>(options: T[], policy: AdminPolicy | null): T[] =>
     policy != null && !policy.allow_phone_mic ? options.filter((option) => option.id !== 'phone') : options;
 
+/** Whether the Philips SpeechMike switch shows (Windows only, decided by the caller): unless the policy forbids it. */
+export const allowsSpeechMike = (policy: AdminPolicy | null): boolean => policy == null || policy.allow_speechmike;
+
 /** Whether the policy locks the rules updates (forbidden, or imposed through `rules_folder`). */
 export const locksMedicalDataUpdates = (policy: AdminPolicy | null): boolean =>
     policy != null && (!policy.allow_medical_data_updates || policy.rules_folder != null);
