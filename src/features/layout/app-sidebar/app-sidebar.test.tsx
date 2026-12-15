@@ -146,6 +146,7 @@ describe('AppSidebar administrator policy', () => {
         update_mirror: null,
         model_folder: null,
         allow_non_plumed_models: false,
+        rules_folder: null,
     });
 
     it('shows every page when no policy hides one', () => {

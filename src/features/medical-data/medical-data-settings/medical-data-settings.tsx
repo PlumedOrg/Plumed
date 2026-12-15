@@ -9,6 +9,7 @@ import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { useMedicalDataChangeToast } from '../hooks/use-medical-data-change-toast';
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { locksMedicalDataUpdates } from '@/features/admin-policy/admin-policy.helpers';
 import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
 import { RulesFailure, RulesOfflineActions } from '../rules-offline-actions/rules-offline-actions';
 import { MedicalDataUpdateDialog } from '../medical-data-update-dialog/medical-data-update-dialog';
@@ -31,7 +32,7 @@ export const MedicalDataSettings = () => {
     const { t, i18n } = useTranslation();
     const showChange = useMedicalDataChangeToast();
     const policy = useAdminPolicy();
-    const locked = policy != null && !policy.allow_medical_data_updates;
+    const locked = locksMedicalDataUpdates(policy);
     const { status, refresh } = useMedicalDataStatus();
     const [offer, setOffer] = useState<MedicalDataOffer | null>(null);
     const [busy, setBusy] = useState(false);

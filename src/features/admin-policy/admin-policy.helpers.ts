@@ -34,6 +34,8 @@ export interface AdminPolicy {
     /** Folder of the speech model every user must use, or null. */
     model_folder: string | null;
     allow_non_plumed_models: boolean;
+    /** Folder of the signed rules sets installed at launch, or null (locks the rules updates). */
+    rules_folder: string | null;
 }
 
 /** The route of each page a policy can hide. */
@@ -55,3 +57,7 @@ export const hidesSettingsTab = (policy: AdminPolicy | null, tab: string): boole
 /** Audio source choices without PhoneMic when the policy forbids it. */
 export const allowedSources = <T extends { id: string }>(options: T[], policy: AdminPolicy | null): T[] =>
     policy != null && !policy.allow_phone_mic ? options.filter((option) => option.id !== 'phone') : options;
+
+/** Whether the policy locks the rules updates (forbidden, or imposed through `rules_folder`). */
+export const locksMedicalDataUpdates = (policy: AdminPolicy | null): boolean =>
+    policy != null && (!policy.allow_medical_data_updates || policy.rules_folder != null);

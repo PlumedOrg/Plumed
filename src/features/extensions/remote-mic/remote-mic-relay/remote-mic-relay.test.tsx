@@ -30,6 +30,7 @@ const policy = (relay: string | null): AdminPolicy => ({
     update_mirror: null,
     model_folder: null,
     allow_non_plumed_models: false,
+    rules_folder: null,
 });
 
 const renderRelay = () =>

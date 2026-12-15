@@ -5,7 +5,8 @@
 //! never turns a feature on, the one exception being `health_endpoint`,
 //! which adds a route to the local API the user turned on. It can impose
 //! where an allowed feature connects (`phone_mic_relay`, `update_mirror`)
-//! and which speech model runs (`model_folder`).
+//! which speech model runs (`model_folder`) and which rules sets are
+//! installed (`rules_folder`).
 
 use super::admin::{machine_dir, read_trusted, AdminFileError};
 use crate::app_update::UpdateChannel;
@@ -93,6 +94,11 @@ pub struct Policy {
     /// Accept a `model_folder` matching no Plumed catalog model.
     #[serde(default)]
     pub allow_non_plumed_models: bool,
+    /// Absolute path of a folder holding the published files of signed rules
+    /// sets, installed at launch (`data_update::install_admin_folder`). The
+    /// online rules check and the user's offline install are locked.
+    #[serde(default)]
+    pub rules_folder: Option<String>,
 }
 
 fn allowed() -> bool {
@@ -117,6 +123,7 @@ impl Default for Policy {
             update_mirror: None,
             model_folder: None,
             allow_non_plumed_models: false,
+            rules_folder: None,
         }
     }
 }
@@ -152,7 +159,10 @@ impl Policy {
             Feature::Telemetry => self.allow_telemetry,
             Feature::PhoneMic => self.allow_phone_mic,
             Feature::LocalApi => self.allow_local_api,
-            Feature::MedicalDataUpdates => self.allow_medical_data_updates,
+            // The administrator's folder replaces the online check.
+            Feature::MedicalDataUpdates => {
+                self.allow_medical_data_updates && self.rules_folder.is_none()
+            }
             Feature::CliImport => self.allow_cli_import,
             Feature::SpeechMike => self.allow_speechmike,
         }
@@ -167,6 +177,15 @@ impl Policy {
         match turning_on && !self.allows(feature) {
             true => Err(LOCKED.to_string()),
             false => Ok(()),
+        }
+    }
+
+    /// Refuses the user's own install of rules files while the administrator
+    /// imposes a rules folder.
+    pub fn check_rules_install(&self) -> Result<(), String> {
+        match self.rules_folder {
+            Some(_) => Err(LOCKED.to_string()),
+            None => Ok(()),
         }
     }
 
@@ -213,7 +232,7 @@ impl Policy {
         if !self.allow_local_api {
             settings.local_api_enabled = false;
         }
-        if !self.allow_medical_data_updates {
+        if !self.allows(Feature::MedicalDataUpdates) {
             settings.medical_data_update_check = false;
             settings.medical_data_update_asked = true;
         }
@@ -259,9 +278,14 @@ pub fn parse(content: &str) -> Result<Policy, String> {
     if let Some(mirror) = &policy.update_mirror {
         policy.update_mirror = Some(mirror_base(mirror)?);
     }
-    if let Some(folder) = &policy.model_folder {
-        if !std::path::Path::new(folder).is_absolute() {
-            return Err("model_folder: must be an absolute path".to_string());
+    for (key, folder) in [
+        ("model_folder", &policy.model_folder),
+        ("rules_folder", &policy.rules_folder),
+    ] {
+        if let Some(folder) = folder {
+            if !std::path::Path::new(folder).is_absolute() {
+                return Err(format!("{key}: must be an absolute path"));
+            }
         }
     }
     Ok(policy)
@@ -454,6 +478,30 @@ mod tests {
         assert_eq!(none.model_folder, None);
         assert!(!none.allow_non_plumed_models);
         assert_eq!(Policy::strictest().model_folder, None);
+    }
+
+    #[test]
+    fn a_rules_folder_must_be_absolute_and_locks_the_rules_updates() {
+        let err = parse(r#"{"rules_folder": "regles"}"#).unwrap_err();
+        assert_eq!(err, "rules_folder: must be an absolute path");
+        let dir = std::env::temp_dir().join("plumed-rules");
+        let p = parse(&serde_json::json!({"rules_folder": dir}).to_string()).unwrap();
+        assert_eq!(p.rules_folder.as_deref(), dir.to_str());
+        assert!(!p.allows(Feature::MedicalDataUpdates));
+        assert_eq!(
+            p.check_turn_on(Feature::MedicalDataUpdates, true),
+            Err(LOCKED.into())
+        );
+        assert_eq!(p.check_rules_install(), Err(LOCKED.into()));
+        assert_eq!(Policy::default().check_rules_install(), Ok(()));
+        let mut s = AppSettings {
+            medical_data_update_check: true,
+            ..AppSettings::default()
+        };
+        assert!(p.enforce(&mut s));
+        assert!(!s.medical_data_update_check && s.medical_data_update_asked);
+        assert!(!p.enforce(&mut s));
+        assert_eq!(Policy::strictest().rules_folder, None);
     }
 
     #[test]

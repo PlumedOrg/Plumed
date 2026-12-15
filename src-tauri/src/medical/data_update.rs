@@ -925,6 +925,7 @@ fn is_picked(kind: SetKind, paths: &[PathBuf]) -> bool {
 /// files the user picked (the release assets downloaded with a browser).
 /// Without any manifest, the medical data install tells which is missing.
 pub async fn install_picked(app: &AppHandle, paths: Vec<PathBuf>) -> Result<DataChange, SetError> {
+    crate::admin::policy::current().check_rules_install()?;
     one_install_at_a_time(activate(app, move |changed| {
         let mut kinds: Vec<SetKind> = SetKind::ALL
             .into_iter()
@@ -940,6 +941,66 @@ pub async fn install_picked(app: &AppHandle, paths: Vec<PathBuf>) -> Result<Data
         Ok(())
     }))
     .await
+}
+
+/// At launch, installs the sets found in the administrator's `rules_folder`
+/// (policy), with the same checks as [`install_picked`]: only sets signed
+/// by Plumed and newer than the data in use are installed. Called after
+/// `data_set::init` and before the lists are first used, so nothing needs
+/// switching.
+pub fn install_admin_folder() {
+    let Some(folder) = crate::admin::policy::current().rules_folder.as_deref() else {
+        return;
+    };
+    let installed = install_from_folder(Path::new(folder), crate::admin::admin::check_trusted);
+    match installed {
+        Err(e) => log::error!("Administrator rules folder refused: {e}"),
+        Ok(results) => {
+            for (kind, result) in results {
+                match result {
+                    Ok(()) => info!("Administrator rules folder: {kind:?} set installed"),
+                    Err(e @ SetError::NotNewer { .. }) => {
+                        info!("Administrator rules folder: {kind:?} set not installed: {e:?}")
+                    }
+                    Err(e) => warn!("Administrator rules folder: {kind:?} set refused: {e:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// How the install of each kind found in the administrator rules folder went.
+type FolderInstall = Vec<(SetKind, Result<(), SetError>)>;
+
+/// Installs each kind whose manifest is among the trusted files of `dir`
+/// (not recursive; an untrusted file is skipped, an untrusted folder is an
+/// error), and tells how each went.
+fn install_from_folder(
+    dir: &Path,
+    check: impl Fn(&Path) -> Result<(), String>,
+) -> Result<FolderInstall, String> {
+    check(dir)?;
+    let mut paths = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
+        if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
+            continue;
+        }
+        match check(&path) {
+            Ok(()) => paths.push(path),
+            Err(e) => warn!("Administrator rules folder: file skipped: {e}"),
+        }
+    }
+    Ok(SetKind::ALL
+        .into_iter()
+        .filter(|kind| is_picked(*kind, &paths))
+        .map(|kind| {
+            (
+                kind,
+                with_kind!(kind, K => data_set::install_picked::<K>(&paths).map(drop)),
+            )
+        })
+        .collect())
 }
 
 /// "Return to the bundled data": deletes every downloaded set, of each kind.
@@ -1042,6 +1103,43 @@ pub fn set_check_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_admin_folder_must_be_trusted_and_untrusted_files_are_skipped() {
+        let dir = crate::model::store::tests::temp_root();
+        let spec = SetKind::Dictation.spec();
+        let manifest = dir.join(spec.manifest_file);
+        let file = serde_json::json!({
+            "version": "2099.01.01.1",
+            "model": "any",
+            "min_app_version": "0.1.0",
+            "files": [{"name": spec.allowed[0], "sha256": "0".repeat(64), "size": 1}],
+        });
+        std::fs::write(&manifest, file.to_string()).unwrap();
+        std::fs::write(dir.join("notes.txt"), "hello").unwrap();
+        std::fs::create_dir(dir.join("sub")).unwrap();
+
+        let untrusted_folder = install_from_folder(&dir, |path| match path == dir.as_path() {
+            true => Err("not trusted".to_string()),
+            false => Ok(()),
+        });
+        assert_eq!(untrusted_folder.unwrap_err(), "not trusted");
+
+        // The only manifest is untrusted, so no set is even tried.
+        let skipped = install_from_folder(&dir, |path| match path == manifest.as_path() {
+            true => Err("not trusted".to_string()),
+            false => Ok(()),
+        });
+        assert!(skipped.unwrap().is_empty());
+
+        // Trusted, the dictation set is tried (and refused here: unsigned,
+        // and no app data folder in a unit test); the medical one is not.
+        let tried = install_from_folder(&dir, |_| Ok(())).unwrap();
+        assert_eq!(tried.len(), 1);
+        assert_eq!(tried[0].0, SetKind::Dictation);
+        assert!(tried[0].1.is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn download_links_point_at_every_release_file() {

@@ -320,6 +320,9 @@ pub fn run() {
             // bundled or downloaded (also for `plumed transcribe` and
             // `plumed serve`), so the downloaded sets must be found first
             crate::medical::data_set::init(app.handle());
+            if pending_cli_action.is_none() {
+                crate::medical::data_update::install_admin_folder();
+            }
             if let Err(e) = formatting_rules::update_default_rules(app.handle()) {
                 error!("Dictation rules not updated: {}", e);
             }

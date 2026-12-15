@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { AdminPolicy, allowedSources, hidesRoute, hidesSettingsTab } from './admin-policy.helpers';
+import {
+    AdminPolicy,
+    allowedSources,
+    hidesRoute,
+    hidesSettingsTab,
+    locksMedicalDataUpdates,
+} from './admin-policy.helpers';
 
 const OPEN: AdminPolicy = {
     app_update_channel: null,
@@ -16,6 +22,7 @@ const OPEN: AdminPolicy = {
     update_mirror: null,
     model_folder: null,
     allow_non_plumed_models: false,
+    rules_folder: null,
 };
 
 describe('hidesRoute', () => {
@@ -49,5 +56,14 @@ describe('allowedSources', () => {
         expect(allowedSources(sources, null)).toEqual(sources);
         expect(allowedSources(sources, OPEN)).toEqual(sources);
         expect(allowedSources(sources, { ...OPEN, allow_phone_mic: false })).toEqual([{ id: 'mic' }, { id: 'file' }]);
+    });
+});
+
+describe('locksMedicalDataUpdates', () => {
+    it('locks the rules updates when forbidden or when a rules folder is imposed', () => {
+        expect(locksMedicalDataUpdates(null)).toBe(false);
+        expect(locksMedicalDataUpdates(OPEN)).toBe(false);
+        expect(locksMedicalDataUpdates({ ...OPEN, allow_medical_data_updates: false })).toBe(true);
+        expect(locksMedicalDataUpdates({ ...OPEN, rules_folder: '/etc/plumed/rules' })).toBe(true);
     });
 });
