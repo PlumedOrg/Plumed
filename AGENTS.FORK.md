@@ -137,12 +137,10 @@ AI-assisted contributions: the contributor answers for every line (understand, c
 
 ---
 
-I opted to put in the default Claude Code context the readme, privacy policy and architecture file so you never get them out of sync.
+I opted to put in the default Claude Code context the readme and architecture file so you never get them out of sync. Read PRIVACY_POLICY.md before touching network, telemetry, storage or logging code, and keep it in sync in the same commit.
 
 @AGENTS.local.md
 
 @docs/ARCHITECTURE.md
-
-@PRIVACY_POLICY.md
 
 @README.md
