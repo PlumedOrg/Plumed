@@ -77,6 +77,8 @@ Tous les champs sont facultatifs ; un champ absent ne verrouille rien.
 
 Une politique ne fait que désactiver, à une exception près (`health_endpoint`, qui ajoute une adresse à une API locale déjà activée) : elle ne peut rien activer d'autre. Elle peut en revanche imposer le serveur auquel se connecte une fonctionnalité autorisée (`phone_mic_relay`, `update_mirror`) le modèle de reconnaissance vocale utilisé (`model_folder`) et les règles installées (`rules_folder`). Un fichier illisible (JSON invalide, champ inconnu, plus de 10 Mo, encodage autre que UTF-8) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
 
+Chaque utilisateur voit dans Paramètres > Général si Plumed est en **mode institutionnel** (une politique ou des réglages prédéfinis de l'administrateur s'appliquent) ou en **mode personnel**, avec la liste de ce que la politique impose et le dossier de l'administrateur. Un fichier illisible y est signalé (avec le conseil de contacter le service informatique), de même qu'un fichier ignoré parce qu'il n'appartient pas à l'administrateur.
+
 ## Dictaphone Philips SpeechMike (Windows)
 
 Sous Windows, Plumed reconnaît les boutons du Philips SpeechMike Premium Air (SMP3700), sans pilote à installer ni réglage à faire :

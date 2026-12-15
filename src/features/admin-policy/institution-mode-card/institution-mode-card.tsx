@@ -1,0 +1,81 @@
+import { Building2, User } from 'lucide-react';
+import { SettingsUI } from '@/components/settings-ui';
+import { Typography } from '@/components/typography';
+import { WarningNote } from '@/components/warning-note';
+import { useTranslation } from '@/i18n';
+import { isInstitutional, policyRestrictions } from '../admin-policy.helpers';
+import { useAdminPolicy } from '../hooks/use-admin-policy';
+import { useAdminStatus } from '../hooks/use-admin-status';
+
+// Plumed fork (written with Claude Code): first item of Settings > General, says
+// whether the institution's administrator manages Plumed on this computer
+// (policy.json or preset.murmure) and what the policy sets.
+export const InstitutionModeCard = () => {
+    const { t } = useTranslation();
+    const status = useAdminStatus();
+    const policy = useAdminPolicy();
+
+    if (status == null) {
+        return null;
+    }
+
+    const institutional = isInstitutional(status);
+    const restrictions = status.policy === 'applied' && policy != null ? policyRestrictions(policy) : [];
+    const Icon = institutional ? Building2 : User;
+
+    return (
+        <SettingsUI.Item className="items-start" data-testid="institution-mode-card">
+            <div className="w-full space-y-2">
+                <Typography.Title className="flex items-center gap-2">
+                    <Icon className="w-4 h-4 text-muted-foreground" />
+                    {institutional ? t('Institutional mode') : t('Personal mode')}
+                </Typography.Title>
+                {institutional ? (
+                    <Typography.Paragraph>
+                        {t('Plumed is managed by your institution: some settings are set by the administrator.')}
+                    </Typography.Paragraph>
+                ) : (
+                    <Typography.Paragraph>{t('No administrator policy on this computer.')}</Typography.Paragraph>
+                )}
+                {status.policy === 'unreadable' && (
+                    <WarningNote data-testid="institution-mode-unreadable">
+                        {t(
+                            "The administrator's policy file could not be read, so every feature it can lock is turned off. Contact your IT team."
+                        )}
+                    </WarningNote>
+                )}
+                {status.policy === 'untrusted' && (
+                    <WarningNote data-testid="institution-mode-untrusted">
+                        {t('A policy file was found but ignored, because a regular user could have written it.')}
+                    </WarningNote>
+                )}
+                {restrictions.length > 0 && (
+                    <ul className="list-disc pl-5 space-y-1 text-sm" data-testid="institution-mode-restrictions">
+                        {restrictions.map((restriction) => (
+                            <li key={restriction.text + (restriction.detail ?? '')}>
+                                {t(restriction.text)}
+                                {restriction.detail != null && (
+                                    <>
+                                        {' '}
+                                        <code className="font-mono break-all">{restriction.detail}</code>
+                                    </>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {status.preset_applied && (
+                    <Typography.Paragraph data-testid="institution-mode-preset">
+                        {t('Default settings were set by the administrator; you can still change them.')}
+                    </Typography.Paragraph>
+                )}
+                {status.folder != null && (institutional || status.policy === 'untrusted') && (
+                    <Typography.Paragraph data-testid="institution-mode-folder">
+                        {t('Administrator files folder:')}{' '}
+                        <code className="font-mono break-all">{status.folder}</code>
+                    </Typography.Paragraph>
+                )}
+            </div>
+        </SettingsUI.Item>
+    );
+};

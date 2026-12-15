@@ -11,6 +11,7 @@ import { AutoInsertSettings } from './auto-insert-settings/auto-insert-settings'
 import { HistorySettings } from './history-settings/history-settings';
 import { LanguageSettings } from './language-settings/language-settings';
 import { TutorialSettings } from './tutorial-settings/tutorial-settings';
+import { InstitutionModeCard } from '@/features/admin-policy/institution-mode-card/institution-mode-card';
 import { SoundSettings } from './sound-settings/sound-settings';
 import { MicSettings } from './mic-settings/mic-settings';
 import { LowerOutputSettings } from './lower-output-settings/lower-output-settings';
@@ -104,6 +105,8 @@ export const System = () => {
                 >
                     {activeTab === 'general' && (
                         <SettingsUI.Container>
+                            <InstitutionModeCard />
+                            <SettingsUI.Separator />
                             <TutorialSettings />
                             <SettingsUI.Separator />
                             <LanguageSettings />

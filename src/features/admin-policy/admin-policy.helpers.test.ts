@@ -4,7 +4,9 @@ import {
     allowedSources,
     hidesRoute,
     hidesSettingsTab,
+    isInstitutional,
     locksMedicalDataUpdates,
+    policyRestrictions,
 } from './admin-policy.helpers';
 
 const OPEN: AdminPolicy = {
@@ -65,5 +67,63 @@ describe('locksMedicalDataUpdates', () => {
         expect(locksMedicalDataUpdates(OPEN)).toBe(false);
         expect(locksMedicalDataUpdates({ ...OPEN, allow_medical_data_updates: false })).toBe(true);
         expect(locksMedicalDataUpdates({ ...OPEN, rules_folder: '/etc/plumed/rules' })).toBe(true);
+    });
+});
+
+describe('isInstitutional', () => {
+    const status = { policy: 'none' as const, preset_applied: false, folder: '/etc/plumed' };
+
+    it('counts an applied or unreadable policy and an applied preset, not a missing or ignored policy', () => {
+        expect(isInstitutional(status)).toBe(false);
+        expect(isInstitutional({ ...status, policy: 'untrusted' })).toBe(false);
+        expect(isInstitutional({ ...status, policy: 'applied' })).toBe(true);
+        expect(isInstitutional({ ...status, policy: 'unreadable' })).toBe(true);
+        expect(isInstitutional({ ...status, preset_applied: true })).toBe(true);
+    });
+});
+
+describe('policyRestrictions', () => {
+    it('lists nothing for a policy that allows everything', () => {
+        expect(policyRestrictions(OPEN)).toEqual([]);
+    });
+
+    it('lists what the policy sets, in the order of the Settings tabs, with imposed places as details', () => {
+        const policy: AdminPolicy = {
+            ...OPEN,
+            hidden_pages: ['meeting'],
+            hidden_settings_tabs: ['logs'],
+            allow_speechmike: false,
+            app_update_channel: 'disabled',
+            rules_folder: '/srv/rules',
+            update_mirror: 'https://mirror.example',
+            allow_telemetry: false,
+            phone_mic_relay: 'https://relay.example',
+            model_folder: '/srv/model',
+            allow_local_api: false,
+            allow_cli_import: false,
+        };
+        expect(policyRestrictions(policy)).toEqual([
+            { text: 'The Meeting page is hidden.' },
+            { text: 'Some settings tabs are hidden.' },
+            { text: 'Philips SpeechMike buttons are turned off.' },
+            { text: 'Automatic app update checks are turned off.' },
+            { text: 'Medical rules come from a folder set by the administrator:', detail: '/srv/rules' },
+            { text: 'Downloads and updates come from a server set by the administrator:', detail: 'https://mirror.example' },
+            { text: 'Usage statistics are turned off.' },
+            { text: 'PhoneMic relay set by the administrator:', detail: 'https://relay.example' },
+            { text: 'Speech model set by the administrator:', detail: '/srv/model' },
+            { text: 'The local transcription API is turned off.' },
+            { text: 'Importing settings from the command line is turned off.' },
+        ]);
+    });
+
+    it('says the rules updates are off only when no rules folder replaces them', () => {
+        expect(policyRestrictions({ ...OPEN, allow_medical_data_updates: false })).toEqual([
+            { text: 'Medical rules updates are turned off.' },
+        ]);
+        expect(policyRestrictions({ ...OPEN, allow_phone_mic: false, app_update_channel: 'stable' })).toEqual([
+            { text: 'App updates: stable versions only.' },
+            { text: 'PhoneMic is turned off.' },
+        ]);
     });
 });

@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+// Plumed fork test, written with Claude Code: Settings > General says whether
+// the institution's administrator manages Plumed on this computer.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import type { AdminPolicy, AdminStatus } from '@/features/admin-policy/admin-policy.helpers';
+import { InstitutionModeCard } from './institution-mode-card';
+
+const state = { policy: null as AdminPolicy | null, status: null as AdminStatus | null };
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+vi.mock('@/features/admin-policy/hooks/use-admin-policy', () => ({
+    useAdminPolicy: () => state.policy,
+}));
+vi.mock('@/features/admin-policy/hooks/use-admin-status', () => ({
+    useAdminStatus: () => state.status,
+}));
+vi.mock('@/i18n', () => ({
+    useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+const OPEN: AdminPolicy = {
+    app_update_channel: null,
+    allow_telemetry: true,
+    allow_phone_mic: true,
+    allow_local_api: true,
+    allow_medical_data_updates: true,
+    allow_cli_import: true,
+    allow_speechmike: true,
+    hidden_pages: [],
+    hidden_settings_tabs: [],
+    health_endpoint: false,
+    phone_mic_relay: null,
+    update_mirror: null,
+    model_folder: null,
+    allow_non_plumed_models: false,
+    rules_folder: null,
+};
+
+const status = (overrides: Partial<AdminStatus>): AdminStatus => ({
+    policy: 'none',
+    preset_applied: false,
+    folder: '/etc/plumed',
+    ...overrides,
+});
+
+afterEach(() => {
+    cleanup();
+    state.policy = null;
+    state.status = null;
+});
+
+describe('InstitutionModeCard', () => {
+    it('shows nothing until the status is loaded', () => {
+        render(<InstitutionModeCard />);
+        expect(screen.queryByTestId('institution-mode-card')).toBeNull();
+    });
+
+    it('says personal mode without a policy, and hides the folder', () => {
+        state.status = status({});
+        state.policy = OPEN;
+        render(<InstitutionModeCard />);
+        expect(screen.getByText('Personal mode')).toBeTruthy();
+        expect(screen.getByText('No administrator policy on this computer.')).toBeTruthy();
+        expect(screen.queryByTestId('institution-mode-folder')).toBeNull();
+        expect(screen.queryByRole('note')).toBeNull();
+    });
+
+    it('lists what an applied policy sets, with the imposed places and the folder', () => {
+        state.status = status({ policy: 'applied' });
+        state.policy = { ...OPEN, allow_telemetry: false, model_folder: '/srv/model' };
+        render(<InstitutionModeCard />);
+        expect(screen.getByText('Institutional mode')).toBeTruthy();
+        expect(
+            screen.getByText('Plumed is managed by your institution: some settings are set by the administrator.')
+        ).toBeTruthy();
+        const list = screen.getByTestId('institution-mode-restrictions');
+        expect(list.textContent).toContain('Usage statistics are turned off.');
+        expect(list.textContent).toContain('Speech model set by the administrator: /srv/model');
+        expect(screen.getByTestId('institution-mode-folder').textContent).toContain('/etc/plumed');
+    });
+
+    it('warns that an unreadable policy turns every lockable feature off', () => {
+        state.status = status({ policy: 'unreadable' });
+        state.policy = OPEN;
+        render(<InstitutionModeCard />);
+        expect(screen.getByText('Institutional mode')).toBeTruthy();
+        expect(screen.getByTestId('institution-mode-unreadable').getAttribute('role')).toBe('note');
+        expect(screen.queryByTestId('institution-mode-restrictions')).toBeNull();
+    });
+
+    it('warns about an ignored policy file but stays in personal mode', () => {
+        state.status = status({ policy: 'untrusted' });
+        state.policy = OPEN;
+        render(<InstitutionModeCard />);
+        expect(screen.getByText('Personal mode')).toBeTruthy();
+        expect(screen.getByTestId('institution-mode-untrusted').className).toContain('text-amber-500');
+        expect(screen.getByTestId('institution-mode-folder').textContent).toContain('/etc/plumed');
+    });
+
+    it('counts an applied preset as institutional mode', () => {
+        state.status = status({ preset_applied: true });
+        state.policy = OPEN;
+        render(<InstitutionModeCard />);
+        expect(screen.getByText('Institutional mode')).toBeTruthy();
+        expect(screen.getByTestId('institution-mode-preset')).toBeTruthy();
+    });
+});

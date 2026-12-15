@@ -22,6 +22,25 @@ pub fn get_admin_policy() -> crate::admin::policy::Policy {
     crate::admin::policy::current().clone()
 }
 
+/// Plumed fork: whether this computer is managed by an administrator, shown
+/// in Settings > General.
+#[derive(Serialize)]
+pub struct AdminStatus {
+    policy: crate::admin::policy::PolicyStatus,
+    preset_applied: bool,
+    /// The machine folder where the administrator's files go.
+    folder: Option<String>,
+}
+
+#[command]
+pub fn get_admin_status(app: AppHandle) -> AdminStatus {
+    AdminStatus {
+        policy: crate::admin::policy::status(),
+        preset_applied: crate::admin::preset::is_applied(&app),
+        folder: crate::admin::admin::machine_dir().map(|dir| dir.display().to_string()),
+    }
+}
+
 #[command]
 pub fn get_current_language(app: AppHandle) -> Result<String, String> {
     let s = crate::settings::load_settings(&app);

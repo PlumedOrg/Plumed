@@ -61,3 +61,67 @@ export const allowedSources = <T extends { id: string }>(options: T[], policy: A
 /** Whether the policy locks the rules updates (forbidden, or imposed through `rules_folder`). */
 export const locksMedicalDataUpdates = (policy: AdminPolicy | null): boolean =>
     policy != null && (!policy.allow_medical_data_updates || policy.rules_folder != null);
+
+/** What became of policy.json at launch (`PolicyStatus` in policy.rs). */
+export type PolicyStatus = 'none' | 'applied' | 'unreadable' | 'untrusted';
+
+/** `get_admin_status`: whether an administrator manages this computer. */
+export interface AdminStatus {
+    policy: PolicyStatus;
+    /** The administrator's preset.murmure is the one applied to these settings. */
+    preset_applied: boolean;
+    /** The machine folder where the administrator's files go. */
+    folder: string | null;
+}
+
+/** Whether the institution manages Plumed (a policy, even one that could not be read, or a preset). */
+export const isInstitutional = (status: AdminStatus): boolean =>
+    status.policy === 'applied' || status.policy === 'unreadable' || status.preset_applied;
+
+/** One thing the policy sets: an English sentence (a translation key) and, for an imposed place, its path or address. */
+export interface Restriction {
+    text: string;
+    detail?: string;
+}
+
+const HIDDEN_PAGE_TEXT: Record<AdminPage, string> = {
+    tutorial: 'The Tutorial page is hidden.',
+    meeting: 'The Meeting page is hidden.',
+    corrections: 'The Corrections page is hidden.',
+};
+
+const CHANNEL_TEXT: Record<AppUpdateChannel, string> = {
+    stable: 'App updates: stable versions only.',
+    beta: 'App updates: beta versions included.',
+    disabled: 'Automatic app update checks are turned off.',
+};
+
+/** What the policy sets, in the order of the Settings tabs, for the institutional mode card. */
+export const policyRestrictions = (policy: AdminPolicy): Restriction[] => {
+    const restrictions: Restriction[] = [];
+    const add = (when: boolean, text: string, detail: string | null = null) => {
+        if (when) restrictions.push(detail == null ? { text } : { text, detail });
+    };
+    policy.hidden_pages.forEach((page) => add(true, HIDDEN_PAGE_TEXT[page]));
+    add(policy.hidden_settings_tabs.length > 0, 'Some settings tabs are hidden.');
+    add(!policy.allow_speechmike, 'Philips SpeechMike buttons are turned off.');
+    if (policy.app_update_channel != null) add(true, CHANNEL_TEXT[policy.app_update_channel]);
+    add(
+        policy.rules_folder != null,
+        'Medical rules come from a folder set by the administrator:',
+        policy.rules_folder,
+    );
+    add(policy.rules_folder == null && !policy.allow_medical_data_updates, 'Medical rules updates are turned off.');
+    add(
+        policy.update_mirror != null,
+        'Downloads and updates come from a server set by the administrator:',
+        policy.update_mirror,
+    );
+    add(!policy.allow_telemetry, 'Usage statistics are turned off.');
+    add(!policy.allow_phone_mic, 'PhoneMic is turned off.');
+    add(policy.phone_mic_relay != null, 'PhoneMic relay set by the administrator:', policy.phone_mic_relay);
+    add(policy.model_folder != null, 'Speech model set by the administrator:', policy.model_folder);
+    add(!policy.allow_local_api, 'The local transcription API is turned off.');
+    add(!policy.allow_cli_import, 'Importing settings from the command line is turned off.');
+    return restrictions;
+};

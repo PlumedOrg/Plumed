@@ -303,33 +303,64 @@ fn mirror_base(mirror: &str) -> Result<String, String> {
     Ok(mirror.trim().trim_end_matches('/').to_owned())
 }
 
-/// The policy of this computer, read once per run. A file a user could have
-/// written is ignored (it is not the administrator's); the administrator's
-/// own file that does not parse forbids every feature it could forbid.
-pub fn current() -> &'static Policy {
-    static POLICY: OnceLock<Policy> = OnceLock::new();
-    POLICY.get_or_init(|| {
-        let Some(dir) = machine_dir() else {
-            return Policy::default();
-        };
-        match read_trusted(&dir.join(POLICY_FILE)) {
-            Ok(None) => Policy::default(),
-            Ok(Some(content)) => parse(&content).unwrap_or_else(|e| {
-                error!("Administrator policy unreadable, every lockable feature is off: {e}");
-                Policy::strictest()
-            }),
-            // A file only an administrator could have written but that cannot be
-            // read fails closed; one anybody could have written is ignored.
-            Err(AdminFileError::Unreadable(e)) => {
-                error!("Administrator policy unreadable, every lockable feature is off: {e}");
-                Policy::strictest()
-            }
-            Err(AdminFileError::Untrusted(e)) => {
-                warn!("Administrator policy ignored: {e}");
-                Policy::default()
-            }
+/// What became of `policy.json` at launch, shown in Settings > General so
+/// users know whether their institution manages Plumed.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyStatus {
+    /// No file (or no machine folder on this system): nothing locked.
+    None,
+    /// The administrator's file was read and applied.
+    Applied,
+    /// The administrator's file could not be read or parsed: the strictest
+    /// policy applies.
+    Unreadable,
+    /// A file a regular user could have written was ignored.
+    Untrusted,
+}
+
+/// The policy to apply for the outcome of reading `policy.json`. A file a
+/// user could have written is ignored (it is not the administrator's); the
+/// administrator's own file that does not parse forbids every feature it
+/// could forbid.
+fn from_read(read: Result<Option<String>, AdminFileError>) -> (Policy, PolicyStatus) {
+    let unreadable = |e: String| {
+        error!("Administrator policy unreadable, every lockable feature is off: {e}");
+        (Policy::strictest(), PolicyStatus::Unreadable)
+    };
+    match read {
+        Ok(None) => (Policy::default(), PolicyStatus::None),
+        Ok(Some(content)) => match parse(&content) {
+            Ok(policy) => (policy, PolicyStatus::Applied),
+            Err(e) => unreadable(e),
+        },
+        // A file only an administrator could have written but that cannot be
+        // read fails closed; one anybody could have written is ignored.
+        Err(AdminFileError::Unreadable(e)) => unreadable(e),
+        Err(AdminFileError::Untrusted(e)) => {
+            warn!("Administrator policy ignored: {e}");
+            (Policy::default(), PolicyStatus::Untrusted)
         }
+    }
+}
+
+/// The policy of this computer and how it was obtained, read once per run.
+fn loaded() -> &'static (Policy, PolicyStatus) {
+    static POLICY: OnceLock<(Policy, PolicyStatus)> = OnceLock::new();
+    POLICY.get_or_init(|| match machine_dir() {
+        Some(dir) => from_read(read_trusted(&dir.join(POLICY_FILE))),
+        None => from_read(Ok(None)),
     })
+}
+
+/// The policy of this computer, read once per run (see `from_read`).
+pub fn current() -> &'static Policy {
+    &loaded().0
+}
+
+/// What became of `policy.json` at launch.
+pub fn status() -> PolicyStatus {
+    loaded().1
 }
 
 /// GUI launch: writes the enforced settings back to disk and deletes what a
@@ -364,6 +395,26 @@ mod tests {
         };
         assert!(!Policy::default().enforce(&mut s));
         assert!(s.telemetry_enabled && s.remote_mic_enabled);
+    }
+
+    #[test]
+    fn the_status_tells_each_outcome_of_reading_the_file() {
+        assert_eq!(from_read(Ok(None)), (Policy::default(), PolicyStatus::None));
+        let (policy, status) = from_read(Ok(Some(r#"{"allow_telemetry": false}"#.to_owned())));
+        assert_eq!(status, PolicyStatus::Applied);
+        assert!(!policy.allow_telemetry);
+        assert_eq!(
+            from_read(Ok(Some("{not json".to_owned()))),
+            (Policy::strictest(), PolicyStatus::Unreadable)
+        );
+        assert_eq!(
+            from_read(Err(AdminFileError::Unreadable("too big".to_owned()))),
+            (Policy::strictest(), PolicyStatus::Unreadable)
+        );
+        assert_eq!(
+            from_read(Err(AdminFileError::Untrusted("user folder".to_owned()))),
+            (Policy::default(), PolicyStatus::Untrusted)
+        );
     }
 
     #[test]

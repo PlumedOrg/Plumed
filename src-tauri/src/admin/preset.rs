@@ -5,7 +5,7 @@
 //! setting is the job of the policy file. An import never enables a network
 //! feature (the export has no network setting), so a preset cannot either.
 
-use super::admin::{machine_dir, read_trusted};
+use super::admin::{machine_dir, read_trusted, AdminFileError};
 use crate::cli::import::import_content;
 use crate::cli::types::ImportStrategy;
 use crate::settings;
@@ -26,14 +26,29 @@ pub fn hash_to_apply(content: &str, applied: &str) -> Option<String> {
     (hash != applied).then_some(hash)
 }
 
+/// The trusted preset of this computer, `Ok(None)` when there is none.
+fn read() -> Result<Option<String>, AdminFileError> {
+    match machine_dir() {
+        Some(dir) => read_trusted(&dir.join(PRESET_FILE)),
+        None => Ok(None),
+    }
+}
+
+/// Whether the preset now in the machine folder is the one applied, shown in
+/// Settings > General (a removed or ignored preset no longer counts).
+pub fn is_applied(app: &AppHandle) -> bool {
+    match read() {
+        Ok(Some(content)) => {
+            hash_to_apply(&content, &settings::load_settings(app).admin_preset_applied).is_none()
+        }
+        Ok(None) | Err(_) => false,
+    }
+}
+
 /// Applies the preset if there is a new trusted one. Never fails the launch:
 /// problems are logged.
 pub fn apply(app: &AppHandle) {
-    let Some(dir) = machine_dir() else {
-        return;
-    };
-    let path = dir.join(PRESET_FILE);
-    let content = match read_trusted(&path) {
+    let content = match read() {
         Ok(Some(content)) => content,
         Ok(None) => return,
         Err(e) => {
