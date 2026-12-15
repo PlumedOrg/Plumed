@@ -47,6 +47,7 @@ export interface SystemSettings {
     app_update_channel: AppUpdateChannel;
     app_update_channel_asked: boolean;
     app_update_skipped_version: string;
+    admin_preset_applied: string;
     tutorial_opened: boolean;
     tutorial_completed: boolean;
 }

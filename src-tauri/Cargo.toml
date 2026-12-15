@@ -148,6 +148,9 @@ windows-sys = { version = "0.61", features = [
     # (NTLM, Kerberos), which reqwest cannot answer (`utils/winhttp/`).
     "Win32_Foundation",
     "Win32_Networking_WinHttp",
+    # Plumed fork: owner of the administrator files (`admin/admin.rs`).
+    "Win32_Security",
+    "Win32_Security_Authorization",
 ] }
 
 # Plumed fork: `geteuid`, to check that the temp recordings folder is ours;

@@ -1,5 +1,6 @@
 #![allow(clippy::module_inception)]
 
+mod admin;
 mod app_update;
 mod audio;
 mod bug_report;
@@ -232,6 +233,11 @@ pub fn run() {
             // the first launch and the speech model download.
             crate::model::manager::prefetch_auxiliary(app.handle());
             app.manage(AudioState::new());
+
+            // Plumed fork: machine-wide administrator preset, GUI launches only.
+            if pending_cli_action.is_none() {
+                crate::admin::preset::apply(app.handle());
+            }
 
             let mut s = settings::load_settings(app.handle());
 

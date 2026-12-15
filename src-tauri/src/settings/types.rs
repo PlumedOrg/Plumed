@@ -115,6 +115,10 @@ pub struct AppSettings {
     // Plumed fork: the app version whose update popup the user chose to skip
     // ("Skip this version"); the sidebar button still offers it. Never exported.
     pub app_update_skipped_version: String,
+    // Plumed fork: SHA-256 (hex) of the administrator preset last applied
+    // (`admin::preset`), so each version of the preset is applied once per
+    // user. Never exported.
+    pub admin_preset_applied: String,
     // Plumed fork: the Tutorial page. `tutorial_opened` makes it the landing
     // page on the first launch only; `tutorial_completed` is set by "J'ai
     // terminé le tutoriel" and is the one boolean the opt-in usage statistics
@@ -246,6 +250,7 @@ impl Default for AppSettings {
             app_update_channel: Default::default(),
             app_update_channel_asked: false,
             app_update_skipped_version: String::new(),
+            admin_preset_applied: String::new(),
             tutorial_opened: false,
             tutorial_completed: false,
             local_api_enabled: false,

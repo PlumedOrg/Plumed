@@ -31,6 +31,7 @@ export type ExportedSystemSettings = Omit<
     | 'app_update_channel'
     | 'app_update_channel_asked'
     | 'app_update_skipped_version'
+    | 'admin_preset_applied'
     | 'tutorial_opened'
     | 'tutorial_completed'
 >;

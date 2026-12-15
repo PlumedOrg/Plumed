@@ -61,7 +61,18 @@ pub fn execute_import(
         _ => format!("Error: Failed to read file: {}", e),
     })?;
 
-    let data = parse_export(&content)?;
+    import_content(app, &content, strategy)
+}
+
+/// Applies the content of a `.murmure` file. Shared by `plumed import` and the
+/// administrator preset (`admin::preset`), which skips `block_cli_import` since
+/// only an administrator can write its folder.
+pub fn import_content(
+    app: &AppHandle,
+    content: &str,
+    strategy: &ImportStrategy,
+) -> Result<String, String> {
+    let data = parse_export(content)?;
 
     if data.version > MAX_SUPPORTED_VERSION {
         return Err(format!(
