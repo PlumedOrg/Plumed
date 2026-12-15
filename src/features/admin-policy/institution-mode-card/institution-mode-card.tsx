@@ -3,7 +3,7 @@ import { SettingsUI } from '@/components/settings-ui';
 import { Typography } from '@/components/typography';
 import { WarningNote } from '@/components/warning-note';
 import { useTranslation } from '@/i18n';
-import { isInstitutional, policyRestrictions } from '../admin-policy.helpers';
+import { brandingApplied, isInstitutional, policyRestrictions } from '../admin-policy.helpers';
 import { useAdminPolicy } from '../hooks/use-admin-policy';
 import { useAdminStatus } from '../hooks/use-admin-status';
 
@@ -20,7 +20,10 @@ export const InstitutionModeCard = () => {
     }
 
     const institutional = isInstitutional(status);
-    const restrictions = status.policy === 'applied' && policy != null ? policyRestrictions(policy) : [];
+    const applied = status.policy === 'applied' && policy != null ? policy : null;
+    const restrictions = applied != null ? policyRestrictions(applied) : [];
+    const branding = applied != null ? brandingApplied(applied) : [];
+    const institutionName = applied?.institution_name ?? null;
     const Icon = institutional ? Building2 : User;
 
     return (
@@ -36,6 +39,11 @@ export const InstitutionModeCard = () => {
                     </Typography.Paragraph>
                 ) : (
                     <Typography.Paragraph>{t('No administrator policy on this computer.')}</Typography.Paragraph>
+                )}
+                {institutionName != null && (
+                    <Typography.Paragraph data-testid="institution-mode-name">
+                        {t('Institution:')} <span className="font-semibold">{institutionName}</span>
+                    </Typography.Paragraph>
                 )}
                 {status.policy === 'unreadable' && (
                     <WarningNote data-testid="institution-mode-unreadable">
@@ -63,6 +71,11 @@ export const InstitutionModeCard = () => {
                             </li>
                         ))}
                     </ul>
+                )}
+                {branding.length > 0 && (
+                    <Typography.Paragraph data-testid="institution-mode-branding">
+                        {t('Branding:')} {branding.map((item) => t(item)).join(', ')}
+                    </Typography.Paragraph>
                 )}
                 {status.preset_applied && (
                     <Typography.Paragraph data-testid="institution-mode-preset">

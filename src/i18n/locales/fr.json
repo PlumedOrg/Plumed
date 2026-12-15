@@ -952,5 +952,10 @@
     "PhoneMic relay set by the administrator:": "Relais PhoneMic fixé par l'administrateur :",
     "Speech model set by the administrator:": "Modèle de reconnaissance vocale fixé par l'administrateur :",
     "The local transcription API is turned off.": "L'API de transcription locale est désactivée.",
-    "Importing settings from the command line is turned off.": "L'import de réglages en ligne de commande est désactivé."
+    "Importing settings from the command line is turned off.": "L'import de réglages en ligne de commande est désactivé.",
+    "Institution:": "Établissement :",
+    "Branding:": "Personnalisation :",
+    "custom icon": "icône personnalisée",
+    "custom color": "couleur personnalisée",
+    "author mention hidden": "mention de l'auteur masquée"
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
     AdminPolicy,
     allowedSources,
+    brandingApplied,
+    contrastForeground,
     hidesRoute,
     hidesSettingsTab,
     isInstitutional,
@@ -25,6 +27,10 @@ const OPEN: AdminPolicy = {
     model_folder: null,
     allow_non_plumed_models: false,
     rules_folder: null,
+    institution_name: null,
+    icon: null,
+    primary_color: null,
+    hide_author_mention: false,
 };
 
 describe('hidesRoute', () => {
@@ -125,5 +131,35 @@ describe('policyRestrictions', () => {
             { text: 'App updates: stable versions only.' },
             { text: 'PhoneMic is turned off.' },
         ]);
+    });
+});
+
+describe('contrastForeground', () => {
+    it('puts white on dark colors and black on light ones', () => {
+        expect(contrastForeground('#000000')).toBe('#ffffff');
+        expect(contrastForeground('#ffffff')).toBe('#000000');
+        expect(contrastForeground('#1e3a8a')).toBe('#ffffff');
+        expect(contrastForeground('#ffd700')).toBe('#000000');
+    });
+
+    it('picks the higher WCAG contrast near the middle and ignores case', () => {
+        // #777777: luminance 0.184, contrast 4.69 with black and 4.48 with white.
+        expect(contrastForeground('#777777')).toBe('#000000');
+        // #757575: luminance 0.178, contrast 4.56 with black and 4.61 with white.
+        expect(contrastForeground('#757575')).toBe('#ffffff');
+        expect(contrastForeground('#FFD700')).toBe('#000000');
+    });
+});
+
+describe('brandingApplied', () => {
+    it('lists nothing without branding, and a name alone is not listed', () => {
+        expect(brandingApplied(OPEN)).toEqual([]);
+        expect(brandingApplied({ ...OPEN, institution_name: 'CH Vauclaire' })).toEqual([]);
+    });
+
+    it('lists the icon, the color and the hidden author mention', () => {
+        expect(
+            brandingApplied({ ...OPEN, icon: '/etc/plumed/logo.png', primary_color: '#1e3a8a', hide_author_mention: true })
+        ).toEqual(['custom icon', 'custom color', 'author mention hidden']);
     });
 });

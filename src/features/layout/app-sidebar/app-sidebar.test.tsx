@@ -14,6 +14,7 @@ const state = {
     isChecking: false,
     offer: null as { version: string } | null,
     policy: null as AdminPolicy | null,
+    icon: null as string | null,
 };
 
 vi.mock('@tanstack/react-router', () => ({
@@ -40,6 +41,8 @@ vi.mock('@/features/tutorial/tutorial-progress', () => ({
 }));
 vi.mock('@/features/meeting/hooks/use-meeting-running', () => ({ useMeetingRunning: () => false }));
 vi.mock('@/features/admin-policy/hooks/use-admin-policy', () => ({ useAdminPolicy: () => state.policy }));
+vi.mock('@/features/admin-policy/hooks/use-admin-icon', () => ({ useAdminIcon: () => state.icon }));
+vi.mock('@/assets/app-icon.png', () => ({ default: 'app-icon.png' }));
 vi.mock('@/features/bug-report/bug-report-store', () => ({
     openBugReport: vi.fn(),
     setBugReportOpen: vi.fn(),
@@ -71,6 +74,7 @@ beforeEach(() => {
     state.isChecking = false;
     state.offer = null;
     state.policy = null;
+    state.icon = null;
 });
 
 afterEach(cleanup);
@@ -147,6 +151,10 @@ describe('AppSidebar administrator policy', () => {
         model_folder: null,
         allow_non_plumed_models: false,
         rules_folder: null,
+        institution_name: null,
+        icon: null,
+        primary_color: null,
+        hide_author_mention: false,
     });
 
     it('shows every page when no policy hides one', () => {
@@ -165,5 +173,30 @@ describe('AppSidebar administrator policy', () => {
         }
         expect(screen.queryByTestId('home-tab')).not.toBeNull();
         expect(screen.queryByTestId('settings-tab')).not.toBeNull();
+    });
+
+    it('shows the author lines and the Plumed logo by default', () => {
+        state.policy = policy([]);
+        renderSidebar();
+        expect(screen.queryByTestId('author-link')).not.toBeNull();
+        expect(screen.queryByTestId('interhop-link')).not.toBeNull();
+        expect(screen.queryByTestId('institution-name')).toBeNull();
+        expect(screen.getByAltText('logo').getAttribute('src')).toBe('app-icon.png');
+    });
+
+    it('shows the institution name and its icon', () => {
+        state.policy = { ...policy([]), institution_name: 'CH Vauclaire', icon: '/etc/plumed/logo.svg' };
+        state.icon = 'data:image/svg+xml;base64,PHN2Zy8+';
+        renderSidebar();
+        expect(screen.getByTestId('institution-name').textContent).toBe('CH Vauclaire');
+        expect(screen.getByAltText('CH Vauclaire').getAttribute('src')).toBe('data:image/svg+xml;base64,PHN2Zy8+');
+    });
+
+    it('hides only the author lines with hide_author_mention', () => {
+        state.policy = { ...policy([]), hide_author_mention: true };
+        renderSidebar();
+        expect(screen.queryByTestId('author-link')).toBeNull();
+        expect(screen.queryByTestId('interhop-link')).toBeNull();
+        expect(screen.queryByTestId('about-tab')).not.toBeNull();
     });
 });

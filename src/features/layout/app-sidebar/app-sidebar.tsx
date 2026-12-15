@@ -29,6 +29,7 @@ import { openBugReport, setBugReportOpen, useBugReportOpen } from '@/features/bu
 import { useTutorialProgress } from '@/features/tutorial/tutorial-progress';
 import { useMeetingRunning } from '@/features/meeting/hooks/use-meeting-running';
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { useAdminIcon } from '@/features/admin-policy/hooks/use-admin-icon';
 import { hidesRoute } from '@/features/admin-policy/admin-policy.helpers';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/tooltip';
 
@@ -129,22 +130,42 @@ export const AppSidebar = () => {
     const bugReportOpen = useBugReportOpen();
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
+    const policy = useAdminPolicy();
+    const adminIcon = useAdminIcon();
+    const institutionName = policy?.institution_name ?? null;
 
     return (
         <Sidebar className="bg-background border-border border-r overflow-hidden w-[15.5rem]">
             <SidebarHeader className="flex flex-col items-center justify-center gap-1 bg-background border-b border-border">
-                <img src={appIcon} alt="logo" className="w-16 h-16" />
-                <ExternalLink
-                    href={AUTHOR_URL}
-                    withIcon={false}
-                    className={HEADER_LINK_CLASS}
-                    data-testid="author-link"
-                >
-                    {t('by Olivier Cornelis')}
-                </ExternalLink>
-                <ExternalLink href={INTERHOP_URL} withIcon={false} className={clsx('-mt-1', HEADER_LINK_CLASS)}>
-                    {t('at InterHop.org')}
-                </ExternalLink>
+                {/* The administrator's icon is a data URL (SVG included): only ever an <img src>, never inline markup. */}
+                <img src={adminIcon ?? appIcon} alt={institutionName ?? 'logo'} className="w-16 h-16 object-contain" />
+                {institutionName != null && (
+                    <span className="text-sm font-semibold text-center" data-testid="institution-name">
+                        {institutionName}
+                    </span>
+                )}
+                {/* `hide_author_mention` hides these two lines only: the About page and its credits
+                    always stay, no policy key can hide them. */}
+                {policy?.hide_author_mention !== true && (
+                    <>
+                        <ExternalLink
+                            href={AUTHOR_URL}
+                            withIcon={false}
+                            className={HEADER_LINK_CLASS}
+                            data-testid="author-link"
+                        >
+                            {t('by Olivier Cornelis')}
+                        </ExternalLink>
+                        <ExternalLink
+                            href={INTERHOP_URL}
+                            withIcon={false}
+                            className={clsx('-mt-1', HEADER_LINK_CLASS)}
+                            data-testid="interhop-link"
+                        >
+                            {t('at InterHop.org')}
+                        </ExternalLink>
+                    </>
+                )}
             </SidebarHeader>
             <SidebarContent className="bg-background">
                 <SidebarGroup>

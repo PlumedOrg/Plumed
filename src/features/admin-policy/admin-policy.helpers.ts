@@ -36,6 +36,14 @@ export interface AdminPolicy {
     allow_non_plumed_models: boolean;
     /** Folder of the signed rules sets installed at launch, or null (locks the rules updates). */
     rules_folder: string | null;
+    /** Branding (locks nothing): the institution's name shown in the sidebar header, or null. */
+    institution_name: string | null;
+    /** Path of the institution's icon (read through `get_admin_icon`), or null. */
+    icon: string | null;
+    /** Primary color as `#rrggbb`, or null. */
+    primary_color: string | null;
+    /** Hides the sidebar header's author and InterHop lines (never the About page). */
+    hide_author_mention: boolean;
 }
 
 /** The route of each page a policy can hide. */
@@ -124,4 +132,40 @@ export const policyRestrictions = (policy: AdminPolicy): Restriction[] => {
     add(!policy.allow_local_api, 'The local transcription API is turned off.');
     add(!policy.allow_cli_import, 'Importing settings from the command line is turned off.');
     return restrictions;
+};
+
+/** Relative luminance of one sRGB channel (0 to 255), as WCAG defines it. */
+const channelLuminance = (value: number): number => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
+/** WCAG relative luminance of a `#rrggbb` color. */
+const luminance = (hex: string): number => {
+    const [r, g, b] = [1, 3, 5].map((start) => channelLuminance(parseInt(hex.slice(start, start + 2), 16)));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** WCAG contrast ratio of two luminances. */
+const contrast = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+/** Black or white, whichever reads better on the `#rrggbb` background (higher WCAG contrast). */
+export const contrastForeground = (hex: string): '#000000' | '#ffffff' => {
+    const background = luminance(hex);
+    return contrast(background, 0) >= contrast(background, 1) ? '#000000' : '#ffffff';
+};
+
+/** The branding the policy applies, as English sentences (translation keys), for the institutional mode card. */
+export const brandingApplied = (policy: AdminPolicy): string[] => {
+    const applied: string[] = [];
+    if (policy.icon != null) {
+        applied.push('custom icon');
+    }
+    if (policy.primary_color != null) {
+        applied.push('custom color');
+    }
+    if (policy.hide_author_mention) {
+        applied.push('author mention hidden');
+    }
+    return applied;
 };

@@ -36,6 +36,10 @@ const policy = (rulesFolder: string | null): AdminPolicy => ({
     model_folder: null,
     allow_non_plumed_models: false,
     rules_folder: rulesFolder,
+    institution_name: null,
+    icon: null,
+    primary_color: null,
+    hide_author_mention: false,
 });
 
 afterEach(() => {

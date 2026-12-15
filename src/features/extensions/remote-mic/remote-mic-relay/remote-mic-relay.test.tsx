@@ -31,6 +31,10 @@ const policy = (relay: string | null): AdminPolicy => ({
     model_folder: null,
     allow_non_plumed_models: false,
     rules_folder: null,
+    institution_name: null,
+    icon: null,
+    primary_color: null,
+    hide_author_mention: false,
 });
 
 const renderRelay = () =>

@@ -35,6 +35,10 @@ const OPEN: AdminPolicy = {
     model_folder: null,
     allow_non_plumed_models: false,
     rules_folder: null,
+    institution_name: null,
+    icon: null,
+    primary_color: null,
+    hide_author_mention: false,
 };
 
 const status = (overrides: Partial<AdminStatus>): AdminStatus => ({
@@ -104,5 +108,29 @@ describe('InstitutionModeCard', () => {
         render(<InstitutionModeCard />);
         expect(screen.getByText('Institutional mode')).toBeTruthy();
         expect(screen.getByTestId('institution-mode-preset')).toBeTruthy();
+    });
+
+    it('shows the institution name and the branding applied', () => {
+        state.status = status({ policy: 'applied' });
+        state.policy = {
+            ...OPEN,
+            institution_name: 'CH Vauclaire',
+            icon: '/etc/plumed/logo.png',
+            primary_color: '#1e3a8a',
+            hide_author_mention: true,
+        };
+        render(<InstitutionModeCard />);
+        expect(screen.getByTestId('institution-mode-name').textContent).toContain('CH Vauclaire');
+        expect(screen.getByTestId('institution-mode-branding').textContent).toBe(
+            'Branding: custom icon, custom color, author mention hidden'
+        );
+    });
+
+    it('shows no branding line without branding', () => {
+        state.status = status({ policy: 'applied' });
+        state.policy = OPEN;
+        render(<InstitutionModeCard />);
+        expect(screen.queryByTestId('institution-mode-name')).toBeNull();
+        expect(screen.queryByTestId('institution-mode-branding')).toBeNull();
     });
 });

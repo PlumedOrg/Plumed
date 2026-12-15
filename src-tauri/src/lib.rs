@@ -502,6 +502,7 @@ pub fn run() {
             get_all_settings,
             get_setting_defaults,
             get_admin_policy,
+            get_admin_icon,
             get_admin_status,
             reset_settings,
             set_show_in_dock,

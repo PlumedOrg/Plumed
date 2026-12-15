@@ -8,7 +8,7 @@
 //! which speech model runs (`model_folder`) and which rules sets are
 //! installed (`rules_folder`).
 
-use super::admin::{machine_dir, read_trusted, AdminFileError};
+use super::admin::{check_trusted, machine_dir, read_trusted, AdminFileError};
 use crate::app_update::UpdateChannel;
 use crate::settings::{self, AppSettings};
 use log::{error, warn};
@@ -99,6 +99,21 @@ pub struct Policy {
     /// online rules check and the user's offline install are locked.
     #[serde(default)]
     pub rules_folder: Option<String>,
+    /// Branding (locks nothing): the institution's name, shown in the
+    /// sidebar header and Settings > General. Trimmed, 1 to 80 characters.
+    #[serde(default)]
+    pub institution_name: Option<String>,
+    /// Branding: absolute path of a PNG, JPEG, WebP or SVG replacing the
+    /// sidebar logo, served by `get_admin_icon` ([`admin_icon`]).
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// Branding: the interface's primary color, `#rrggbb`.
+    #[serde(default)]
+    pub primary_color: Option<String>,
+    /// Branding: hide the author and InterHop lines of the sidebar header.
+    /// The About page and the credits always stay, whatever the policy says.
+    #[serde(default)]
+    pub hide_author_mention: bool,
 }
 
 fn allowed() -> bool {
@@ -124,6 +139,10 @@ impl Default for Policy {
             model_folder: None,
             allow_non_plumed_models: false,
             rules_folder: None,
+            institution_name: None,
+            icon: None,
+            primary_color: None,
+            hide_author_mention: false,
         }
     }
 }
@@ -288,7 +307,117 @@ pub fn parse(content: &str) -> Result<Policy, String> {
             }
         }
     }
+    if let Some(name) = &policy.institution_name {
+        policy.institution_name = Some(institution_name(name)?);
+    }
+    if let Some(icon) = &policy.icon {
+        if !std::path::Path::new(icon).is_absolute() {
+            return Err("icon: must be an absolute path".to_owned());
+        }
+        if icon_mime(icon).is_none() {
+            return Err("icon: must be a .png, .jpg, .jpeg, .webp or .svg file".to_owned());
+        }
+    }
+    if let Some(color) = &policy.primary_color {
+        let hex = color.strip_prefix('#').unwrap_or_default();
+        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("primary_color: must be #rrggbb".to_owned());
+        }
+    }
     Ok(policy)
+}
+
+/// The institution's name, trimmed: 1 to 80 characters, no control or bidi
+/// character.
+fn institution_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    match name.chars().count() {
+        0 => Err("institution_name: must not be empty".to_owned()),
+        81.. => Err("institution_name: at most 80 characters".to_owned()),
+        _ if crate::utils::user_text::has_unsafe_chars(name) => {
+            Err("institution_name: control or bidi characters are not allowed".to_owned())
+        }
+        _ => Ok(name.to_owned()),
+    }
+}
+
+/// Largest icon file accepted.
+const MAX_ICON_SIZE: u64 = 1024 * 1024;
+
+/// The MIME type of an icon, from its extension.
+fn icon_mime(path: &str) -> Option<&'static str> {
+    let extension = std::path::Path::new(path)
+        .extension()?
+        .to_str()?
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "svg" => Some("image/svg+xml"),
+        _ => None,
+    }
+}
+
+/// Whether `bytes` look like an image of type `mime`: magic bytes for PNG,
+/// JPEG and WebP, an `<svg` or `<?xml` start (after a BOM and whitespace)
+/// for SVG.
+fn icon_bytes_valid(mime: &str, bytes: &[u8]) -> bool {
+    match mime {
+        "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
+        "image/webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+        "image/svg+xml" => {
+            let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+            let start = text.trim_ascii_start();
+            start.starts_with(b"<svg") || start.starts_with(b"<?xml")
+        }
+        _ => false,
+    }
+}
+
+fn data_url(mime: &str, bytes: &[u8]) -> String {
+    use base64::Engine;
+    format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )
+}
+
+/// Reads the icon an `icon` path names: the file must be the administrator's
+/// (same trust check as `policy.json`), at most 1 MiB, and look like its
+/// extension says.
+fn read_icon(path: &str) -> Result<String, String> {
+    let mime = icon_mime(path).ok_or("unsupported extension")?;
+    let path = std::path::Path::new(path);
+    check_trusted(path)?;
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if size > MAX_ICON_SIZE {
+        return Err(format!("{size} bytes, at most {MAX_ICON_SIZE}"));
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    if !icon_bytes_valid(mime, &bytes) {
+        return Err(format!("not a valid {mime} file"));
+    }
+    Ok(data_url(mime, &bytes))
+}
+
+/// The administrator's icon as a data URL, read once per run. A missing,
+/// untrusted or invalid file is logged and gives `None` (the Plumed logo
+/// stays): only a bad path makes the policy unparsable.
+pub fn admin_icon() -> Option<&'static str> {
+    static ICON: OnceLock<Option<String>> = OnceLock::new();
+    ICON.get_or_init(|| {
+        let path = current().icon.as_deref()?;
+        match read_icon(path) {
+            Ok(url) => Some(url),
+            Err(e) => {
+                warn!("Administrator policy: icon {path} ignored: {e}");
+                None
+            }
+        }
+    })
+    .as_deref()
 }
 
 /// An update mirror as a base URL without a trailing slash: https (http
@@ -587,5 +716,118 @@ mod tests {
         ] {
             assert!(!p.allows(f));
         }
+    }
+
+    #[test]
+    fn branding_keys_parse_and_lock_nothing() {
+        let icon = std::env::temp_dir().join("logo.PNG");
+        let p = parse(
+            &serde_json::json!({
+                "institution_name": "  CH de Vauclaire ",
+                "icon": icon,
+                "primary_color": "#1A2b3C",
+                "hide_author_mention": true,
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(p.institution_name.as_deref(), Some("CH de Vauclaire"));
+        assert_eq!(p.icon.as_deref(), icon.to_str());
+        assert_eq!(p.primary_color.as_deref(), Some("#1A2b3C"));
+        assert!(p.hide_author_mention);
+        assert!(p.allows(Feature::Telemetry) && p.allows(Feature::PhoneMic));
+        let empty = parse("{}").unwrap();
+        assert_eq!(empty.institution_name, None);
+        assert_eq!(empty.icon, None);
+        assert_eq!(empty.primary_color, None);
+        assert!(!empty.hide_author_mention);
+        let strictest = Policy::strictest();
+        assert!(strictest.institution_name.is_none() && strictest.icon.is_none());
+        assert!(strictest.primary_color.is_none() && !strictest.hide_author_mention);
+    }
+
+    #[test]
+    fn bad_branding_values_make_the_policy_unparsable() {
+        let icon =
+            |name: &str| serde_json::json!({ "icon": std::env::temp_dir().join(name) }).to_string();
+        assert_eq!(
+            parse(r#"{"icon": "logo.png"}"#).unwrap_err(),
+            "icon: must be an absolute path"
+        );
+        assert!(parse(&icon("logo.gif")).unwrap_err().starts_with("icon:"));
+        assert!(parse(&icon("logo")).unwrap_err().starts_with("icon:"));
+        for color in ["1a2b3c", "#1a2b3", "#1a2b3c4", "#1a2b3g", "red", "#１a2b3c"] {
+            let json = serde_json::json!({ "primary_color": color }).to_string();
+            assert_eq!(
+                parse(&json).unwrap_err(),
+                "primary_color: must be #rrggbb",
+                "{color}"
+            );
+        }
+        for name in ["", "   ", &"a".repeat(81), "CH\u{7}", "CH\u{202e}lit"] {
+            let json = serde_json::json!({ "institution_name": name }).to_string();
+            assert!(
+                parse(&json).unwrap_err().starts_with("institution_name:"),
+                "{name:?}"
+            );
+        }
+        let longest = serde_json::json!({ "institution_name": "é".repeat(80) }).to_string();
+        assert!(parse(&longest).is_ok());
+    }
+
+    #[test]
+    fn icon_types_come_from_the_extension() {
+        assert_eq!(icon_mime("/a/logo.png"), Some("image/png"));
+        assert_eq!(icon_mime("/a/logo.JPG"), Some("image/jpeg"));
+        assert_eq!(icon_mime("/a/logo.jpeg"), Some("image/jpeg"));
+        assert_eq!(icon_mime("/a/logo.webp"), Some("image/webp"));
+        assert_eq!(icon_mime("/a/logo.svg"), Some("image/svg+xml"));
+        assert_eq!(icon_mime("/a/logo.svgz"), None);
+        assert_eq!(icon_mime("/a/png"), None);
+    }
+
+    #[test]
+    fn icon_bytes_must_match_their_type() {
+        assert!(icon_bytes_valid("image/png", b"\x89PNG\r\n\x1a\nrest"));
+        assert!(!icon_bytes_valid("image/png", b"\xff\xd8\xff"));
+        assert!(icon_bytes_valid("image/jpeg", b"\xff\xd8\xff\xe0"));
+        assert!(!icon_bytes_valid("image/jpeg", b"\xff\xd8"));
+        assert!(icon_bytes_valid("image/webp", b"RIFF\x10\0\0\0WEBPVP8 "));
+        assert!(!icon_bytes_valid("image/webp", b"RIFF\x10\0\0\0WAVE"));
+        assert!(!icon_bytes_valid("image/webp", b"RIFF"));
+        assert!(icon_bytes_valid("image/svg+xml", b"<svg xmlns='x'/>"));
+        assert!(icon_bytes_valid(
+            "image/svg+xml",
+            b"\xef\xbb\xbf \n\t<?xml version='1.0'?><svg/>"
+        ));
+        assert!(!icon_bytes_valid("image/svg+xml", b"<html><svg/></html>"));
+        assert!(!icon_bytes_valid("image/gif", b"GIF89a"));
+    }
+
+    #[test]
+    fn icons_become_data_urls() {
+        assert_eq!(
+            data_url("image/png", b"\x89PNG"),
+            "data:image/png;base64,iVBORw=="
+        );
+        assert_eq!(
+            data_url("image/svg+xml", b"<svg/>"),
+            "data:image/svg+xml;base64,PHN2Zy8+"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_user_owned_icon_is_refused() {
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("plumed-icon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("logo.png");
+        std::fs::write(&path, b"\x89PNG\r\n\x1a\n").unwrap();
+        assert!(read_icon(path.to_str().unwrap()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

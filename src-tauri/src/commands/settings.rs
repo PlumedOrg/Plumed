@@ -22,6 +22,13 @@ pub fn get_admin_policy() -> crate::admin::policy::Policy {
     crate::admin::policy::current().clone()
 }
 
+/// Plumed fork: the administrator's icon (policy key `icon`) as a data URL,
+/// `None` without one or when the file was refused (logged).
+#[command]
+pub fn get_admin_icon() -> Option<String> {
+    crate::admin::policy::admin_icon().map(str::to_owned)
+}
+
 /// Plumed fork: whether this computer is managed by an administrator, shown
 /// in Settings > General.
 #[derive(Serialize)]

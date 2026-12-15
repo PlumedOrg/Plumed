@@ -75,9 +75,33 @@ Tous les champs sont facultatifs ; un champ absent ne verrouille rien.
 | `allow_non_plumed_models` | `true` : accepte aussi dans `model_folder` un modèle qui n'est pas un des modèles de Plumed (seule la présence des cinq fichiers est vérifiée). Désactivé par défaut. |
 | `rules_folder` | Chemin complet d'un dossier contenant les règles médicales et de dictée à installer, par exemple `"C:\\ProgramData\\Plumed\\regles"` ou `"/opt/plumed/regles"`. Placez-y les fichiers publiés sur GitHub dans les versions `medical-data` et/ou `dictation-rules` (le manifeste, sa signature `.minisig` et les fichiers de données, compressés en `.gz` ou non), tels quels, sans sous-dossier. Le dossier et chaque fichier doivent appartenir à l'administrateur (mêmes règles que `policy.json`) ; un fichier qui ne lui appartient pas est ignoré. Seules les règles signées par Plumed sont acceptées, avec les mêmes vérifications qu'une mise à jour en ligne. À chaque démarrage, Plumed les installe si elles sont plus récentes que celles qu'il utilise : des règles intégrées à une version plus récente de Plumed restent donc utilisées. La vérification en ligne des mises à jour des règles est désactivée et l'utilisateur ne peut plus installer de règles hors ligne. |
 
-Une politique ne fait que désactiver, à une exception près (`health_endpoint`, qui ajoute une adresse à une API locale déjà activée) : elle ne peut rien activer d'autre. Elle peut en revanche imposer le serveur auquel se connecte une fonctionnalité autorisée (`phone_mic_relay`, `update_mirror`) le modèle de reconnaissance vocale utilisé (`model_folder`) et les règles installées (`rules_folder`). Un fichier illisible (JSON invalide, champ inconnu, plus de 10 Mo, encodage autre que UTF-8) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
+Une politique ne fait que désactiver, à une exception près (`health_endpoint`, qui ajoute une adresse à une API locale déjà activée) : elle ne peut rien activer d'autre. Elle peut en revanche imposer le serveur auquel se connecte une fonctionnalité autorisée (`phone_mic_relay`, `update_mirror`) le modèle de reconnaissance vocale utilisé (`model_folder`) et les règles installées (`rules_folder`). Les champs de personnalisation (voir plus bas) ne changent que l'apparence. Un fichier illisible (JSON invalide, champ inconnu, plus de 10 Mo, encodage autre que UTF-8) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
 
 Chaque utilisateur voit dans Paramètres > Général si Plumed est en **mode institutionnel** (une politique ou des réglages prédéfinis de l'administrateur s'appliquent) ou en **mode personnel**, avec la liste de ce que la politique impose et le dossier de l'administrateur. Un fichier illisible y est signalé (avec le conseil de contacter le service informatique), de même qu'un fichier ignoré parce qu'il n'appartient pas à l'administrateur.
+
+## Personnalisation (branding)
+
+Quatre champs facultatifs de `policy.json` adaptent l'apparence de Plumed à votre établissement. Ils ne verrouillent rien et peuvent s'ajouter aux champs ci-dessus.
+
+```json
+{
+  "institution_name": "Centre hospitalier de Exemple",
+  "icon": "/etc/plumed/logo.png",
+  "primary_color": "#1e3a8a",
+  "hide_author_mention": false
+}
+```
+
+| Champ | Effet |
+| --- | --- |
+| `institution_name` | Nom de l'établissement (80 caractères au plus), affiché en haut de la barre latérale, sous le logo, et dans Paramètres > Général. |
+| `icon` | Chemin complet d'une image PNG, JPEG, WebP ou SVG (d'après son extension), par exemple `"C:\\ProgramData\\Plumed\\logo.png"` ou `"/etc/plumed/logo.svg"`, affichée à la place du logo de Plumed en haut de la barre latérale. Le fichier doit appartenir à l'administrateur (mêmes règles que `policy.json`) et ne pas dépasser 1 Mo. Une image refusée (fichier absent, trop gros, qui n'est pas une image du type annoncé) laisse le logo de Plumed et la raison est écrite dans le journal. |
+| `primary_color` | Couleur principale au format `#rrggbb`, par exemple `"#1e3a8a"`. Le texte posé sur cette couleur passe en noir ou en blanc, selon ce qui se lit le mieux. |
+| `hide_author_mention` | `true` : masque les deux lignes sous le logo qui mentionnent l'auteur de Plumed et le soutien d'InterHop. La page « À propos » et les remerciements restent toujours visibles. |
+
+Un chemin d'image qui n'est pas complet, une extension non prise en charge, une couleur ou un nom invalide rendent le fichier illisible, comme un champ inconnu (voir plus haut).
+
+Une demande, si vous le permettez : gardez si possible la mention de l'auteur. Plumed est gratuit et développé par Olivier Cornelis, interne en psychiatrie, sur son temps libre, sans service marketing ni budget de communication. Ces deux lignes discrètes sont la seule visibilité qu'il a auprès des personnes qui utilisent Plumed chaque jour, et c'est souvent par elles que des collègues découvrent le projet. Si votre établissement a vraiment besoin de les masquer, `hide_author_mention` est là pour ça, et la page « À propos » reste de toute façon accessible.
 
 ## Dictaphone Philips SpeechMike (Windows)
 

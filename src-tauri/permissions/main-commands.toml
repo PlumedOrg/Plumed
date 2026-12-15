@@ -34,6 +34,7 @@ permissions = [
     "allow-get-all-settings",
     "allow-get-setting-defaults",
     "allow-get-admin-policy",
+    "allow-get-admin-icon",
     "allow-get-admin-status",
     "allow-reset-settings",
     "allow-set-show-in-dock",
