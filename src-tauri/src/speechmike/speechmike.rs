@@ -6,10 +6,25 @@
 // handler as the keyboard shortcuts.
 // TODO: never tried with a real SpeechMike, only unit tested and compiled for Windows.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::AppHandle;
 
+/// Set while the user (setting `speechmike_enabled`) or the administrator policy
+/// turned the SpeechMike off. It is also the stop flag of the device service, so
+/// turning it off releases the device within a second.
+static OFF: AtomicBool = AtomicBool::new(false);
+
+/// Turns the SpeechMike on or off, live.
+pub fn set_enabled(enabled: bool) {
+    OFF.store(!enabled, Ordering::SeqCst);
+}
+
 /// Starts watching for a SpeechMike on a background thread. No-op outside Windows.
+/// The thread runs even while the setting is off, so it can be turned on live.
 pub fn init(app: &AppHandle) {
+    // Already off when the administrator policy forbids it (`Policy::enforce`).
+    set_enabled(crate::settings::load_settings(app).speechmike_enabled);
     #[cfg(target_os = "windows")]
     {
         let app = app.clone();
@@ -26,7 +41,7 @@ pub fn init(app: &AppHandle) {
 
 #[cfg(target_os = "windows")]
 mod runtime {
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
     use std::thread;
     use std::time::Duration;
 
@@ -41,9 +56,8 @@ mod runtime {
     };
 
     const RESTART_DELAY: Duration = Duration::from_secs(5);
-
-    /// Never set: the thread lives as long as the app.
-    static STOP: AtomicBool = AtomicBool::new(false);
+    /// How often a turned off SpeechMike checks whether it was turned back on.
+    const OFF_POLL: Duration = Duration::from_secs(1);
 
     struct Runtime<'a> {
         app: &'a AppHandle,
@@ -62,8 +76,16 @@ mod runtime {
             owns_recording: false,
         };
         loop {
-            let result = windows::run_service(&STOP, |event| runtime.on_event(event));
+            if super::OFF.load(Ordering::SeqCst) {
+                thread::sleep(OFF_POLL);
+                continue;
+            }
+            let result = windows::run_service(&super::OFF, |event| runtime.on_event(event));
             runtime.disarm();
+            if super::OFF.load(Ordering::SeqCst) {
+                log::info!("SpeechMike: turned off");
+                continue;
+            }
             if let Err(error) = result {
                 log::warn!("SpeechMike: {error}, retrying in 5 s");
             }

@@ -8,6 +8,7 @@ const OPEN: AdminPolicy = {
     allow_local_api: true,
     allow_medical_data_updates: true,
     allow_cli_import: true,
+    allow_speechmike: true,
     hidden_pages: [],
     hidden_settings_tabs: [],
     health_endpoint: false,

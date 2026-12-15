@@ -60,6 +60,10 @@ pub struct Policy {
     pub allow_medical_data_updates: bool,
     #[serde(default = "allowed")]
     pub allow_cli_import: bool,
+    /// Watch for a Philips SpeechMike (Windows). Off when another dictation
+    /// program (Dragon, SpeechExec) already handles its buttons.
+    #[serde(default = "allowed")]
+    pub allow_speechmike: bool,
     #[serde(default)]
     pub hidden_pages: Vec<Page>,
     #[serde(default)]
@@ -85,6 +89,7 @@ impl Default for Policy {
             allow_local_api: true,
             allow_medical_data_updates: true,
             allow_cli_import: true,
+            allow_speechmike: true,
             hidden_pages: Vec::new(),
             hidden_settings_tabs: Vec::new(),
             health_endpoint: false,
@@ -100,6 +105,7 @@ pub enum Feature {
     LocalApi,
     MedicalDataUpdates,
     CliImport,
+    SpeechMike,
 }
 
 impl Policy {
@@ -112,6 +118,7 @@ impl Policy {
             allow_local_api: false,
             allow_medical_data_updates: false,
             allow_cli_import: false,
+            allow_speechmike: false,
             ..Self::default()
         }
     }
@@ -123,6 +130,7 @@ impl Policy {
             Feature::LocalApi => self.allow_local_api,
             Feature::MedicalDataUpdates => self.allow_medical_data_updates,
             Feature::CliImport => self.allow_cli_import,
+            Feature::SpeechMike => self.allow_speechmike,
         }
     }
 
@@ -159,6 +167,7 @@ impl Policy {
             settings.block_cli_import,
             settings.app_update_channel,
             settings.app_update_channel_asked,
+            settings.speechmike_enabled,
         );
         if !self.allow_telemetry {
             settings.telemetry_enabled = false;
@@ -177,6 +186,9 @@ impl Policy {
         if !self.allow_cli_import {
             settings.block_cli_import = true;
         }
+        if !self.allow_speechmike {
+            settings.speechmike_enabled = false;
+        }
         if let Some(channel) = self.app_update_channel {
             settings.app_update_channel = channel;
             settings.app_update_channel_asked = true;
@@ -192,6 +204,7 @@ impl Policy {
                 settings.block_cli_import,
                 settings.app_update_channel,
                 settings.app_update_channel_asked,
+                settings.speechmike_enabled,
             )
     }
 }
@@ -276,13 +289,14 @@ mod tests {
                 "allow_medical_data_updates": false, "allow_cli_import": false,
                 "hidden_pages": ["meeting", "tutorial"],
                 "hidden_settings_tabs": ["import-export", "logs"],
-                "health_endpoint": true}"#,
+                "health_endpoint": true, "allow_speechmike": false}"#,
         )
         .unwrap();
         assert_eq!(p.app_update_channel, Some(UpdateChannel::Disabled));
         assert!(!p.allows(Feature::PhoneMic) && p.allows(Feature::LocalApi));
         assert!(p.hides(Page::Meeting) && !p.hides(Page::Corrections));
         assert!(p.health_endpoint);
+        assert!(!p.allow_speechmike);
         assert_eq!(
             p.hidden_settings_tabs,
             vec![SettingsTab::ImportExport, SettingsTab::Logs]
@@ -349,6 +363,7 @@ mod tests {
             Feature::LocalApi,
             Feature::MedicalDataUpdates,
             Feature::CliImport,
+            Feature::SpeechMike,
         ] {
             assert!(!p.allows(f));
         }

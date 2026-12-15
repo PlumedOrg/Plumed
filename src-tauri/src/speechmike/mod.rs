@@ -8,4 +8,4 @@ mod types;
 #[cfg(target_os = "windows")]
 mod windows;
 
-pub use speechmike::init;
+pub use speechmike::{init, set_enabled};

@@ -4,7 +4,7 @@ import { Page } from '@/components/page';
 import { OverlaySettings } from './overlay-settings/overlay-settings';
 import { StartOnBootSettings } from './start-on-boot-settings/start-on-boot-settings';
 import { DockSettings } from './dock-settings/dock-settings';
-import { isMac } from '@/utils/os';
+import { isMac, isWindows } from '@/utils/os';
 import { CopyToClipboardSettings } from './copy-to-clipboard-settings/copy-to-clipboard-settings';
 import { PasteMethodSettings } from './paste-method-settings/paste-method-settings';
 import { AutoInsertSettings } from './auto-insert-settings/auto-insert-settings';
@@ -19,6 +19,7 @@ import { RecordModeSettings } from '@/features/settings/system/record-mode-setti
 import { LogLevelSettings } from './log-level-settings/log-level-settings';
 import { KeepRecordingsSettings } from './keep-recordings-settings/keep-recordings-settings';
 import { ShortenPausesSettings } from './shorten-pauses-settings/shorten-pauses-settings';
+import { SpeechMikeSettings } from './speechmike-settings/speechmike-settings';
 import { ShortDictationContextSettings } from './short-dictation-context-settings/short-dictation-context-settings';
 import { SlowDownAudioSettings } from './slow-down-audio-settings/slow-down-audio-settings';
 import { BlockCliImportSettings } from './block-cli-import-settings/block-cli-import-settings';
@@ -116,6 +117,12 @@ export const System = () => {
                             <AutoInsertSettings />
                             <SettingsUI.Separator />
                             <StartOnBootSettings />
+                            {isWindows && policy?.allow_speechmike !== false && (
+                                <>
+                                    <SettingsUI.Separator />
+                                    <SpeechMikeSettings />
+                                </>
+                            )}
                             {isMac && (
                                 <>
                                     <SettingsUI.Separator />

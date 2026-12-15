@@ -134,6 +134,7 @@ fn toml(settings: &AppSettings, facts: &Facts) -> String {
         u64::from(settings.audio_speed_percent),
     );
     t.bool("shorten_pauses", settings.shorten_pauses);
+    t.bool("speechmike_enabled", settings.speechmike_enabled);
     t.bool("persist_history", settings.persist_history);
     t.bool("keep_recordings", settings.keep_recordings);
     t.string("log_level", &settings.log_level);

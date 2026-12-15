@@ -24,6 +24,7 @@ export interface AdminPolicy {
     allow_local_api: boolean;
     allow_medical_data_updates: boolean;
     allow_cli_import: boolean;
+    allow_speechmike: boolean;
     hidden_pages: AdminPage[];
     hidden_settings_tabs: AdminSettingsTab[];
     health_endpoint: boolean;

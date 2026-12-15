@@ -119,6 +119,11 @@ pub struct AppSettings {
     // (`admin::preset`), so each version of the preset is applied once per
     // user. Never exported.
     pub admin_preset_applied: String,
+    // Plumed fork: watch for a Philips SpeechMike and act on its buttons
+    // (`speechmike`, Windows only), on by default. Turned off when another
+    // dictation program (Dragon, SpeechExec) already handles them. Never
+    // exported (depends on the computer).
+    pub speechmike_enabled: bool,
     // Plumed fork: the Tutorial page. `tutorial_opened` makes it the landing
     // page on the first launch only; `tutorial_completed` is set by "J'ai
     // terminé le tutoriel" and is the one boolean the opt-in usage statistics
@@ -251,6 +256,7 @@ impl Default for AppSettings {
             app_update_channel_asked: false,
             app_update_skipped_version: String::new(),
             admin_preset_applied: String::new(),
+            speechmike_enabled: true,
             tutorial_opened: false,
             tutorial_completed: false,
             local_api_enabled: false,
@@ -329,6 +335,15 @@ mod tests {
         assert!(old.shorten_pauses);
         let off: AppSettings = serde_json::from_str(r#"{"shorten_pauses":false}"#).unwrap();
         assert!(!off.shorten_pauses);
+    }
+
+    #[test]
+    fn the_speechmike_is_watched_unless_turned_off() {
+        assert!(AppSettings::default().speechmike_enabled);
+        let old: AppSettings = serde_json::from_str(r#"{"sound_volume":42}"#).unwrap();
+        assert!(old.speechmike_enabled);
+        let off: AppSettings = serde_json::from_str(r#"{"speechmike_enabled":false}"#).unwrap();
+        assert!(!off.speechmike_enabled);
     }
 
     #[test]

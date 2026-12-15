@@ -65,6 +65,7 @@ Tous les champs sont facultatifs ; un champ absent ne verrouille rien.
 | `allow_local_api` | `false` : API de transcription locale désactivée. |
 | `allow_medical_data_updates` | `false` : aucune vérification en ligne des mises à jour des règles médicales. L'installation hors ligne de fichiers de règles reste possible, pour que le service informatique puisse les distribuer. |
 | `allow_cli_import` | `false` : la commande `plumed import` reste bloquée. |
+| `allow_speechmike` | `false` : les boutons du SpeechMike sont ignorés et leur interrupteur disparaît des paramètres (Windows). |
 | `hidden_pages` | Pages masquées parmi `"tutorial"`, `"meeting"` (Réunion) et `"corrections"`. Dicter, les paramètres et « Signaler un bug » restent toujours accessibles. |
 | `hidden_settings_tabs` | Onglets des paramètres masqués parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"about"` et `"logs"`. L'onglet Général reste toujours visible. |
 | `health_endpoint` | `true` : l'API de transcription locale, si l'utilisateur l'a activée, répond aussi à `GET /api/health` sans clé, pour un outil de supervision (voir [API locale](/docs/fonctionnalites/api-locale/)). Désactivé par défaut : sans clé, n'importe quelle page web ouverte sur l'ordinateur pourrait sinon s'en servir pour savoir que Plumed y est installé. |
@@ -80,6 +81,8 @@ Sous Windows, Plumed reconnaît les boutons du Philips SpeechMike Premium Air (S
 - **F2** colle de nouveau la dernière transcription.
 
 Le dictaphone peut être branché avant ou après le lancement de Plumed : Plumed le cherche toutes les 5 secondes. Les boutons sont ignorés pendant que vous modifiez un raccourci dans les paramètres.
+
+Si un autre logiciel (Dragon, SpeechExec) utilise déjà ces boutons, désactivez « Boutons du Philips SpeechMike » dans Paramètres > Général. L'administrateur peut aussi les couper pour tout le monde avec `"allow_speechmike": false` dans `policy.json`.
 
 Le SpeechMike doit être dans son mode d'événements par défaut (mode 0). Dragon ou SpeechExec peuvent le changer : si les boutons ne font rien, remettez ce mode avec l'outil de configuration de Philips, puis consultez le journal de Plumed (Paramètres > Logs), qui l'indique.
 

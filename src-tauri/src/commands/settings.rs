@@ -121,6 +121,18 @@ pub fn set_block_cli_import(app: AppHandle, enabled: bool) -> Result<(), String>
     crate::settings::save_settings(&app, &s)
 }
 
+/// Plumed fork: watch for a Philips SpeechMike (Windows), applied live.
+#[command]
+pub fn set_speechmike_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::SpeechMike, enabled)?;
+    let mut s = crate::settings::load_settings(&app);
+    s.speechmike_enabled = enabled;
+    crate::settings::save_settings(&app, &s)?;
+    crate::speechmike::set_enabled(enabled);
+    Ok(())
+}
+
 /// Plumed fork: "shorten long pauses" switch.
 #[command]
 pub fn set_shorten_pauses(app: AppHandle, enabled: bool) -> Result<(), String> {
