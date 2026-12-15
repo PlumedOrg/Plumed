@@ -142,6 +142,7 @@ describe('AppSidebar administrator policy', () => {
         hidden_pages: hidden,
         hidden_settings_tabs: [],
         health_endpoint: false,
+        phone_mic_relay: null,
     });
 
     it('shows every page when no policy hides one', () => {

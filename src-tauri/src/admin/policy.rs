@@ -2,9 +2,9 @@
 //! (defaults a user can change), a policy is enforced by the backend: a
 //! forbidden feature stays off whatever the settings file or a command says,
 //! the update channel can be pinned, and pages or settings tabs hidden. It
-//! only ever turns things off: it cannot enable a feature nor set an address,
-//! the one exception being `health_endpoint`, which adds a route to the local
-//! API the user turned on.
+//! never turns a feature on, the one exception being `health_endpoint`,
+//! which adds a route to the local API the user turned on. It can impose
+//! where an allowed feature connects (`phone_mic_relay`).
 
 use super::admin::{machine_dir, read_trusted, AdminFileError};
 use crate::app_update::UpdateChannel;
@@ -73,6 +73,11 @@ pub struct Policy {
     /// Plumed) and in the strictest policy.
     #[serde(default)]
     pub health_endpoint: bool,
+    /// PhoneMic relay every user must use (an origin, normalized by
+    /// `parse`), for an institution running its own. PhoneMic itself stays
+    /// off until the user turns it on (or `allow_phone_mic` forbids it).
+    #[serde(default)]
+    pub phone_mic_relay: Option<String>,
 }
 
 fn allowed() -> bool {
@@ -93,6 +98,7 @@ impl Default for Policy {
             hidden_pages: Vec::new(),
             hidden_settings_tabs: Vec::new(),
             health_endpoint: false,
+            phone_mic_relay: None,
         }
     }
 }
@@ -154,6 +160,15 @@ impl Policy {
         }
     }
 
+    /// Refuses another PhoneMic relay than the imposed one (`origin` is
+    /// normalized by `origin_of`).
+    pub fn check_relay(&self, origin: &str) -> Result<(), String> {
+        match &self.phone_mic_relay {
+            Some(imposed) if imposed != origin => Err(LOCKED.to_string()),
+            _ => Ok(()),
+        }
+    }
+
     /// Brings `settings` in line with the policy, the questions about locked
     /// features counting as answered. Returns whether anything changed.
     pub fn enforce(&self, settings: &mut AppSettings) -> bool {
@@ -168,6 +183,7 @@ impl Policy {
             settings.app_update_channel,
             settings.app_update_channel_asked,
             settings.speechmike_enabled,
+            settings.remote_mic_url.clone(),
         );
         if !self.allow_telemetry {
             settings.telemetry_enabled = false;
@@ -193,6 +209,9 @@ impl Policy {
             settings.app_update_channel = channel;
             settings.app_update_channel_asked = true;
         }
+        if let Some(relay) = &self.phone_mic_relay {
+            settings.remote_mic_url = relay.clone();
+        }
         before
             != (
                 settings.telemetry_enabled,
@@ -205,6 +224,7 @@ impl Policy {
                 settings.app_update_channel,
                 settings.app_update_channel_asked,
                 settings.speechmike_enabled,
+                settings.remote_mic_url.clone(),
             )
     }
 }
@@ -212,7 +232,13 @@ impl Policy {
 /// Parses the administrator's file. Unknown keys and values are errors, so
 /// a typo never silently leaves a feature allowed.
 pub fn parse(content: &str) -> Result<Policy, String> {
-    serde_json::from_str(content).map_err(|e| e.to_string())
+    let mut policy: Policy = serde_json::from_str(content).map_err(|e| e.to_string())?;
+    if let Some(relay) = &policy.phone_mic_relay {
+        let origin = crate::remote_mic::client::origin_of(relay)
+            .map_err(|e| format!("phone_mic_relay: {e}"))?;
+        policy.phone_mic_relay = Some(origin);
+    }
+    Ok(policy)
 }
 
 /// The policy of this computer, read once per run. A file a user could have
@@ -295,7 +321,8 @@ mod tests {
                 "allow_medical_data_updates": false, "allow_cli_import": false,
                 "hidden_pages": ["meeting", "tutorial"],
                 "hidden_settings_tabs": ["import-export", "logs"],
-                "health_endpoint": true, "allow_speechmike": false}"#,
+                "health_endpoint": true, "allow_speechmike": false,
+                "phone_mic_relay": "https://relay.example.org/"}"#,
         )
         .unwrap();
         assert_eq!(p.app_update_channel, Some(UpdateChannel::Disabled));
@@ -303,6 +330,10 @@ mod tests {
         assert!(p.hides(Page::Meeting) && !p.hides(Page::Corrections));
         assert!(p.health_endpoint);
         assert!(!p.allow_speechmike);
+        assert_eq!(
+            p.phone_mic_relay.as_deref(),
+            Some("https://relay.example.org")
+        );
         assert_eq!(
             p.hidden_settings_tabs,
             vec![SettingsTab::ImportExport, SettingsTab::Logs]
@@ -355,6 +386,22 @@ mod tests {
         assert_eq!(p.check_channel(UpdateChannel::Stable), Ok(()));
         assert!(p.check_channel(UpdateChannel::Beta).is_err());
         assert_eq!(Policy::default().check_channel(UpdateChannel::Beta), Ok(()));
+    }
+
+    #[test]
+    fn an_imposed_relay_must_be_https_and_wins_over_the_settings() {
+        assert!(parse(r#"{"phone_mic_relay": "http://relay.example.org"}"#).is_err());
+        assert!(parse(r#"{"phone_mic_relay": "not a url"}"#).is_err());
+        let p = parse(r#"{"phone_mic_relay": "https://relay.example.org/path"}"#).unwrap();
+        let mut s = AppSettings::default();
+        assert!(p.enforce(&mut s));
+        assert_eq!(s.remote_mic_url, "https://relay.example.org");
+        assert!(!p.enforce(&mut s));
+        assert!(p.check_relay("https://relay.example.org").is_ok());
+        assert!(p.check_relay("https://turn.plumed.fr").is_err());
+        assert!(Policy::default()
+            .check_relay("https://turn.plumed.fr")
+            .is_ok());
     }
 
     #[test]

@@ -157,6 +157,7 @@ pub fn set_short_dictation_context(app: AppHandle, enabled: bool) -> Result<(), 
 #[command]
 pub fn set_remote_mic_url(app: AppHandle, url: String) -> Result<String, String> {
     let origin = crate::remote_mic::client::origin_of(&url)?;
+    crate::admin::policy::current().check_relay(&origin)?;
     let mut s = crate::settings::load_settings(&app);
     s.remote_mic_url = origin.clone();
     crate::settings::save_settings(&app, &s)?;

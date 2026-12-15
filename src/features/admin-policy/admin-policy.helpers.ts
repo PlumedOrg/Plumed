@@ -28,6 +28,8 @@ export interface AdminPolicy {
     hidden_pages: AdminPage[];
     hidden_settings_tabs: AdminSettingsTab[];
     health_endpoint: boolean;
+    /** PhoneMic relay every user must use (a normalized origin), or null. */
+    phone_mic_relay: string | null;
 }
 
 /** The route of each page a policy can hide. */

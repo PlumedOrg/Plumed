@@ -12,6 +12,7 @@ const OPEN: AdminPolicy = {
     hidden_pages: [],
     hidden_settings_tabs: [],
     health_endpoint: false,
+    phone_mic_relay: null,
 };
 
 describe('hidesRoute', () => {

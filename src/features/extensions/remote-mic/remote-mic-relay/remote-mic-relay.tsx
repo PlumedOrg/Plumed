@@ -3,6 +3,8 @@ import { Server } from 'lucide-react';
 import { Input } from '@/components/input';
 import { Page } from '@/components/page';
 import { useTranslation } from '@/i18n';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
 import { relayState } from '../remote-mic.helpers';
 
 interface RemoteMicRelayProps {
@@ -18,9 +20,12 @@ interface RemoteMicRelayProps {
 }
 
 /** Names the relay in use (or tried first) and its backups, so a fallback to
- * another domain is never silent; the relay URL is edited behind "Change". */
+ * another domain is never silent; the relay URL is edited behind "Change",
+ * unless the administrator policy imposes it. */
 export const RemoteMicRelay = ({ relays, inUse, url, setUrl, saveUrl, editable }: RemoteMicRelayProps) => {
     const { t } = useTranslation();
+    const imposed = useAdminPolicy()?.phone_mic_relay != null;
+    const canEdit = editable && !imposed;
     const [editing, setEditing] = useState(false);
     const state = relayState(relays, inUse);
 
@@ -56,13 +61,13 @@ export const RemoteMicRelay = ({ relays, inUse, url, setUrl, saveUrl, editable }
                     }
                 />
                 <span className="min-w-0 flex-1">{describe()}</span>
-                {editable && (
+                {canEdit && (
                     <Page.SecondaryButton size="sm" onClick={() => setEditing(!editing)}>
                         {editing ? t('Close') : t('Change')}
                     </Page.SecondaryButton>
                 )}
             </div>
-            {editable && editing && (
+            {canEdit && editing && (
                 <div className="space-y-1">
                     <Input
                         value={url}
@@ -78,6 +83,7 @@ export const RemoteMicRelay = ({ relays, inUse, url, setUrl, saveUrl, editable }
                     </p>
                 </div>
             )}
+            {imposed && <AdminLockedNote />}
         </div>
     );
 };
