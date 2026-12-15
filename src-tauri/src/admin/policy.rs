@@ -526,6 +526,51 @@ mod tests {
         assert!(s.telemetry_enabled && s.remote_mic_enabled);
     }
 
+    /// Personal mode (no policy file): every setting the policy can touch is
+    /// left exactly as the user chose it, and no setter is refused.
+    #[test]
+    fn without_a_policy_every_setting_and_setter_is_left_alone() {
+        let p = Policy::default();
+        let mut s = AppSettings {
+            telemetry_enabled: true,
+            remote_mic_enabled: true,
+            local_api_enabled: true,
+            medical_data_update_check: true,
+            block_cli_import: false,
+            speechmike_enabled: true,
+            app_update_channel: UpdateChannel::Beta,
+            remote_mic_url: "https://my-relay.example.org".to_owned(),
+            ..AppSettings::default()
+        };
+        let before = serde_json::to_value(&s).unwrap();
+        assert!(!p.enforce(&mut s));
+        assert_eq!(serde_json::to_value(&s).unwrap(), before);
+        for feature in [
+            Feature::Telemetry,
+            Feature::PhoneMic,
+            Feature::LocalApi,
+            Feature::MedicalDataUpdates,
+            Feature::CliImport,
+            Feature::SpeechMike,
+        ] {
+            assert!(p.allows(feature));
+            assert_eq!(p.check_turn_on(feature, true), Ok(()));
+        }
+        for channel in [
+            UpdateChannel::Stable,
+            UpdateChannel::Beta,
+            UpdateChannel::Disabled,
+        ] {
+            assert_eq!(p.check_channel(channel), Ok(()));
+        }
+        assert_eq!(p.check_relay("https://any.example.org"), Ok(()));
+        assert_eq!(p.check_rules_install(), Ok(()));
+        assert!(!p.health_endpoint);
+        for page in [Page::Tutorial, Page::Meeting, Page::Corrections] {
+            assert!(!p.hides(page));
+        }
+    }
+
     #[test]
     fn the_status_tells_each_outcome_of_reading_the_file() {
         assert_eq!(from_read(Ok(None)), (Policy::default(), PolicyStatus::None));
@@ -594,7 +639,8 @@ mod tests {
         let p = parse(
             r#"{"app_update_channel": "disabled", "allow_telemetry": false,
                 "allow_phone_mic": false, "allow_local_api": false,
-                "allow_medical_data_updates": false, "allow_cli_import": false}"#,
+                "allow_medical_data_updates": false, "allow_cli_import": false,
+                "allow_speechmike": false}"#,
         )
         .unwrap();
         let mut s = AppSettings {
@@ -603,6 +649,7 @@ mod tests {
             local_api_enabled: true,
             medical_data_update_check: true,
             block_cli_import: false,
+            speechmike_enabled: true,
             ..AppSettings::default()
         };
         assert!(p.enforce(&mut s));
@@ -610,6 +657,7 @@ mod tests {
         assert!(!s.remote_mic_enabled && !s.local_api_enabled);
         assert!(!s.medical_data_update_check && s.medical_data_update_asked);
         assert!(s.block_cli_import);
+        assert!(!s.speechmike_enabled);
         assert_eq!(s.app_update_channel, UpdateChannel::Disabled);
         assert!(s.app_update_channel_asked);
         assert!(!p.enforce(&mut s), "enforcing twice changes nothing");
