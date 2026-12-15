@@ -31,7 +31,8 @@ pub enum Page {
 }
 
 /// Settings tabs the policy can hide, named like their URL hash. General
-/// stays, so the settings page is never empty.
+/// stays, so the settings page is never empty, and so does About (author,
+/// credits, licenses).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum SettingsTab {
@@ -42,7 +43,6 @@ pub enum SettingsTab {
     Overlay,
     ImportExport,
     Advanced,
-    About,
     Logs,
 }
 
@@ -552,6 +552,8 @@ mod tests {
         assert!(parse(r#"{"app_update_channel": "nightly"}"#).is_err());
         assert!(parse(r#"{"hidden_pages": ["home"]}"#).is_err());
         assert!(parse(r#"{"hidden_settings_tabs": ["general"]}"#).is_err());
+        // The About tab (author, credits, licenses) can never be hidden.
+        assert!(parse(r#"{"hidden_settings_tabs": ["about"]}"#).is_err());
         assert!(parse(r#"{"allow_phone_mic": "no"}"#).is_err());
     }
 

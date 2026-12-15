@@ -55,6 +55,12 @@ describe('hidesSettingsTab', () => {
         expect(hidesSettingsTab(policy, 'general')).toBe(false);
         expect(hidesSettingsTab(null, 'logs')).toBe(false);
     });
+
+    it('never hides General or About, even from a hand-made policy', () => {
+        const policy = { ...OPEN, hidden_settings_tabs: ['general', 'about'] as unknown as AdminPolicy['hidden_settings_tabs'] };
+        expect(hidesSettingsTab(policy, 'general')).toBe(false);
+        expect(hidesSettingsTab(policy, 'about')).toBe(false);
+    });
 });
 
 describe('allowedSources', () => {

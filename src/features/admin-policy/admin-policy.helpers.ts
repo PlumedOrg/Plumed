@@ -14,7 +14,6 @@ export type AdminSettingsTab =
     | 'overlay'
     | 'import-export'
     | 'advanced'
-    | 'about'
     | 'logs';
 
 export interface AdminPolicy {
@@ -58,9 +57,12 @@ export const hidesRoute = (policy: AdminPolicy | null, path: string): boolean =>
     policy != null &&
     policy.hidden_pages.some((page) => path === PAGE_ROUTES[page] || path.startsWith(`${PAGE_ROUTES[page]}/`));
 
-/** Whether the policy hides a settings tab (`general` can never be hidden). */
+/** Tabs no policy can hide: General, and About (author, credits, licenses). */
+const ALWAYS_SHOWN_TABS = new Set(['general', 'about']);
+
+/** Whether the policy hides a settings tab (`general` and `about` can never be hidden). */
 export const hidesSettingsTab = (policy: AdminPolicy | null, tab: string): boolean =>
-    policy != null && policy.hidden_settings_tabs.some((hidden) => hidden === tab);
+    policy != null && !ALWAYS_SHOWN_TABS.has(tab) && policy.hidden_settings_tabs.some((hidden) => hidden === tab);
 
 /** Audio source choices without PhoneMic when the policy forbids it. */
 export const allowedSources = <T extends { id: string }>(options: T[], policy: AdminPolicy | null): T[] =>
