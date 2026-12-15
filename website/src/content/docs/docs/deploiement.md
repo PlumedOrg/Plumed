@@ -83,6 +83,20 @@ Copiez les fichiers (`Copy-Item`), ne les déplacez pas : un fichier déplacé g
 
 Plumed accepte un fichier (et son dossier, vérifié en premier) qui n'est pas un lien symbolique ni une jonction, dont le propriétaire est SYSTEM, Administrateurs ou TrustedInstaller, et sur lequel personne d'autre n'a le droit d'écrire, de supprimer ou de changer les droits.
 
+:::caution[Créez le dossier avant les utilisateurs]
+Sous Windows, n'importe quel utilisateur peut créer `C:\ProgramData\Plumed` avant l'administrateur. Le dossier ne lui appartenant pas, Plumed ignore alors `policy.json` et `preset.murmure` et fonctionne comme une installation personnelle : Paramètres > Général affiche « Mode personnel » avec un avertissement indiquant que la politique a été ignorée.
+
+Créez donc le dossier en tant qu'administrateur lors du déploiement, avant que les utilisateurs ne se connectent. S'il existe déjà, rendez-le aux administrateurs et retirez aux utilisateurs le droit d'y écrire :
+
+```powershell
+takeown /F "C:\ProgramData\Plumed" /A /R /D O
+icacls "C:\ProgramData\Plumed" /reset /T
+icacls "C:\ProgramData\Plumed" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" /T
+```
+
+`/D O` répond « Oui » sur un Windows en français ; sur un Windows en anglais, écrivez `/D Y`.
+:::
+
 ### Fichier refusé ou inutilisable
 
 - **Fichier qui n'appartient pas à l'administrateur** (mauvais propriétaire, modifiable par un utilisateur) : il est ignoré, comme s'il n'existait pas, et un avertissement est écrit dans le journal. Ainsi, un utilisateur qui crée lui-même le dossier ne peut ni imposer sa politique, ni bloquer les autres.
