@@ -15,6 +15,13 @@ pub fn get_setting_defaults() -> AppSettings {
     AppSettings::default()
 }
 
+/// Plumed fork: the administrator's policy, so the interface hides what it
+/// hides and shows locked settings as such (the backend enforces it anyway).
+#[command]
+pub fn get_admin_policy() -> crate::admin::policy::Policy {
+    crate::admin::policy::current().clone()
+}
+
 #[command]
 pub fn get_current_language(app: AppHandle) -> Result<String, String> {
     let s = crate::settings::load_settings(&app);
@@ -106,6 +113,9 @@ pub fn set_keep_recordings(app: AppHandle, enabled: bool) -> Result<(), String> 
 
 #[command]
 pub fn set_block_cli_import(app: AppHandle, enabled: bool) -> Result<(), String> {
+    // Plumed fork: unblocking is turning the CLI import on.
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::CliImport, !enabled)?;
     let mut s = crate::settings::load_settings(&app);
     s.block_cli_import = enabled;
     crate::settings::save_settings(&app, &s)

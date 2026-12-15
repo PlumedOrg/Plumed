@@ -5,10 +5,12 @@ import { Switch } from '@/components/switch';
 import { useTranslation } from '@/i18n';
 import { BooleanSettingKey, useBooleanSetting } from '@/features/settings/hooks/use-boolean-setting';
 import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
 
 // Plumed fork (written with Claude Code): one settings row with a switch for a
 // boolean setting saved through its Tauri command. Its "Default: ..." line
-// reads the Rust factory value of the same key.
+// reads the Rust factory value of the same key. `locked`: the administrator's
+// policy.json sets it, so the switch is greyed out.
 interface BooleanSettingItemProps {
     settingKey: BooleanSettingKey;
     command: string;
@@ -16,6 +18,7 @@ interface BooleanSettingItemProps {
     icon: LucideIcon;
     title: string;
     description: string;
+    locked?: boolean;
 }
 
 export const BooleanSettingItem = ({
@@ -25,6 +28,7 @@ export const BooleanSettingItem = ({
     icon: Icon,
     title,
     description,
+    locked = false,
 }: BooleanSettingItemProps) => {
     const { t } = useTranslation();
     const [enabled, setEnabled] = useBooleanSetting(settingKey, command, errorMessage);
@@ -39,8 +43,9 @@ export const BooleanSettingItem = ({
                     {title}
                 </Typography.Title>
                 <Typography.Paragraph>{description}</Typography.Paragraph>
+                {locked && <AdminLockedNote />}
             </SettingsUI.Description>
-            <Switch checked={enabled} onCheckedChange={setEnabled} />
+            <Switch checked={enabled} onCheckedChange={setEnabled} disabled={locked} />
         </SettingsUI.Item>
     );
 };

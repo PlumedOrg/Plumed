@@ -283,6 +283,9 @@ pub fn count_launch(app: &AppHandle) {
 /// counters; turning it on starts the "days since install" count. Either
 /// way the question is answered for good, so its re-ask counters go.
 pub fn set_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    // Plumed fork: the administrator's policy may forbid it.
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::Telemetry, enabled)?;
     reask::delete(app)?;
     let enabled = enabled && is_available();
     let mut settings = crate::settings::load_settings(app);

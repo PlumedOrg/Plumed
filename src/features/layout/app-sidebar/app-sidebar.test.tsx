@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { SidebarProvider } from '@/components/sidebar';
 import { AppSidebar } from './app-sidebar';
+import type { AdminPolicy } from '@/features/admin-policy/admin-policy.helpers';
 
 // Plumed fork (written with Claude Code): the sidebar footer shows
 // "Plumed <version>" with a refresh icon, and a click checks for updates.
@@ -12,6 +13,7 @@ const checkNow = vi.fn(() => Promise.resolve());
 const state = {
     isChecking: false,
     offer: null as { version: string } | null,
+    policy: null as AdminPolicy | null,
 };
 
 vi.mock('@tanstack/react-router', () => ({
@@ -37,6 +39,7 @@ vi.mock('@/features/tutorial/tutorial-progress', () => ({
     useTutorialProgress: () => ({ done: 3, total: 21, completed: false }),
 }));
 vi.mock('@/features/meeting/hooks/use-meeting-running', () => ({ useMeetingRunning: () => false }));
+vi.mock('@/features/admin-policy/hooks/use-admin-policy', () => ({ useAdminPolicy: () => state.policy }));
 vi.mock('@/features/bug-report/bug-report-store', () => ({
     openBugReport: vi.fn(),
     setBugReportOpen: vi.fn(),
@@ -67,6 +70,7 @@ beforeEach(() => {
     checkNow.mockClear();
     state.isChecking = false;
     state.offer = null;
+    state.policy = null;
 });
 
 afterEach(cleanup);
@@ -123,5 +127,36 @@ describe('AppSidebar header', () => {
             expect(classes).toContain('no-underline');
             expect(classes).not.toContain('underline');
         }
+    });
+});
+
+describe('AppSidebar administrator policy', () => {
+    const policy = (hidden: AdminPolicy['hidden_pages']): AdminPolicy => ({
+        app_update_channel: null,
+        allow_telemetry: true,
+        allow_phone_mic: true,
+        allow_local_api: true,
+        allow_medical_data_updates: true,
+        allow_cli_import: true,
+        hidden_pages: hidden,
+        hidden_settings_tabs: [],
+    });
+
+    it('shows every page when no policy hides one', () => {
+        state.policy = policy([]);
+        renderSidebar();
+        for (const id of ['tutorial-tab', 'home-tab', 'meeting-tab', 'corrections-tab', 'settings-tab']) {
+            expect(screen.queryByTestId(id)).not.toBeNull();
+        }
+    });
+
+    it('leaves out the pages the policy hides', () => {
+        state.policy = policy(['tutorial', 'meeting', 'corrections']);
+        renderSidebar();
+        for (const id of ['tutorial-tab', 'meeting-tab', 'corrections-tab']) {
+            expect(screen.queryByTestId(id)).toBeNull();
+        }
+        expect(screen.queryByTestId('home-tab')).not.toBeNull();
+        expect(screen.queryByTestId('settings-tab')).not.toBeNull();
     });
 });

@@ -656,6 +656,9 @@ pub fn skip_versions(app: &AppHandle, sets: &[SetVersion]) -> Result<(), String>
 /// uploads), the error says so and a background check keeps trying, then
 /// opens the update dialog (`OFFER_EVENT`) once the files match.
 pub async fn check_now(app: &AppHandle) -> Result<Option<UpdateOffer>, String> {
+    // Plumed fork: an administrator's policy.json can forbid every check.
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::MedicalDataUpdates, true)?;
     let result = check_all(&MANUAL_RETRY_DELAYS).await;
     history().record(result.report(), false);
     if result.found.is_empty() && !result.errors.is_empty() {
@@ -1022,6 +1025,8 @@ pub fn question_due_now(app: &AppHandle) -> bool {
 /// Saves the user's choice (first launch question or toggle). A "yes"
 /// checks from the next start on, so this launch shows no second dialog.
 pub fn set_check_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::MedicalDataUpdates, enabled)?;
     let mut settings = crate::settings::load_settings(app);
     apply_check_choice(&mut settings, enabled);
     crate::settings::save_settings(app, &settings)

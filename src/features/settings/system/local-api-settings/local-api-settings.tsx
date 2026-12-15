@@ -10,6 +10,8 @@ import { Input } from '@/components/input';
 import { useTranslation } from '@/i18n';
 import clsx from 'clsx';
 import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
 
 interface LocalApiStatus {
     enabled: boolean;
@@ -22,6 +24,8 @@ interface LocalApiStatus {
 export const LocalApiSettings = () => {
     const { t } = useTranslation();
     const defaults = useSettingDefaults();
+    const policy = useAdminPolicy();
+    const locked = policy != null && !policy.allow_local_api;
     const [status, setStatus] = useState<LocalApiStatus | null>(null);
     const [port, setPort] = useState('');
 
@@ -78,9 +82,11 @@ export const LocalApiSettings = () => {
                             'Serves an OpenAI-compatible transcription API on this computer only (127.0.0.1), protected by a key. It transcribes WAV files like a dictation, with your dictionary and rules, without adding them to the history. Leave it off unless a program of yours needs it. Also available without the window with "plumed serve".'
                         )}
                     </Typography.Paragraph>
+                    {locked && <AdminLockedNote />}
                 </SettingsUI.Description>
                 <Switch
                     checked={status.enabled}
+                    disabled={locked}
                     onCheckedChange={(enabled) => run('set_local_api_enabled', { enabled })}
                 />
             </SettingsUI.Item>

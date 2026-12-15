@@ -1,6 +1,6 @@
 ---
 title: Déploiement en établissement
-description: Pour les administrateurs, des réglages communs appliqués à tous les utilisateurs d'un ordinateur.
+description: Pour les administrateurs, des réglages communs appliqués à tous les utilisateurs d'un ordinateur, et des fonctionnalités verrouillées.
 ---
 
 Cette page s'adresse aux services informatiques qui installent Plumed sur plusieurs postes. Un utilisateur seul n'en a pas besoin.
@@ -38,3 +38,34 @@ Le fichier ne doit pas dépasser 10 Mo.
 ### Ce qu'un fichier de réglages ne peut pas faire
 
 Un fichier `.murmure` ne contient aucun réglage réseau : il ne peut ni activer les statistiques d'utilisation, ni PhoneMic, ni l'API locale, ni changer un serveur. Les réglages de l'API de transcription locale ne sont jamais exportés.
+
+## Politique (verrouillages)
+
+Le fichier de réglages prédéfinis fixe des valeurs de départ que chaque utilisateur peut ensuite modifier. Pour **interdire** une fonctionnalité, placez un fichier `policy.json` dans le même dossier (`C:\ProgramData\Plumed\`, `/Library/Application Support/Plumed/` ou `/etc/plumed/`), avec les mêmes règles de propriété que ci-dessus. Plumed le lit à chaque démarrage et l'applique lui-même : un réglage verrouillé est grisé avec la mention « Réglé par l'administrateur », et Plumed refuse de le réactiver, même en modifiant ses fichiers de réglages à la main.
+
+Exemple :
+
+```json
+{
+  "app_update_channel": "stable",
+  "allow_telemetry": false,
+  "allow_phone_mic": false,
+  "hidden_pages": ["meeting"],
+  "hidden_settings_tabs": ["logs"]
+}
+```
+
+Tous les champs sont facultatifs ; un champ absent ne verrouille rien.
+
+| Champ | Effet |
+| --- | --- |
+| `app_update_channel` | Impose le canal de mise à jour : `"stable"`, `"beta"` ou `"disabled"` (aucune vérification automatique). |
+| `allow_telemetry` | `false` : statistiques d'utilisation désactivées, la question n'est jamais posée et les compteurs locaux sont supprimés. |
+| `allow_phone_mic` | `false` : PhoneMic désactivé et retiré des sources (Dicter, Réunion). |
+| `allow_local_api` | `false` : API de transcription locale désactivée. |
+| `allow_medical_data_updates` | `false` : aucune vérification en ligne des mises à jour des règles médicales. L'installation hors ligne de fichiers de règles reste possible, pour que le service informatique puisse les distribuer. |
+| `allow_cli_import` | `false` : la commande `plumed import` reste bloquée. |
+| `hidden_pages` | Pages masquées parmi `"tutorial"`, `"meeting"` (Réunion) et `"corrections"`. Dicter, les paramètres et « Signaler un bug » restent toujours accessibles. |
+| `hidden_settings_tabs` | Onglets des paramètres masqués parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"about"` et `"logs"`. L'onglet Général reste toujours visible. |
+
+Une politique ne fait que désactiver : elle ne peut rien activer ni choisir une adresse de serveur. Un fichier illisible (JSON invalide, champ inconnu) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.

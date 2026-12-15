@@ -8,6 +8,8 @@ import { Switch } from '@/components/switch';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { useMedicalDataChangeToast } from '../hooks/use-medical-data-change-toast';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
 import { RulesFailure, RulesOfflineActions } from '../rules-offline-actions/rules-offline-actions';
 import { MedicalDataUpdateDialog } from '../medical-data-update-dialog/medical-data-update-dialog';
 import { useMedicalDataStatus } from '../hooks/use-medical-data-status';
@@ -28,6 +30,8 @@ const SET_KINDS: MedicalDataSetKind[] = ['medical', 'dictation'];
 export const MedicalDataSettings = () => {
     const { t, i18n } = useTranslation();
     const showChange = useMedicalDataChangeToast();
+    const policy = useAdminPolicy();
+    const locked = policy != null && !policy.allow_medical_data_updates;
     const { status, refresh } = useMedicalDataStatus();
     const [offer, setOffer] = useState<MedicalDataOffer | null>(null);
     const [busy, setBusy] = useState(false);
@@ -110,9 +114,11 @@ export const MedicalDataSettings = () => {
                     <Typography.Paragraph className="text-xs" data-testid="medical-data-last-check">
                         {medicalDataLastCheckLabel(status.last_check, t, i18n.language)}
                     </Typography.Paragraph>
+                    {locked && <AdminLockedNote />}
                 </SettingsUI.Description>
                 <Switch
                     checked={status.check_enabled}
+                    disabled={locked}
                     onCheckedChange={(enabled) => void setCheckEnabled(enabled)}
                     aria-label={t('Check for medical rules updates at startup and daily')}
                     data-testid="medical-data-update-check"
@@ -122,7 +128,7 @@ export const MedicalDataSettings = () => {
                 <Button
                     variant="secondary"
                     size="sm"
-                    disabled={busy}
+                    disabled={busy || locked}
                     onClick={() => void checkNow()}
                     data-testid="medical-data-check-now"
                 >

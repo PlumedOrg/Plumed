@@ -26,10 +26,13 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
             let mut settings = parse_settings(&content);
             settings.result_panel_mode =
                 normalize_result_panel_mode(&settings.result_panel_mode).to_string();
+            // Plumed fork: the administrator's policy wins over the file.
+            crate::admin::policy::current().enforce(&mut settings);
             settings
         }
         Err(_) => {
-            let defaults = AppSettings::default();
+            let mut defaults = AppSettings::default();
+            crate::admin::policy::current().enforce(&mut defaults);
             let _ = save_settings(app, &defaults);
             defaults
         }
@@ -38,7 +41,10 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
 
 pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
     let path = settings_path(app)?;
-    let content = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    // Plumed fork: never write a value the administrator's policy forbids.
+    let mut settings = settings.clone();
+    crate::admin::policy::current().enforce(&mut settings);
+    let content = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     fs::write(path, content).map_err(|e| e.to_string())
 }
 

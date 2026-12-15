@@ -8,17 +8,24 @@ import { Meeting } from '../hooks/use-meeting';
 import { formatDuration } from '../meeting.helpers';
 import { MeetingSource } from '../meeting.types';
 import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { allowedSources } from '@/features/admin-policy/admin-policy.helpers';
 
 // Plumed fork (written with Claude Code): source, start / stop, progress and
 // "new meeting" of the Réunion page. Starting again continues the meeting.
 export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: PhoneMicChoice }) => {
     const { t } = useTranslation();
-    const sources: SourceOption<MeetingSource>[] = [
-        { id: 'mic', icon: Mic, label: t('Microphone') },
-        { id: 'system', icon: MonitorSpeaker, label: t('Computer sound + microphone') },
-        { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
-        { id: 'file', icon: FileAudio, label: t('Audio file') },
-    ];
+    const policy = useAdminPolicy();
+    // Plumed fork: PhoneMic is left out when the administrator's policy.json forbids it
+    const sources: SourceOption<MeetingSource>[] = allowedSources(
+        [
+            { id: 'mic', icon: Mic, label: t('Microphone') },
+            { id: 'system', icon: MonitorSpeaker, label: t('Computer sound + microphone') },
+            { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
+            { id: 'file', icon: FileAudio, label: t('Audio file') },
+        ],
+        policy
+    );
     const [picked, setPicked] = useState<MeetingSource>('mic');
     // PhoneMic chosen but its relay choice cancelled: back to the microphone
     const source = picked === 'phone' && !phone.enabled && !phone.choosingRelay ? 'mic' : picked;

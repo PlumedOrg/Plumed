@@ -44,6 +44,8 @@ import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Tabs } from '@/components/tabs';
 import { pickTabFromHash } from '@/components/tabs.helpers';
 import { Shortcuts } from '@/features/settings/shortcuts/shortcuts';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { hidesSettingsTab } from '@/features/admin-policy/admin-policy.helpers';
 
 // Plumed fork (written with Claude Code): the Settings page (once "System"), its
 // sections are tabs. "Audio" holds how the recording is prepared for the model. "Model" picks the speech model. "Online" holds every setting
@@ -66,7 +68,10 @@ export const System = () => {
     const { t } = useTranslation();
     const { hash } = useLocation();
     const navigate = useNavigate();
-    const activeTab = pickTabFromHash(hash, SYSTEM_TABS, 'general');
+    const policy = useAdminPolicy();
+    // Plumed fork: tabs the administrator's policy.json hides are left out.
+    const shownTabs = SYSTEM_TABS.filter((tab) => !hidesSettingsTab(policy, tab));
+    const activeTab = pickTabFromHash(hash, shownTabs, 'general');
     const selectTab = (tab: SystemTab) => void navigate({ to: '/settings', hash: tab, replace: true });
     return (
         <main>
@@ -81,18 +86,20 @@ export const System = () => {
                 <Tabs
                     value={activeTab}
                     onValueChange={selectTab}
-                    tabs={[
-                        { value: 'general', label: t('General'), icon: Settings },
-                        { value: 'shortcuts', label: t('Shortcuts'), icon: Keyboard },
-                        { value: 'audio', label: t('Audio'), icon: AudioLines },
-                        { value: 'online', label: t('Online'), icon: Globe },
-                        { value: 'model', label: t('Model'), icon: Brain },
-                        { value: 'overlay', label: t('Overlay'), icon: Monitor },
-                        { value: 'import-export', label: t('Import / Export'), icon: ArrowDownUp },
-                        { value: 'advanced', label: t('Advanced'), icon: Wrench },
-                        { value: 'about', label: t('About'), icon: Info },
-                        { value: 'logs', label: t('Logs'), icon: ScrollText },
-                    ]}
+                    tabs={(
+                        [
+                            { value: 'general', label: t('General'), icon: Settings },
+                            { value: 'shortcuts', label: t('Shortcuts'), icon: Keyboard },
+                            { value: 'audio', label: t('Audio'), icon: AudioLines },
+                            { value: 'online', label: t('Online'), icon: Globe },
+                            { value: 'model', label: t('Model'), icon: Brain },
+                            { value: 'overlay', label: t('Overlay'), icon: Monitor },
+                            { value: 'import-export', label: t('Import / Export'), icon: ArrowDownUp },
+                            { value: 'advanced', label: t('Advanced'), icon: Wrench },
+                            { value: 'about', label: t('About'), icon: Info },
+                            { value: 'logs', label: t('Logs'), icon: ScrollText },
+                        ] as const
+                    ).filter((tab) => !hidesSettingsTab(policy, tab.value))}
                 >
                     {activeTab === 'general' && (
                         <SettingsUI.Container>

@@ -231,12 +231,17 @@ pub fn run() {
             app.manage(model);
             // Plumed fork: the Réunion models come in the background, alongside
             // the first launch and the speech model download.
-            crate::model::manager::prefetch_auxiliary(app.handle());
+            // An administrator's policy hiding the Réunion page skips them.
+            if !crate::admin::policy::current().hides(crate::admin::policy::Page::Meeting) {
+                crate::model::manager::prefetch_auxiliary(app.handle());
+            }
             app.manage(AudioState::new());
 
-            // Plumed fork: machine-wide administrator preset, GUI launches only.
+            // Plumed fork: machine-wide administrator preset and policy, GUI
+            // launches only.
             if pending_cli_action.is_none() {
                 crate::admin::preset::apply(app.handle());
+                crate::admin::policy::apply_at_launch(app.handle());
             }
 
             let mut s = settings::load_settings(app.handle());
@@ -491,6 +496,7 @@ pub fn run() {
             write_murmure_file,
             get_all_settings,
             get_setting_defaults,
+            get_admin_policy,
             reset_settings,
             set_show_in_dock,
             get_linux_session_type,

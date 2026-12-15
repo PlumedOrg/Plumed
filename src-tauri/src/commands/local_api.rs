@@ -9,6 +9,8 @@ pub fn get_local_api_status(app: AppHandle) -> LocalApiStatus {
 
 #[command]
 pub fn set_local_api_enabled(app: AppHandle, enabled: bool) -> Result<LocalApiStatus, String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::LocalApi, enabled)?;
     let mut s = crate::settings::load_settings(&app);
     s.local_api_enabled = enabled;
     crate::settings::save_settings(&app, &s)?;

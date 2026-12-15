@@ -10,6 +10,8 @@ pub fn set_remote_mic_enabled(
     state: State<'_, RemoteMicState>,
     enabled: bool,
 ) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::PhoneMic, enabled)?;
     let mut s = crate::settings::load_settings(&app);
     s.remote_mic_enabled = enabled;
     if !enabled {
@@ -70,6 +72,9 @@ fn remote_mic_prompt_is_due(
 /// Async so listing the microphones (`pactl` on Linux) does not block the UI.
 #[command(async)]
 pub fn remote_mic_prompt_due(app: AppHandle) -> bool {
+    if !crate::admin::policy::current().allows(crate::admin::policy::Feature::PhoneMic) {
+        return false;
+    }
     let s = crate::settings::load_settings(&app);
     remote_mic_prompt_is_due(
         s.remote_mic_enabled,
@@ -82,6 +87,8 @@ pub fn remote_mic_prompt_due(app: AppHandle) -> bool {
 /// Records the answer to the startup question for this version.
 #[command]
 pub fn answer_remote_mic_prompt(app: AppHandle, enable: bool) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::PhoneMic, enable)?;
     let mut s = crate::settings::load_settings(&app);
     s.remote_mic_enabled = enable;
     s.remote_mic_prompt_version = app.package_info().version.to_string();

@@ -7,6 +7,16 @@ use crate::meeting::state::{MeetingSnapshot, MeetingState};
 use std::path::PathBuf;
 use tauri::{command, AppHandle, Manager};
 
+/// Plumed fork: an administrator's policy can hide the Réunion page, then no
+/// meeting starts.
+fn meeting_allowed() -> Result<(), String> {
+    use crate::admin::policy::{current, Page, LOCKED};
+    match current().hides(Page::Meeting) {
+        true => Err(LOCKED.to_string()),
+        false => Ok(()),
+    }
+}
+
 async fn blocking<T: Send + 'static>(
     app: AppHandle,
     f: impl FnOnce(&AppHandle, &MeetingState) -> anyhow::Result<T> + Send + 'static,
@@ -20,12 +30,14 @@ async fn blocking<T: Send + 'static>(
 #[command]
 /// With `system_audio`, what the computer plays is mixed into the microphone.
 pub async fn meeting_start_mic(app: AppHandle, system_audio: bool) -> Result<(), String> {
+    meeting_allowed()?;
     blocking(app, move |app, state| state.start_mic(app, system_audio)).await
 }
 
 #[command]
 /// Returns the file duration in seconds, when known.
 pub async fn meeting_start_file(app: AppHandle, path: PathBuf) -> Result<Option<f64>, String> {
+    meeting_allowed()?;
     blocking(app, move |app, state| state.start_file(app, &path)).await
 }
 
@@ -50,6 +62,7 @@ pub async fn meeting_reset(app: AppHandle) -> Result<(), String> {
 /// A meeting backup left by a previous run, if any.
 #[command]
 pub fn meeting_backup_find(app: AppHandle) -> Option<Found> {
+    meeting_allowed().ok()?;
     crate::meeting::backup::find(&app)
 }
 
@@ -57,6 +70,7 @@ pub fn meeting_backup_find(app: AppHandle) -> Option<Found> {
 /// it is transcribed again (no transcript was saved).
 #[command]
 pub async fn meeting_backup_resume(app: AppHandle) -> Result<Option<f64>, String> {
+    meeting_allowed()?;
     blocking(app, |app, state| state.resume_backup(app)).await
 }
 
@@ -80,5 +94,6 @@ pub async fn meeting_snapshot(app: AppHandle) -> Result<MeetingSnapshot, String>
 /// `meeting_stop`.
 #[command]
 pub async fn meeting_start_phone(app: AppHandle) -> Result<(), String> {
+    meeting_allowed()?;
     blocking(app, |app, state| state.start_phone(app)).await
 }

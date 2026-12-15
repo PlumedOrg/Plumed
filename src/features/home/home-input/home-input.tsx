@@ -10,6 +10,8 @@ import { useTranslation } from '@/i18n';
 import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
 import { useProcessingState } from '../audio-visualizer/hooks/use-processing-state';
 import { pickAudioFile } from '@/utils/pick-audio-file';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { allowedSources } from '@/features/admin-policy/admin-policy.helpers';
 import { useDictationRecording } from './use-dictation-recording';
 
 type HomeSource = 'mic' | 'phone' | 'file';
@@ -96,11 +98,16 @@ export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
     const [fileSource, setFileSource] = useState(false);
     const source: HomeSource = fileSource ? 'file' : phone.enabled ? 'phone' : 'mic';
 
-    const options: SourceOption<HomeSource>[] = [
-        { id: 'mic', icon: Mic, label: t('Microphone') },
-        { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
-        { id: 'file', icon: FileAudio, label: t('Audio file') },
-    ];
+    const policy = useAdminPolicy();
+    // Plumed fork: PhoneMic is left out when the administrator's policy.json forbids it
+    const options: SourceOption<HomeSource>[] = allowedSources(
+        [
+            { id: 'mic', icon: Mic, label: t('Microphone') },
+            { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
+            { id: 'file', icon: FileAudio, label: t('Audio file') },
+        ],
+        policy
+    );
 
     const choose = (id: HomeSource) => {
         setFileSource(id === 'file');

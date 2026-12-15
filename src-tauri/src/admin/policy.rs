@@ -1,0 +1,345 @@
+//! Plumed fork: `policy.json`, the administrator's locks. Unlike the preset
+//! (defaults a user can change), a policy is enforced by the backend: a
+//! forbidden feature stays off whatever the settings file or a command says,
+//! the update channel can be pinned, and pages or settings tabs hidden. It
+//! only ever turns things off: it cannot enable a feature nor set an address.
+
+use super::admin::{machine_dir, read_trusted};
+use crate::app_update::UpdateChannel;
+use crate::settings::{self, AppSettings};
+use log::{error, warn};
+use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
+use tauri::AppHandle;
+
+pub const POLICY_FILE: &str = "policy.json";
+
+/// Error of a command refused by the policy (translated by the frontend).
+pub const LOCKED: &str = "Locked by the administrator (policy.json)";
+
+/// Pages the policy can hide (Dicter, the settings and the bug report stay).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Page {
+    Tutorial,
+    Meeting,
+    Corrections,
+}
+
+/// Settings tabs the policy can hide, named like their URL hash. General
+/// stays, so the settings page is never empty.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SettingsTab {
+    Shortcuts,
+    Audio,
+    Online,
+    Model,
+    Overlay,
+    ImportExport,
+    Advanced,
+    About,
+    Logs,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Policy {
+    /// Pinned update channel, the user cannot change it.
+    #[serde(default)]
+    pub app_update_channel: Option<UpdateChannel>,
+    #[serde(default = "allowed")]
+    pub allow_telemetry: bool,
+    #[serde(default = "allowed")]
+    pub allow_phone_mic: bool,
+    #[serde(default = "allowed")]
+    pub allow_local_api: bool,
+    #[serde(default = "allowed")]
+    pub allow_medical_data_updates: bool,
+    #[serde(default = "allowed")]
+    pub allow_cli_import: bool,
+    #[serde(default)]
+    pub hidden_pages: Vec<Page>,
+    #[serde(default)]
+    pub hidden_settings_tabs: Vec<SettingsTab>,
+}
+
+fn allowed() -> bool {
+    true
+}
+
+impl Default for Policy {
+    /// No policy: nothing locked, nothing hidden.
+    fn default() -> Self {
+        Self {
+            app_update_channel: None,
+            allow_telemetry: true,
+            allow_phone_mic: true,
+            allow_local_api: true,
+            allow_medical_data_updates: true,
+            allow_cli_import: true,
+            hidden_pages: Vec::new(),
+            hidden_settings_tabs: Vec::new(),
+        }
+    }
+}
+
+/// A feature the policy can forbid.
+#[derive(Clone, Copy, Debug)]
+pub enum Feature {
+    Telemetry,
+    PhoneMic,
+    LocalApi,
+    MedicalDataUpdates,
+    CliImport,
+}
+
+impl Policy {
+    /// Applied when the administrator's file is unreadable: every feature
+    /// the policy can forbid is forbidden, nothing else is changed.
+    fn strictest() -> Self {
+        Self {
+            allow_telemetry: false,
+            allow_phone_mic: false,
+            allow_local_api: false,
+            allow_medical_data_updates: false,
+            allow_cli_import: false,
+            ..Self::default()
+        }
+    }
+
+    pub fn allows(&self, feature: Feature) -> bool {
+        match feature {
+            Feature::Telemetry => self.allow_telemetry,
+            Feature::PhoneMic => self.allow_phone_mic,
+            Feature::LocalApi => self.allow_local_api,
+            Feature::MedicalDataUpdates => self.allow_medical_data_updates,
+            Feature::CliImport => self.allow_cli_import,
+        }
+    }
+
+    pub fn hides(&self, page: Page) -> bool {
+        self.hidden_pages.contains(&page)
+    }
+
+    /// Refuses turning on a forbidden feature (turning off always works).
+    pub fn check_turn_on(&self, feature: Feature, turning_on: bool) -> Result<(), String> {
+        match turning_on && !self.allows(feature) {
+            true => Err(LOCKED.to_string()),
+            false => Ok(()),
+        }
+    }
+
+    /// Refuses another channel than the pinned one.
+    pub fn check_channel(&self, channel: UpdateChannel) -> Result<(), String> {
+        match self.app_update_channel {
+            Some(pinned) if pinned != channel => Err(LOCKED.to_string()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Brings `settings` in line with the policy, the questions about locked
+    /// features counting as answered. Returns whether anything changed.
+    pub fn enforce(&self, settings: &mut AppSettings) -> bool {
+        let before = (
+            settings.telemetry_enabled,
+            settings.telemetry_asked,
+            settings.remote_mic_enabled,
+            settings.local_api_enabled,
+            settings.medical_data_update_check,
+            settings.medical_data_update_asked,
+            settings.block_cli_import,
+            settings.app_update_channel,
+            settings.app_update_channel_asked,
+        );
+        if !self.allow_telemetry {
+            settings.telemetry_enabled = false;
+            settings.telemetry_asked = true;
+        }
+        if !self.allow_phone_mic {
+            settings.remote_mic_enabled = false;
+        }
+        if !self.allow_local_api {
+            settings.local_api_enabled = false;
+        }
+        if !self.allow_medical_data_updates {
+            settings.medical_data_update_check = false;
+            settings.medical_data_update_asked = true;
+        }
+        if !self.allow_cli_import {
+            settings.block_cli_import = true;
+        }
+        if let Some(channel) = self.app_update_channel {
+            settings.app_update_channel = channel;
+            settings.app_update_channel_asked = true;
+        }
+        before
+            != (
+                settings.telemetry_enabled,
+                settings.telemetry_asked,
+                settings.remote_mic_enabled,
+                settings.local_api_enabled,
+                settings.medical_data_update_check,
+                settings.medical_data_update_asked,
+                settings.block_cli_import,
+                settings.app_update_channel,
+                settings.app_update_channel_asked,
+            )
+    }
+}
+
+/// Parses the administrator's file. Unknown keys and values are errors, so
+/// a typo never silently leaves a feature allowed.
+pub fn parse(content: &str) -> Result<Policy, String> {
+    serde_json::from_str(content).map_err(|e| e.to_string())
+}
+
+/// The policy of this computer, read once per run. A file a user could have
+/// written is ignored (it is not the administrator's); the administrator's
+/// own file that does not parse forbids every feature it could forbid.
+pub fn current() -> &'static Policy {
+    static POLICY: OnceLock<Policy> = OnceLock::new();
+    POLICY.get_or_init(|| {
+        let Some(dir) = machine_dir() else {
+            return Policy::default();
+        };
+        match read_trusted(&dir.join(POLICY_FILE)) {
+            Ok(None) => Policy::default(),
+            Ok(Some(content)) => parse(&content).unwrap_or_else(|e| {
+                error!("Administrator policy unreadable, every lockable feature is off: {e}");
+                Policy::strictest()
+            }),
+            Err(e) => {
+                warn!("Administrator policy ignored: {e}");
+                Policy::default()
+            }
+        }
+    })
+}
+
+/// GUI launch: writes the enforced settings back to disk and deletes what a
+/// forbidden feature left there (the usage statistics files), so a policy
+/// added after the user opted in leaves no trace of it.
+pub fn apply_at_launch(app: &AppHandle) {
+    let policy = current();
+    if !policy.allow_telemetry {
+        if let Err(e) = crate::telemetry::forget(app) {
+            warn!("Administrator policy: statistics files not deleted: {e}");
+        }
+    }
+    if *policy != Policy::default() {
+        // load_settings already enforces the policy, saving persists it.
+        if let Err(e) = settings::save_settings(app, &settings::load_settings(app)) {
+            warn!("Administrator policy: settings not saved: {e}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_policy_locks_nothing() {
+        assert_eq!(parse("{}").unwrap(), Policy::default());
+        let mut s = AppSettings {
+            telemetry_enabled: true,
+            remote_mic_enabled: true,
+            ..AppSettings::default()
+        };
+        assert!(!Policy::default().enforce(&mut s));
+        assert!(s.telemetry_enabled && s.remote_mic_enabled);
+    }
+
+    #[test]
+    fn typos_and_unknown_values_are_refused() {
+        assert!(parse(r#"{"allow_telemetrie": false}"#).is_err());
+        assert!(parse(r#"{"app_update_channel": "nightly"}"#).is_err());
+        assert!(parse(r#"{"hidden_pages": ["home"]}"#).is_err());
+        assert!(parse(r#"{"hidden_settings_tabs": ["general"]}"#).is_err());
+        assert!(parse(r#"{"allow_phone_mic": "no"}"#).is_err());
+    }
+
+    #[test]
+    fn parses_every_key() {
+        let p = parse(
+            r#"{"app_update_channel": "disabled", "allow_telemetry": false,
+                "allow_phone_mic": false, "allow_local_api": true,
+                "allow_medical_data_updates": false, "allow_cli_import": false,
+                "hidden_pages": ["meeting", "tutorial"],
+                "hidden_settings_tabs": ["import-export", "logs"]}"#,
+        )
+        .unwrap();
+        assert_eq!(p.app_update_channel, Some(UpdateChannel::Disabled));
+        assert!(!p.allows(Feature::PhoneMic) && p.allows(Feature::LocalApi));
+        assert!(p.hides(Page::Meeting) && !p.hides(Page::Corrections));
+        assert_eq!(
+            p.hidden_settings_tabs,
+            vec![SettingsTab::ImportExport, SettingsTab::Logs]
+        );
+    }
+
+    #[test]
+    fn enforce_turns_off_and_answers_the_locked_questions() {
+        let p = parse(
+            r#"{"app_update_channel": "disabled", "allow_telemetry": false,
+                "allow_phone_mic": false, "allow_local_api": false,
+                "allow_medical_data_updates": false, "allow_cli_import": false}"#,
+        )
+        .unwrap();
+        let mut s = AppSettings {
+            telemetry_enabled: true,
+            remote_mic_enabled: true,
+            local_api_enabled: true,
+            medical_data_update_check: true,
+            block_cli_import: false,
+            ..AppSettings::default()
+        };
+        assert!(p.enforce(&mut s));
+        assert!(!s.telemetry_enabled && s.telemetry_asked);
+        assert!(!s.remote_mic_enabled && !s.local_api_enabled);
+        assert!(!s.medical_data_update_check && s.medical_data_update_asked);
+        assert!(s.block_cli_import);
+        assert_eq!(s.app_update_channel, UpdateChannel::Disabled);
+        assert!(s.app_update_channel_asked);
+        assert!(!p.enforce(&mut s), "enforcing twice changes nothing");
+    }
+
+    #[test]
+    fn only_turning_a_forbidden_feature_on_is_refused() {
+        let p = Policy::strictest();
+        assert_eq!(
+            p.check_turn_on(Feature::Telemetry, true),
+            Err(LOCKED.into())
+        );
+        assert_eq!(p.check_turn_on(Feature::Telemetry, false), Ok(()));
+        assert_eq!(
+            Policy::default().check_turn_on(Feature::Telemetry, true),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_pinned_channel_refuses_the_others() {
+        let p = parse(r#"{"app_update_channel": "stable"}"#).unwrap();
+        assert_eq!(p.check_channel(UpdateChannel::Stable), Ok(()));
+        assert!(p.check_channel(UpdateChannel::Beta).is_err());
+        assert_eq!(Policy::default().check_channel(UpdateChannel::Beta), Ok(()));
+    }
+
+    #[test]
+    fn the_strictest_policy_hides_nothing_and_pins_nothing() {
+        let p = Policy::strictest();
+        assert!(p.hidden_pages.is_empty() && p.hidden_settings_tabs.is_empty());
+        assert_eq!(p.app_update_channel, None);
+        for f in [
+            Feature::Telemetry,
+            Feature::PhoneMic,
+            Feature::LocalApi,
+            Feature::MedicalDataUpdates,
+            Feature::CliImport,
+        ] {
+            assert!(!p.allows(f));
+        }
+    }
+}

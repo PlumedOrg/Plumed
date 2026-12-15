@@ -28,6 +28,8 @@ import { BugReportDialog } from '@/features/bug-report/bug-report-dialog';
 import { openBugReport, setBugReportOpen, useBugReportOpen } from '@/features/bug-report/bug-report-store';
 import { useTutorialProgress } from '@/features/tutorial/tutorial-progress';
 import { useMeetingRunning } from '@/features/meeting/hooks/use-meeting-running';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { hidesRoute } from '@/features/admin-policy/admin-policy.helpers';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/tooltip';
 
 // Plumed fork: every page is a direct entry. The Tutorial goes first, and
@@ -63,9 +65,10 @@ const PageItems = ({ items, children }: { items: PageItem[]; children?: ReactNod
     const { t } = useTranslation();
     const tutorialProgress = useTutorialProgress();
     const meetingRunning = useMeetingRunning();
+    const policy = useAdminPolicy();
     return (
         <SidebarMenu>
-            {items.map((item) => {
+            {items.filter((item) => !hidesRoute(policy, item.url)).map((item) => {
                 const locked = meetingRunning && LOCKED_DURING_MEETING.has(item.url);
                 const button = (
                     <SidebarMenuButton

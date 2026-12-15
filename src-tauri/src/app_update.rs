@@ -402,6 +402,7 @@ fn apply_channel_choice(settings: &mut crate::settings::AppSettings, channel: Up
 
 /// Saves the channel and tells the frontend.
 pub fn set_channel(app: &AppHandle, channel: UpdateChannel) -> Result<(), String> {
+    crate::admin::policy::current().check_channel(channel)?;
     let mut settings = crate::settings::load_settings(app);
     apply_channel_choice(&mut settings, channel);
     crate::settings::save_settings(app, &settings)?;
