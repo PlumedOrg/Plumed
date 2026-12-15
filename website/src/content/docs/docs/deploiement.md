@@ -1,90 +1,116 @@
 ---
-title: Déploiement en établissement
-description: Pour les administrateurs, des réglages communs appliqués à tous les utilisateurs d'un ordinateur, et des fonctionnalités verrouillées.
+title: Guide pour les établissements
+description: Pour les services informatiques, installer Plumed sur de nombreux postes, verrouiller des fonctionnalités et fournir des réglages communs, sans déranger les utilisateurs.
 ---
 
-Cette page s'adresse aux services informatiques qui installent Plumed sur plusieurs postes. Un utilisateur seul n'en a pas besoin.
+Cette page s'adresse aux services informatiques qui installent Plumed sur plusieurs postes (hôpital, clinique, cabinet de groupe). Une personne qui utilise Plumed seule n'en a pas besoin.
 
-## Réglages prédéfinis
+## À quoi ça sert
 
-Un administrateur peut fournir des réglages de départ communs à tous les utilisateurs d'un ordinateur : raccourcis, règles de mise en forme, mots du dictionnaire, modifications des listes de l'onglet Corrections, etc.
+Le but est de vous simplifier la vie : vous préparez deux petits fichiers une fois, vous les copiez sur les postes avec vos outils habituels, et Plumed s'y conforme à chaque démarrage. Les utilisateurs n'ont rien à faire et ne voient pas de questions inutiles.
 
-1. Sur un poste, réglez Plumed comme vous le souhaitez, puis exportez les réglages dans **Paramètres > Import / export** (fichier `.murmure`). Ne cochez que les catégories à imposer.
-2. Copiez ce fichier, renommé `preset.murmure`, dans le dossier de la machine :
+Deux fichiers, tous deux facultatifs :
 
-| Système | Emplacement |
-| --- | --- |
-| Windows | `C:\ProgramData\Plumed\preset.murmure` |
-| macOS | `/Library/Application Support/Plumed/preset.murmure` |
-| Linux | `/etc/plumed/preset.murmure` |
+- **`policy.json`, la politique** : elle verrouille. Elle peut couper des fonctionnalités (statistiques, PhoneMic, mises à jour des règles...), masquer des pages, imposer le canal de mise à jour, imposer le serveur qu'utilise une fonctionnalité autorisée (relais PhoneMic, miroir de téléchargement), fournir le modèle et les règles médicales, et adapter l'apparence (nom et logo de l'établissement). L'utilisateur ne peut pas revenir dessus.
+- **`preset.murmure`, les réglages prédéfinis** : des réglages de départ (raccourcis, dictionnaire, règles de mise en forme...), appliqués une fois. L'utilisateur peut les modifier ensuite.
 
-Au lancement suivant, Plumed importe ce fichier pour l'utilisateur, en le fusionnant avec ses réglages (les entrées du fichier remplacent les siennes, ses autres entrées restent). Il ne le fait qu'une fois par version du fichier : l'utilisateur peut ensuite modifier ses réglages, et ils ne sont réimportés que si vous modifiez le fichier.
+Rien n'est activé dans le dos des utilisateurs : la politique ne fait que désactiver des fonctionnalités ou imposer à quel serveur se connecte une fonctionnalité que l'utilisateur garde le droit d'utiliser. Elle n'allume jamais une fonctionnalité à sa place. La seule exception est `health_endpoint`, qui ajoute une adresse de supervision à l'API locale, et seulement si l'utilisateur a lui-même activé cette API (voir les recettes).
 
-### Le fichier doit appartenir à l'administrateur
+## Démarrage rapide
 
-Pour qu'un utilisateur ne puisse pas imposer ses réglages aux autres utilisateurs du même ordinateur, Plumed ignore le fichier (et l'écrit dans son journal) si le fichier ou son dossier :
+1. Créez le dossier de l'administrateur (son emplacement selon le système est donné plus bas).
+2. Déposez-y `policy.json` et/ou `preset.murmure`.
+3. Réglez les droits : le dossier et les fichiers doivent appartenir à l'administrateur et ne pas être modifiables par les utilisateurs (commandes plus bas).
+4. Lancez Plumed (ou relancez-le) et ouvrez **Paramètres > Général** : la carte en haut doit indiquer **Mode institutionnel** et lister ce que la politique impose.
 
-- sous Windows, n'appartient pas au groupe Administrateurs, au compte SYSTEM ou à TrustedInstaller (c'est le cas d'un dossier créé depuis une invite de commandes administrateur, pas d'un dossier créé par un utilisateur), donne à quelqu'un d'autre le droit de le modifier, de le supprimer ou d'en changer les permissions, ou est un lien symbolique ou une jonction. Créez donc `C:\ProgramData\Plumed` depuis une invite administrateur et ne donnez jamais aux utilisateurs de droit d'écriture, de suppression ou de modification des permissions sur ce dossier ni sur ses fichiers (la lecture suffit) ;
-- sous macOS et Linux, n'appartient pas à `root`, est modifiable par d'autres que lui, ou est un lien symbolique.
+Pour un premier essai, ce `policy.json` suffit :
 
-Par exemple, sous Linux :
-
-```sh
-sudo install -D -o root -g root -m 644 preset.murmure /etc/plumed/preset.murmure
+```json
+{
+  "institution_name": "Centre hospitalier de Exemple"
+}
 ```
 
-Le fichier ne doit pas dépasser 10 Mo.
+## Emplacement des fichiers et droits
 
-### Ce qu'un fichier de réglages ne peut pas faire
+| Système | Dossier de l'administrateur |
+| --- | --- |
+| Windows | `C:\ProgramData\Plumed` |
+| macOS | `/Library/Application Support/Plumed` |
+| Linux | `/etc/plumed` |
 
-Un fichier `.murmure` ne contient aucun réglage réseau : il ne peut ni activer les statistiques d'utilisation, ni PhoneMic, ni l'API locale, ni changer un serveur. Les réglages de l'API de transcription locale ne sont jamais exportés.
+Chaque fichier fait au plus 10 Mo. Plumed lit ces fichiers à son démarrage : après une modification, relancez Plumed sur le poste.
 
-## Politique (verrouillages)
+### Linux
 
-Le fichier de réglages prédéfinis fixe des valeurs de départ que chaque utilisateur peut ensuite modifier. Pour **interdire** une fonctionnalité, placez un fichier `policy.json` dans le même dossier (`C:\ProgramData\Plumed\`, `/Library/Application Support/Plumed/` ou `/etc/plumed/`), avec les mêmes règles de propriété que ci-dessus. Plumed le lit à chaque démarrage et l'applique lui-même : un réglage verrouillé est grisé avec la mention « Réglé par l'administrateur », et Plumed refuse de le réactiver, même en modifiant ses fichiers de réglages à la main.
+```sh
+sudo mkdir -p /etc/plumed
+sudo cp policy.json preset.murmure /etc/plumed/
+sudo chown root:root /etc/plumed /etc/plumed/policy.json /etc/plumed/preset.murmure
+sudo chmod 755 /etc/plumed
+sudo chmod 644 /etc/plumed/policy.json /etc/plumed/preset.murmure
+```
 
-Exemple :
+Plumed accepte un fichier qui appartient à root et que ni le groupe ni les autres ne peuvent modifier, dans un dossier qui respecte les mêmes règles. Les liens symboliques sont refusés.
+
+### macOS
+
+```sh
+sudo mkdir -p "/Library/Application Support/Plumed"
+sudo cp policy.json preset.murmure "/Library/Application Support/Plumed/"
+sudo chown root:wheel "/Library/Application Support/Plumed" "/Library/Application Support/Plumed/policy.json" "/Library/Application Support/Plumed/preset.murmure"
+sudo chmod 755 "/Library/Application Support/Plumed"
+sudo chmod 644 "/Library/Application Support/Plumed/policy.json" "/Library/Application Support/Plumed/preset.murmure"
+```
+
+Mêmes règles que sous Linux.
+
+### Windows
+
+Dans PowerShell lancé en tant qu'administrateur :
+
+```powershell
+New-Item -ItemType Directory "C:\ProgramData\Plumed"
+icacls "C:\ProgramData\Plumed" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"
+Copy-Item policy.json, preset.murmure "C:\ProgramData\Plumed\"
+icacls "C:\ProgramData\Plumed" /setowner "*S-1-5-32-544" /T
+icacls "C:\ProgramData\Plumed\policy.json"
+```
+
+Ce que font ces commandes : la deuxième retire les droits hérités du dossier, donne le contrôle total au système (SYSTEM) et aux administrateurs, et la seule lecture aux utilisateurs ; les fichiers copiés ensuite reçoivent les mêmes droits. La quatrième donne le dossier et ses fichiers au groupe Administrateurs. La dernière affiche les droits du fichier pour vérification : seuls le système et les administrateurs doivent avoir `(F)`, les utilisateurs `(RX)`, et personne d'autre ne doit apparaître. Les groupes sont désignés par leur identifiant (`S-1-5-18`, `S-1-5-32-544`, `S-1-5-32-545`) pour que les commandes marchent aussi sur un Windows en français, où les noms des groupes sont traduits.
+
+Copiez les fichiers (`Copy-Item`), ne les déplacez pas : un fichier déplacé garde ses anciens droits au lieu de prendre ceux du dossier.
+
+Plumed accepte un fichier (et son dossier, vérifié en premier) qui n'est pas un lien symbolique ni une jonction, dont le propriétaire est SYSTEM, Administrateurs ou TrustedInstaller, et sur lequel personne d'autre n'a le droit d'écrire, de supprimer ou de changer les droits.
+
+### Fichier refusé ou inutilisable
+
+- **Fichier qui n'appartient pas à l'administrateur** (mauvais propriétaire, modifiable par un utilisateur) : il est ignoré, comme s'il n'existait pas, et un avertissement est écrit dans le journal. Ainsi, un utilisateur qui crée lui-même le dossier ne peut ni imposer sa politique, ni bloquer les autres.
+- **Fichier de confiance mais inutilisable** (JSON invalide, champ inconnu, valeur invalide, fichier trop gros) : Plumed applique la politique la plus stricte, qui coupe toutes les fonctionnalités verrouillables (statistiques d'utilisation, PhoneMic, API locale, mises à jour des règles médicales, import en ligne de commande, boutons du SpeechMike), et écrit une erreur dans le journal. Une faute de frappe ne peut donc jamais ouvrir ce que vous vouliez fermer.
+
+Dans les deux cas, la carte de Paramètres > Général le signale.
+
+## La politique (`policy.json`)
+
+Exemple avec tous les champs (à adapter : ne gardez que ceux dont vous avez besoin, les autres prennent leur valeur par défaut) :
 
 ```json
 {
   "app_update_channel": "stable",
   "allow_telemetry": false,
-  "allow_phone_mic": false,
-  "hidden_pages": ["meeting"],
-  "hidden_settings_tabs": ["logs"]
-}
-```
-
-Tous les champs sont facultatifs ; un champ absent ne verrouille rien.
-
-| Champ | Effet |
-| --- | --- |
-| `app_update_channel` | Impose le canal de mise à jour : `"stable"`, `"beta"` ou `"disabled"` (aucune vérification automatique). |
-| `allow_telemetry` | `false` : statistiques d'utilisation désactivées, la question n'est jamais posée et les compteurs locaux sont supprimés. |
-| `allow_phone_mic` | `false` : PhoneMic désactivé et retiré des sources (Dicter, Réunion). |
-| `allow_local_api` | `false` : API de transcription locale désactivée. |
-| `allow_medical_data_updates` | `false` : aucune vérification en ligne des mises à jour des règles médicales. L'installation hors ligne de fichiers de règles reste possible, pour que le service informatique puisse les distribuer, sauf si `rules_folder` est défini. |
-| `allow_cli_import` | `false` : la commande `plumed import` reste bloquée. |
-| `allow_speechmike` | `false` : les boutons du SpeechMike sont ignorés et leur interrupteur disparaît des paramètres (Windows). |
-| `hidden_pages` | Pages masquées parmi `"tutorial"`, `"meeting"` (Réunion) et `"corrections"`. Dicter, les paramètres et « Signaler un bug » restent toujours accessibles. |
-| `hidden_settings_tabs` | Onglets des paramètres masqués parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"about"` et `"logs"`. L'onglet Général reste toujours visible. |
-| `health_endpoint` | `true` : l'API de transcription locale, si l'utilisateur l'a activée, répond aussi à `GET /api/health` sans clé, pour un outil de supervision (voir [API locale](/docs/fonctionnalites/api-locale/)). Désactivé par défaut : sans clé, n'importe quelle page web ouverte sur l'ordinateur pourrait sinon s'en servir pour savoir que Plumed y est installé. |
-| `phone_mic_relay` | Adresse du relais PhoneMic imposé, par exemple `"https://phonemic.mon-hopital.fr"` (en `https`, ou `http` uniquement sur `localhost`). L'utilisateur ne peut plus le changer et n'a plus à le choisir. Pour interdire PhoneMic, utilisez plutôt `allow_phone_mic`. |
-| `update_mirror` | Adresse d'un miroir qui remplace GitHub, Hugging Face et les relais de Plumed pour les modèles, les règles et les mises à jour de l'application, par exemple `"https://plumed.mon-hopital.fr"` ou `"https://serveur.mon-hopital.fr/plumed"`. Il doit servir les mêmes adresses que le relais de Plumed (`/releases/...`, `/models/<dépôt>/<fichier>?revision=...`, `/healthz`). En `https` (une adresse `http` sur `localhost` est acceptée, mais ignorée pour les mises à jour de l'application, qui exigent `https`). Les fichiers restent vérifiés (signatures et empreintes intégrées à Plumed) : un miroir ne peut rien modifier. Les liens de la mise à jour hors ligne et les tests de connexion de « Signaler un bug » pointent alors vers ce miroir. |
-| `model_folder` | Chemin complet d'un dossier contenant un modèle de reconnaissance vocale déjà installé, par exemple `"C:\\ProgramData\\Plumed\\modele"` ou `"/opt/plumed/modele"`. Le dossier et ses fichiers doivent appartenir à l'administrateur (mêmes règles que `policy.json`, voir plus haut). Les fichiers portent les noms utilisés par Plumed : `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx`, `nemo128.onnx`, `vocab.txt` et `config.json`. Le dossier est accepté s'il est identique à un des modèles proposés par Plumed (empreintes SHA-256 vérifiées à chaque démarrage, en quelques secondes). La question du modèle au premier lancement et les téléchargements de modèles disparaissent, et l'utilisateur ne peut plus changer de modèle (les modèles de la page Réunion restent téléchargés). Un dossier refusé laisse Plumed sans modèle, la raison est écrite dans le journal. |
-| `allow_non_plumed_models` | `true` : accepte aussi dans `model_folder` un modèle qui n'est pas un des modèles de Plumed (seule la présence des cinq fichiers est vérifiée). Désactivé par défaut. |
-| `rules_folder` | Chemin complet d'un dossier contenant les règles médicales et de dictée à installer, par exemple `"C:\\ProgramData\\Plumed\\regles"` ou `"/opt/plumed/regles"`. Placez-y les fichiers publiés sur GitHub dans les versions `medical-data` et/ou `dictation-rules` (le manifeste, sa signature `.minisig` et les fichiers de données, compressés en `.gz` ou non), tels quels, sans sous-dossier. Le dossier et chaque fichier doivent appartenir à l'administrateur (mêmes règles que `policy.json`) ; un fichier qui ne lui appartient pas est ignoré. Seules les règles signées par Plumed sont acceptées, avec les mêmes vérifications qu'une mise à jour en ligne. À chaque démarrage, Plumed les installe si elles sont plus récentes que celles qu'il utilise : des règles intégrées à une version plus récente de Plumed restent donc utilisées. La vérification en ligne des mises à jour des règles est désactivée et l'utilisateur ne peut plus installer de règles hors ligne. |
-
-Une politique ne fait que désactiver, à une exception près (`health_endpoint`, qui ajoute une adresse à une API locale déjà activée) : elle ne peut rien activer d'autre. Elle peut en revanche imposer le serveur auquel se connecte une fonctionnalité autorisée (`phone_mic_relay`, `update_mirror`) le modèle de reconnaissance vocale utilisé (`model_folder`) et les règles installées (`rules_folder`). Les champs de personnalisation (voir plus bas) ne changent que l'apparence. Un fichier illisible (JSON invalide, champ inconnu, plus de 10 Mo, encodage autre que UTF-8) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
-
-Chaque utilisateur voit dans Paramètres > Général si Plumed est en **mode institutionnel** (une politique ou des réglages prédéfinis de l'administrateur s'appliquent) ou en **mode personnel**, avec la liste de ce que la politique impose et le dossier de l'administrateur. Un fichier illisible y est signalé (avec le conseil de contacter le service informatique), de même qu'un fichier ignoré parce qu'il n'appartient pas à l'administrateur.
-
-## Personnalisation (branding)
-
-Quatre champs facultatifs de `policy.json` adaptent l'apparence de Plumed à votre établissement. Ils ne verrouillent rien et peuvent s'ajouter aux champs ci-dessus.
-
-```json
-{
+  "allow_phone_mic": true,
+  "allow_local_api": true,
+  "allow_medical_data_updates": true,
+  "allow_cli_import": false,
+  "allow_speechmike": true,
+  "hidden_pages": ["tutorial"],
+  "hidden_settings_tabs": ["advanced", "logs"],
+  "health_endpoint": false,
+  "phone_mic_relay": "https://relais.exemple.fr",
+  "update_mirror": "https://miroir.exemple.fr",
+  "model_folder": "/etc/plumed/modele",
+  "allow_non_plumed_models": false,
+  "rules_folder": "/etc/plumed/regles",
   "institution_name": "Centre hospitalier de Exemple",
   "icon": "/etc/plumed/logo.png",
   "primary_color": "#1e3a8a",
@@ -92,16 +118,164 @@ Quatre champs facultatifs de `policy.json` adaptent l'apparence de Plumed à vot
 }
 ```
 
-| Champ | Effet |
-| --- | --- |
-| `institution_name` | Nom de l'établissement (80 caractères au plus), affiché en haut de la barre latérale, sous le logo, et dans Paramètres > Général. |
-| `icon` | Chemin complet d'une image PNG, JPEG, WebP ou SVG (d'après son extension), par exemple `"C:\\ProgramData\\Plumed\\logo.png"` ou `"/etc/plumed/logo.svg"`, affichée à la place du logo de Plumed en haut de la barre latérale. Le fichier doit appartenir à l'administrateur (mêmes règles que `policy.json`) et ne pas dépasser 1 Mo. Une image refusée (fichier absent, trop gros, qui n'est pas une image du type annoncé) laisse le logo de Plumed et la raison est écrite dans le journal. |
-| `primary_color` | Couleur principale au format `#rrggbb`, par exemple `"#1e3a8a"`. Le texte posé sur cette couleur passe en noir ou en blanc, selon ce qui se lit le mieux. |
-| `hide_author_mention` | `true` : masque les deux lignes sous le logo qui mentionnent l'auteur de Plumed et le soutien d'InterHop. La page « À propos » et les remerciements restent toujours visibles. |
+Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublées : `"C:\\ProgramData\\Plumed\\modele"`.
 
-Un chemin d'image qui n'est pas complet, une extension non prise en charge, une couleur ou un nom invalide rendent le fichier illisible, comme un champ inconnu (voir plus haut).
+| Champ | Type | Par défaut | Effet |
+| --- | --- | --- | --- |
+| `app_update_channel` | `"stable"`, `"beta"` ou `"disabled"` | aucun (l'utilisateur choisit) | Impose le canal de mise à jour de l'application. `"disabled"` coupe la vérification automatique. |
+| `allow_telemetry` | booléen | `true` | `false` : statistiques d'utilisation anonymes coupées, question jamais posée, fichiers de statistiques supprimés. |
+| `allow_phone_mic` | booléen | `true` | `false` : PhoneMic (téléphone comme microphone) coupé et retiré des choix de source. |
+| `allow_local_api` | booléen | `true` | `false` : API de transcription locale coupée. |
+| `allow_medical_data_updates` | booléen | `true` | `false` : vérification en ligne des mises à jour des règles médicales coupée, question jamais posée. L'installation hors ligne de fichiers de règles reste possible. |
+| `allow_cli_import` | booléen | `true` | `false` : la commande `plumed import` reste refusée, l'utilisateur ne peut pas l'autoriser. |
+| `allow_speechmike` | booléen | `true` | `false` : boutons du Philips SpeechMike ignorés et interrupteur masqué (Windows). |
+| `hidden_pages` | liste parmi `"tutorial"`, `"meeting"`, `"corrections"` | vide | Masque ces pages (Tutoriel, Réunion, Corrections). Dicter, Paramètres et « Signaler un bug » restent toujours. Masquer Réunion évite aussi le téléchargement de ses modèles au démarrage. |
+| `hidden_settings_tabs` | liste parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"logs"` | vide | Masque ces onglets des paramètres. L'onglet Général reste toujours. |
+| `health_endpoint` | booléen | `false` | `true` : ajoute l'adresse de supervision `/api/health` à l'API locale, si l'utilisateur l'a activée (voir les recettes). |
+| `phone_mic_relay` | adresse `https://...` (`http://` seulement sur localhost) | aucun | Impose le relais PhoneMic. L'utilisateur ne peut pas en choisir un autre. |
+| `update_mirror` | adresse `https://...`, chemin autorisé | aucun | Remplace GitHub, Hugging Face et les relais de Plumed pour tous les téléchargements et vérifications (voir les recettes). |
+| `model_folder` | chemin complet | aucun | Impose un modèle de reconnaissance vocale déjà installé dans ce dossier, sans téléchargement. |
+| `allow_non_plumed_models` | booléen | `false` | `true` : accepte dans `model_folder` un modèle qui ne fait pas partie du catalogue de Plumed. |
+| `rules_folder` | chemin complet | aucun | Installe au démarrage les règles médicales et de dictée signées déposées dans ce dossier. Coupe la vérification en ligne et l'installation hors ligne par l'utilisateur. |
+| `institution_name` | texte, 1 à 80 caractères | aucun | Nom de l'établissement, affiché dans la barre latérale et dans Paramètres > Général. |
+| `icon` | chemin complet d'une image | aucun | Remplace le logo de Plumed en haut de la barre latérale. |
+| `primary_color` | couleur `#rrggbb` | aucune | Couleur principale de l'interface. |
+| `hide_author_mention` | booléen | `false` | `true` : masque la mention de l'auteur sous le logo (lisez la section « Personnalisation » avant). |
 
-Une demande, si vous le permettez : gardez si possible la mention de l'auteur. Plumed est gratuit et développé par Olivier Cornelis, interne en psychiatrie, sur son temps libre, sans service marketing ni budget de communication. Ces deux lignes discrètes sont la seule visibilité qu'il a auprès des personnes qui utilisent Plumed chaque jour, et c'est souvent par elles que des collègues découvrent le projet. Si votre établissement a vraiment besoin de les masquer, `hide_author_mention` est là pour ça, et la page « À propos » reste de toute façon accessible.
+Un champ inconnu ou une valeur invalide (canal inconnu, adresse en `http://` hors localhost, chemin qui n'est pas complet, couleur mal écrite...) rend tout le fichier inutilisable, donc applique la politique la plus stricte (voir plus haut).
+
+## Recettes
+
+### Minimale : seulement le nom de l'établissement
+
+```json
+{
+  "institution_name": "Centre hospitalier de Exemple"
+}
+```
+
+Rien n'est verrouillé : Plumed affiche le nom de l'établissement et passe en mode institutionnel.
+
+### Hôpital verrouillé
+
+Pas de PhoneMic, pas de statistiques, pas d'API locale, mises à jour stables seulement, interface réduite à l'essentiel :
+
+```json
+{
+  "app_update_channel": "stable",
+  "allow_telemetry": false,
+  "allow_phone_mic": false,
+  "allow_local_api": false,
+  "allow_cli_import": false,
+  "hidden_pages": ["meeting"],
+  "hidden_settings_tabs": ["advanced", "import-export"],
+  "institution_name": "Centre hospitalier de Exemple"
+}
+```
+
+### Réseau sans accès à internet, avec un miroir interne
+
+```json
+{
+  "update_mirror": "https://plumed-miroir.exemple.local",
+  "phone_mic_relay": "https://plumed-relais.exemple.local"
+}
+```
+
+Avec `update_mirror`, Plumed ne contacte plus GitHub, Hugging Face ni les relais de Plumed : le modèle, les mises à jour de l'application et celles des règles viennent uniquement du miroir. Le miroir doit répondre comme le relais de Plumed (code dans le dossier `PhoneMic_server/` du dépôt) :
+
+- `GET /healthz` répond `ok` ;
+- `/models/<propriétaire>/<nom>/<fichier>?revision=<commit>` pour les fichiers des modèles ;
+- `/releases/latest/download/latest.json` et `/releases/download/<version>/<fichier>` pour les mises à jour de l'application et des règles ;
+- `/releases/list` pour le canal bêta.
+
+Le relais de Plumed fait tout cela en allant chercher les fichiers sur GitHub et Hugging Face : installé sur un serveur de votre établissement qui, lui, a accès à internet, il sert de miroir aux postes qui n'y ont pas accès. Tous les fichiers restent vérifiés par Plumed avec les signatures et les empreintes intégrées à l'application : un miroir ne peut rien modifier. Un miroir en `http://` n'est accepté que sur localhost, et seulement pour le modèle et les règles : les mises à jour de l'application exigent `https://`.
+
+### Modèle et règles déjà installés
+
+```json
+{
+  "model_folder": "/etc/plumed/modele",
+  "rules_folder": "/etc/plumed/regles"
+}
+```
+
+**Modèle.** Le dossier contient les cinq fichiers du modèle, sous ces noms : `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx`, `nemo128.onnx`, `vocab.txt`, `config.json`. Le plus simple est de les copier depuis un poste où Plumed a déjà téléchargé le modèle. Plumed calcule leurs empreintes SHA-256 une fois par lancement et les compare au catalogue de Plumed. Avec `allow_non_plumed_models: true`, un autre modèle est accepté : seule la présence des cinq fichiers est alors vérifiée. Le dossier et ses fichiers doivent appartenir à l'administrateur, comme `policy.json`. Un dossier refusé laisse Plumed sans modèle, et rien n'est téléchargé. Tant que le modèle est imposé, l'étape du modèle de l'assistant du premier lancement n'apparaît pas, et l'utilisateur ne peut pas en choisir un autre dans Paramètres > Modèle.
+
+**Règles.** Déposez dans le dossier les fichiers publiés des versions `medical-data` et/ou `dictation-rules` du dépôt GitHub de Plumed (le manifeste, sa signature et les fichiers de données, compressés ou non). Au démarrage, Plumed installe chaque ensemble plus récent que celui qu'il utilise, après en avoir vérifié la signature et les empreintes. Les fichiers doivent appartenir à l'administrateur ; un fichier refusé est ignoré et signalé dans le journal.
+
+### Supervision avec `/api/health`
+
+```json
+{
+  "health_endpoint": true
+}
+```
+
+L'API de transcription locale doit aussi être activée par l'utilisateur dans Paramètres > Avancé : ni la politique ni les réglages prédéfinis ne peuvent l'activer à sa place (voir [API locale](/docs/fonctionnalites/api-locale/)). Elle n'écoute que sur l'ordinateur lui-même (`127.0.0.1`, port 4800 par défaut). Un outil de supervision installé sur le poste peut alors l'interroger, sans clé :
+
+```sh
+curl http://127.0.0.1:4800/api/health
+```
+
+Réponse `200` avec `{"service":"plumed","status":"ready"}` quand un modèle est chargé, sinon `503` avec `{"service":"plumed","status":"not_ready"}`. Sans `health_endpoint`, cette adresse n'existe pas : n'importe quelle page web pourrait sinon s'en servir pour savoir que le visiteur utilise Plumed.
+
+## Les réglages prédéfinis (`preset.murmure`)
+
+1. Sur un poste, réglez Plumed comme vous le souhaitez, puis exportez les réglages dans **Paramètres > Import / export** (fichier `.murmure`). Ne cochez que les catégories à imposer.
+2. Copiez ce fichier sous le nom `preset.murmure` dans le dossier de l'administrateur, avec les mêmes droits que `policy.json`.
+
+Au démarrage suivant, Plumed fusionne ces réglages avec ceux de chaque utilisateur, une seule fois : l'utilisateur peut ensuite les modifier. Si vous remplacez le fichier par un autre contenu, il est de nouveau appliqué une fois. Comme tout import, il ne peut pas activer une fonctionnalité réseau.
+
+Petit exemple valide (langue, son de début et de fin de dictée, raccourci, un mot du dictionnaire) :
+
+```json
+{
+  "version": 1,
+  "app_version": "1.13.0",
+  "exported_at": "2026-12-15T10:00:00Z",
+  "categories": {
+    "settings": {
+      "language": "fr",
+      "sound_enabled": true,
+      "sound_volume": 30
+    },
+    "shortcuts": {
+      "record_shortcut": "ctrl+space"
+    },
+    "dictionary": ["Vauclaire"]
+  }
+}
+```
+
+Sous Linux, une seule commande copie le fichier avec les bons droits :
+
+```sh
+sudo install -D -o root -g root -m 644 preset.murmure /etc/plumed/preset.murmure
+```
+
+## Ce que voient les utilisateurs
+
+- En haut de **Paramètres > Général**, une carte indique **Mode institutionnel** (une politique ou des réglages prédéfinis s'appliquent) ou **Mode personnel**, avec la liste de ce que la politique impose. Un fichier inutilisable ou ignoré y est signalé par un avertissement.
+- Les réglages verrouillés sont désactivés, avec la mention **« Réglé par l'administrateur »**.
+- Les pages et onglets masqués n'apparaissent pas ; une fonctionnalité interdite (PhoneMic par exemple) disparaît des choix.
+- Les questions du premier lancement auxquelles la politique répond déjà ne sont pas posées : statistiques d'utilisation, mises à jour des règles médicales, canal de mise à jour, et choix du modèle quand `model_folder` est utilisé.
+
+## Personnalisation
+
+Les champs `institution_name`, `icon`, `primary_color` et `hide_author_mention` adaptent l'apparence de Plumed à votre établissement. Ils ne verrouillent rien.
+
+- `institution_name` : affiché sous le logo, au-dessus de la mention de l'auteur.
+- `icon` : une image PNG, JPEG, WebP ou SVG (le type est déduit de l'extension), de 1 Mo au plus, qui doit appartenir à l'administrateur comme `policy.json`, par exemple `"C:\\ProgramData\\Plumed\\logo.png"` ou `"/etc/plumed/logo.svg"`. Une image refusée (absente, trop grosse, dont le contenu ne correspond pas à l'extension) laisse le logo de Plumed, et la raison est écrite dans le journal.
+- `primary_color` : par exemple `"#1e3a8a"`. Le texte posé sur cette couleur passe en noir ou en blanc, selon ce qui se lit le mieux.
+
+### À propos de `hide_author_mention`
+
+Sous le logo, deux lignes discrètes mentionnent l'auteur de Plumed et le soutien d'InterHop. `hide_author_mention: true` les masque.
+
+Une demande, si vous le permettez : gardez-les. Plumed est gratuit et développé par une seule personne, Olivier Cornelis, interne en psychiatrie, sur son temps libre, sans équipe marketing ni budget de communication. Ces deux lignes sont sa seule visibilité auprès des personnes qui utilisent Plumed chaque jour, et c'est souvent par elles que des collègues découvrent le projet. Si votre établissement a vraiment besoin de les masquer, le champ existe pour cela.
+
+La page « À propos » et les remerciements restent toujours accessibles : aucun champ ne les retire, car les licences des logiciels sur lesquels Plumed s'appuie l'exigent.
 
 ## Dictaphone Philips SpeechMike (Windows)
 
@@ -115,8 +289,22 @@ Le dictaphone peut être branché avant ou après le lancement de Plumed : Plume
 
 Si un autre logiciel (Dragon, SpeechExec) utilise déjà ces boutons, désactivez « Boutons du Philips SpeechMike » dans Paramètres > Général. L'administrateur peut aussi les couper pour tout le monde avec `"allow_speechmike": false` dans `policy.json`.
 
-Le SpeechMike doit être dans son mode d'événements par défaut (mode 0). Dragon ou SpeechExec peuvent le changer : si les boutons ne font rien, remettez ce mode avec l'outil de configuration de Philips, puis consultez le journal de Plumed (Paramètres > Logs), qui l'indique.
+Le SpeechMike doit être dans son mode d'événements par défaut (mode 0). Dragon ou SpeechExec peuvent le changer : si les boutons ne font rien, consultez le journal de Plumed (Paramètres > Logs), qui l'indique, et remettez ce mode avec l'outil de configuration de Philips.
 
 :::caution
 Cette prise en charge, reprise du fork de Murmure du Centre Hospitalier de Vauclaire, n'a pas encore été essayée avec un vrai SpeechMike dans Plumed. Merci de signaler tout problème.
 :::
+
+## Questions fréquentes et dépannage
+
+**J'ai modifié `policy.json` mais rien ne change.** Plumed lit les fichiers à son démarrage : quittez Plumed complètement (y compris depuis son icône dans la zone de notification) et relancez-le.
+
+**La carte indique que le fichier est ignoré.** Le fichier ou son dossier n'appartient pas à l'administrateur, ou un utilisateur peut le modifier. Reprenez les commandes de la section « Emplacement des fichiers et droits ». Sous Windows, vérifiez avec `icacls` que le fichier n'a pas gardé d'anciens droits (fichier déplacé au lieu d'être copié).
+
+**Tout est coupé alors que je n'ai rien demandé de tel.** Le fichier est de confiance mais inutilisable : JSON invalide, champ mal orthographié ou valeur invalide. Plumed applique alors la politique la plus stricte. Le journal (Paramètres > Logs, ou le fichier exporté depuis cet onglet) indique la cause. Un validateur JSON aide à trouver une virgule en trop.
+
+**Les réglages prédéfinis ne s'appliquent plus.** Ils ne s'appliquent qu'une fois par contenu de fichier, pour laisser l'utilisateur les modifier. Pour les appliquer de nouveau, changez le contenu du fichier.
+
+**Peut-on activer une fonctionnalité réseau pour tout le monde ?** Non : la politique ne fait que couper ou imposer un serveur, et les réglages prédéfinis ne peuvent pas toucher aux réglages réseau. Ce qui se connecte à internet reste un choix de l'utilisateur.
+
+**Où trouver le journal ?** Dans Paramètres > Logs (si l'onglet n'est pas masqué par la politique), qui permet aussi de l'exporter.

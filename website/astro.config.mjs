@@ -100,7 +100,7 @@ export default defineConfig({
                     items: [
                         { label: 'Questions fréquentes', slug: 'docs/faq' },
                         { label: 'Dépannage', slug: 'docs/depannage' },
-                        { label: 'Déploiement en établissement', slug: 'docs/deploiement' },
+                        { label: 'Guide pour les établissements', slug: 'docs/deploiement' },
                         { label: 'Nouveautés', link: '/changelog/' },
                     ],
                 },
