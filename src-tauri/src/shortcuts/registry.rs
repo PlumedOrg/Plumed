@@ -59,7 +59,8 @@ impl ShortcutRegistry {
         }
     }
 
-    fn global_activation_mode(&self) -> ActivationMode {
+    // Plumed fork: pub(crate), used by speechmike
+    pub(crate) fn global_activation_mode(&self) -> ActivationMode {
         self.bindings
             .iter()
             .find(|b| Self::is_global(&b.action))

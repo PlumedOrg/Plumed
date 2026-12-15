@@ -69,3 +69,19 @@ Tous les champs sont facultatifs ; un champ absent ne verrouille rien.
 | `hidden_settings_tabs` | Onglets des paramètres masqués parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"about"` et `"logs"`. L'onglet Général reste toujours visible. |
 
 Une politique ne fait que désactiver : elle ne peut rien activer ni choisir une adresse de serveur. Un fichier illisible (JSON invalide, champ inconnu) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
+
+## Dictaphone Philips SpeechMike (Windows)
+
+Sous Windows, Plumed reconnaît les boutons du Philips SpeechMike Premium Air (SMP3700), sans pilote à installer ni réglage à faire :
+
+- **REC** enregistre une dictée, comme le raccourci de dictée et dans le même mode (maintenir pour parler, ou appuyer une fois pour commencer puis une fois pour finir) ;
+- **F1** annule la dictée en cours, sans rien transcrire ;
+- **F2** colle de nouveau la dernière transcription.
+
+Le dictaphone peut être branché avant ou après le lancement de Plumed : Plumed le cherche toutes les 5 secondes. Les boutons sont ignorés pendant que vous modifiez un raccourci dans les paramètres.
+
+Le SpeechMike doit être dans son mode d'événements par défaut (mode 0). Dragon ou SpeechExec peuvent le changer : si les boutons ne font rien, remettez ce mode avec l'outil de configuration de Philips, puis consultez le journal de Plumed (Paramètres > Logs), qui l'indique.
+
+:::caution
+Cette prise en charge, reprise du fork de Murmure du Centre Hospitalier de Vauclaire, n'a pas encore été essayée avec un vrai SpeechMike dans Plumed. Merci de signaler tout problème.
+:::

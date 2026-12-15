@@ -16,6 +16,10 @@ const GRAMMALECTE = 'https://grammalecte.net';
 // (the JavaScript Plumed ships, unminified) and the upstream source archive of the same version.
 const GRAMMALECTE_PACKAGE = 'https://addons.mozilla.org/firefox/downloads/file/4643560/grammalecte_fr-2.3.0.xpi';
 const GRAMMALECTE_SOURCE = 'https://grammalecte.net/zip/Grammalecte-fr-v2.3.0.zip';
+// SpeechMike support (src-tauri/src/speechmike/): ported from the Vauclaire hospital fork,
+// protocol adapted from Google's dictation_support.
+const VAUCLAIRE_FORK = 'https://github.com/dev-vauclaire/murmure-hospital';
+const DICTATION_SUPPORT = 'https://github.com/GoogleChromeLabs/dictation_support';
 
 interface CreditsText {
     intro: [string, string, string];
@@ -26,6 +30,7 @@ interface CreditsText {
     dictationRules: string;
     phraseList: [string, string];
     grammar: [string, string, string, string];
+    speechMike: [string, string, string];
 }
 
 const TEXT: Record<'fr' | 'en', CreditsText> = {
@@ -50,6 +55,11 @@ const TEXT: Record<'fr' | 'en', CreditsText> = {
             'the bundled package',
             'the source archive',
         ],
+        speechMike: [
+            'Philips SpeechMike buttons (Windows): ported from the ',
+            ' Murmure fork of the Centre Hospitalier de Vauclaire (AGPL v3), protocol adapted from ',
+            ' by Google (Apache 2.0)',
+        ],
     },
     fr: {
         intro: [
@@ -71,6 +81,11 @@ const TEXT: Record<'fr' | 'en', CreditsText> = {
             ' 2.3.0 par Olivier R. (GNU GPL v3 ou ultérieure), inclus sans modification avec sa licence. Source : ',
             'le paquet inclus',
             "l'archive des sources",
+        ],
+        speechMike: [
+            'Boutons du Philips SpeechMike (Windows) : repris du fork de Murmure ',
+            ' du Centre Hospitalier de Vauclaire (AGPL v3), protocole adapté de ',
+            ' par Google (Apache 2.0)',
         ],
     },
 };
@@ -147,6 +162,17 @@ export const ForkCredits = () => {
                             {text.grammar[3]}
                         </ExternalLink>
                         .
+                    </li>
+                    <li>
+                        {text.speechMike[0]}
+                        <ExternalLink href={VAUCLAIRE_FORK} withIcon={false}>
+                            murmure-hospital
+                        </ExternalLink>
+                        {text.speechMike[1]}
+                        <ExternalLink href={DICTATION_SUPPORT} withIcon={false}>
+                            dictation_support
+                        </ExternalLink>
+                        {text.speechMike[2]}.
                     </li>
                 </ul>
             </div>

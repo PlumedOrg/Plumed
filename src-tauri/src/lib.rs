@@ -26,6 +26,7 @@ mod remote_mic;
 mod retention;
 mod settings;
 mod shortcuts;
+mod speechmike;
 mod stats;
 mod telemetry;
 mod utils;
@@ -426,6 +427,7 @@ pub fn run() {
             }
 
             init_shortcuts(app.handle().clone());
+            speechmike::init(app.handle());
 
             audio::sound::init_sound_system(app.handle());
 
