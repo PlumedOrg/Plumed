@@ -6,7 +6,7 @@
 //! the one exception being `health_endpoint`, which adds a route to the local
 //! API the user turned on.
 
-use super::admin::{machine_dir, read_trusted};
+use super::admin::{machine_dir, read_trusted, AdminFileError};
 use crate::app_update::UpdateChannel;
 use crate::settings::{self, AppSettings};
 use log::{error, warn};
@@ -230,7 +230,13 @@ pub fn current() -> &'static Policy {
                 error!("Administrator policy unreadable, every lockable feature is off: {e}");
                 Policy::strictest()
             }),
-            Err(e) => {
+            // A file only an administrator could have written but that cannot be
+            // read fails closed; one anybody could have written is ignored.
+            Err(AdminFileError::Unreadable(e)) => {
+                error!("Administrator policy unreadable, every lockable feature is off: {e}");
+                Policy::strictest()
+            }
+            Err(AdminFileError::Untrusted(e)) => {
                 warn!("Administrator policy ignored: {e}");
                 Policy::default()
             }

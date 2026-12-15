@@ -24,7 +24,7 @@ Au lancement suivant, Plumed importe ce fichier pour l'utilisateur, en le fusion
 
 Pour qu'un utilisateur ne puisse pas imposer ses réglages aux autres utilisateurs du même ordinateur, Plumed ignore le fichier (et l'écrit dans son journal) si le fichier ou son dossier :
 
-- sous Windows, n'appartient pas au groupe Administrateurs ou au compte SYSTEM (c'est le cas d'un dossier créé depuis une session administrateur, pas d'un dossier créé par un utilisateur) ;
+- sous Windows, n'appartient pas au groupe Administrateurs, au compte SYSTEM ou à TrustedInstaller (c'est le cas d'un dossier créé depuis une invite de commandes administrateur, pas d'un dossier créé par un utilisateur), donne à quelqu'un d'autre le droit de le modifier, de le supprimer ou d'en changer les permissions, ou est un lien symbolique ou une jonction. Créez donc `C:\ProgramData\Plumed` depuis une invite administrateur et ne donnez jamais aux utilisateurs de droit d'écriture, de suppression ou de modification des permissions sur ce dossier ni sur ses fichiers (la lecture suffit) ;
 - sous macOS et Linux, n'appartient pas à `root`, est modifiable par d'autres que lui, ou est un lien symbolique.
 
 Par exemple, sous Linux :
@@ -70,7 +70,7 @@ Tous les champs sont facultatifs ; un champ absent ne verrouille rien.
 | `hidden_settings_tabs` | Onglets des paramètres masqués parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"about"` et `"logs"`. L'onglet Général reste toujours visible. |
 | `health_endpoint` | `true` : l'API de transcription locale, si l'utilisateur l'a activée, répond aussi à `GET /api/health` sans clé, pour un outil de supervision (voir [API locale](/docs/fonctionnalites/api-locale/)). Désactivé par défaut : sans clé, n'importe quelle page web ouverte sur l'ordinateur pourrait sinon s'en servir pour savoir que Plumed y est installé. |
 
-Une politique ne fait que désactiver, à une exception près (`health_endpoint`, qui ajoute une adresse à une API locale déjà activée) : elle ne peut rien activer d'autre ni choisir une adresse de serveur. Un fichier illisible (JSON invalide, champ inconnu) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
+Une politique ne fait que désactiver, à une exception près (`health_endpoint`, qui ajoute une adresse à une API locale déjà activée) : elle ne peut rien activer d'autre ni choisir une adresse de serveur. Un fichier illisible (JSON invalide, champ inconnu, plus de 10 Mo, encodage autre que UTF-8) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
 
 ## Dictaphone Philips SpeechMike (Windows)
 

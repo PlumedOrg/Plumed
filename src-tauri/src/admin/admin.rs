@@ -5,6 +5,9 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(windows)]
+use super::acl;
+
 /// Machine-wide folder an administrator writes: `%ProgramData%\Plumed` on
 /// Windows, `/Library/Application Support/Plumed` on macOS, `/etc/plumed`
 /// elsewhere. No override, on purpose: a user could point it elsewhere.
@@ -26,30 +29,58 @@ pub fn machine_dir() -> Option<PathBuf> {
 /// Largest administrator file read, so a huge file cannot fill the memory.
 pub const MAX_FILE_SIZE: u64 = 10 * 1024 * 1024;
 
+/// Why an administrator file was not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AdminFileError {
+    /// The file or its folder could have been written by an ordinary user:
+    /// ignore it, as if it did not exist.
+    Untrusted(String),
+    /// The administrator wrote it, but it cannot be read (too large, not
+    /// UTF-8, I/O error): callers that lock features must fail closed.
+    Unreadable(String),
+}
+
+impl std::fmt::Display for AdminFileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Untrusted(e) | Self::Unreadable(e) => f.write_str(e),
+        }
+    }
+}
+
 /// Reads `path` if it is a trusted administrator file. `Ok(None)` when it does
-/// not exist (nothing configured), `Err` when it exists but is refused.
-pub fn read_trusted(path: &Path) -> Result<Option<String>, String> {
-    match std::fs::symlink_metadata(path) {
-        Ok(_) => {}
+/// not exist (nothing configured).
+pub fn read_trusted(path: &Path) -> Result<Option<String>, AdminFileError> {
+    read_with(path, check_trusted)
+}
+
+/// `read_trusted` with the trust check passed in, so tests can trust the
+/// current user instead of root. The folder is checked before anything else
+/// is concluded about the file, so a folder an ordinary user created cannot
+/// make an unreadable file count as the administrator's.
+fn read_with(
+    path: &Path,
+    check: impl Fn(&Path) -> Result<(), String>,
+) -> Result<Option<String>, AdminFileError> {
+    let unreadable =
+        |e: std::io::Error| AdminFileError::Unreadable(format!("{}: {e}", path.display()));
+    let metadata = match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
-    }
-    check_trusted(path)?;
+        other => other,
+    };
     if let Some(parent) = path.parent() {
-        check_trusted(parent)?;
+        check(parent).map_err(AdminFileError::Untrusted)?;
     }
-    let size = std::fs::metadata(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?
-        .len();
+    metadata.map_err(unreadable)?;
+    check(path).map_err(AdminFileError::Untrusted)?;
+    let size = std::fs::metadata(path).map_err(unreadable)?.len();
     if size > MAX_FILE_SIZE {
-        return Err(format!(
+        return Err(AdminFileError::Unreadable(format!(
             "{} is larger than {MAX_FILE_SIZE} bytes",
             path.display()
-        ));
+        )));
     }
-    std::fs::read_to_string(path)
-        .map(Some)
-        .map_err(|e| format!("{}: {e}", path.display()))
+    std::fs::read_to_string(path).map(Some).map_err(unreadable)
 }
 
 /// Unix: owned by root, not a symlink, not writable by the group or others.
@@ -77,62 +108,75 @@ fn check_owned_by(path: &Path, uid: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// Windows: owned by the Administrators group or SYSTEM, which is what an
-/// elevated prompt or a deployment tool gives a new file. A user can create
-/// folders in `%ProgramData%`, but they are then owned by that user.
-/// TODO: never run on Windows (only checked with clippy); the access list is
-/// not inspected, so an administrator granting users write access to the
-/// file would still have it trusted.
+/// Windows: owned by SYSTEM, the Administrators group or TrustedInstaller
+/// (what an elevated prompt or a deployment tool gives a new file), not a
+/// symbolic link or junction, and no write, delete or permission change right
+/// for anyone else in its access list (`acl.rs`). A user can create folders in
+/// `%ProgramData%`, but they are then owned by that user.
+/// TODO: never run on Windows (only checked by the Windows CI build).
 #[cfg(windows)]
 fn check_trusted(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::fs::MetadataExt;
     use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};
     use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
     use windows_sys::Win32::Security::{
-        IsWellKnownSid, WinBuiltinAdministratorsSid, WinLocalSystemSid, OWNER_SECURITY_INFORMATION,
+        GetLengthSid, ACL, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
         PSECURITY_DESCRIPTOR, PSID,
     };
+    use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 
+    let metadata =
+        std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(format!(
+            "{} is a symbolic link or a junction",
+            path.display()
+        ));
+    }
     let wide: Vec<u16> = path
         .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
     let mut owner: PSID = std::ptr::null_mut();
+    let mut dacl: *mut ACL = std::ptr::null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
     // SAFETY: `wide` is NUL terminated and outlives the call; the out pointers
-    // are valid; `descriptor` is freed with LocalFree as documented, after the
-    // last use of `owner`, which points into it.
-    let trusted = unsafe {
+    // are valid; `owner` and `dacl` point into `descriptor`, so the slices
+    // built from them are only used before `descriptor` is freed with
+    // LocalFree as documented. Their lengths come from the SID and ACL
+    // headers Windows filled in.
+    let checked = unsafe {
         let status = GetNamedSecurityInfoW(
             wide.as_ptr(),
             SE_FILE_OBJECT,
-            OWNER_SECURITY_INFORMATION,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
             &mut owner,
             std::ptr::null_mut(),
-            std::ptr::null_mut(),
+            &mut dacl,
             std::ptr::null_mut(),
             &mut descriptor,
         );
         if status != ERROR_SUCCESS {
             return Err(format!(
-                "{}: cannot read its owner (error {status})",
+                "{}: cannot read its owner and access list (error {status})",
                 path.display()
             ));
         }
-        let trusted = IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0
-            || IsWellKnownSid(owner, WinLocalSystemSid) != 0;
+        let checked = if owner.is_null() {
+            Err("has no owner".to_string())
+        } else {
+            let owner =
+                std::slice::from_raw_parts(owner as *const u8, GetLengthSid(owner) as usize);
+            let dacl = (!dacl.is_null())
+                .then(|| std::slice::from_raw_parts(dacl as *const u8, (*dacl).AclSize as usize));
+            acl::check_owner(owner).and_then(|()| acl::check_dacl(dacl, metadata.is_dir()))
+        };
         LocalFree(descriptor);
-        trusted
+        checked
     };
-    if trusted {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} is not owned by Administrators or SYSTEM",
-            path.display()
-        ))
-    }
+    checked.map_err(|e| format!("{} {e}", path.display()))
 }
 
 #[cfg(all(test, unix))]
@@ -167,7 +211,7 @@ mod tests {
         let dir = temp_dir();
         let file = dir.join("preset.murmure");
         std::fs::write(&file, "{}").unwrap();
-        let err = read_trusted(&file).unwrap_err();
+        let err = read_trusted(&file).unwrap_err().to_string();
         assert!(err.contains("not owned by root"), "{err}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -195,6 +239,62 @@ mod tests {
         assert!(check_owned_by(&link, euid())
             .unwrap_err()
             .contains("symbolic link"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn read_as_owner(path: &Path) -> Result<Option<String>, AdminFileError> {
+        read_with(path, |p| check_owned_by(p, euid()))
+    }
+
+    #[test]
+    fn a_trusted_file_is_read() {
+        let dir = temp_dir();
+        let file = dir.join("policy.json");
+        std::fs::write(&file, "{}").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(read_as_owner(&file), Ok(Some("{}".to_string())));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_trusted_file_that_cannot_be_read_is_unreadable() {
+        let dir = temp_dir();
+        let big = dir.join("big.json");
+        let f = std::fs::File::create(&big).unwrap();
+        f.set_len(MAX_FILE_SIZE + 1).unwrap();
+        std::fs::set_permissions(&big, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(matches!(
+            read_as_owner(&big),
+            Err(AdminFileError::Unreadable(_))
+        ));
+
+        let binary = dir.join("binary.json");
+        std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(matches!(
+            read_as_owner(&binary),
+            Err(AdminFileError::Unreadable(_))
+        ));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_untrusted_file_or_folder_is_untrusted_even_when_unreadable() {
+        let dir = temp_dir();
+        let file = dir.join("policy.json");
+        std::fs::write(&file, [0xff]).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o664)).unwrap();
+        assert!(matches!(
+            read_as_owner(&file),
+            Err(AdminFileError::Untrusted(_))
+        ));
+
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(matches!(
+            read_as_owner(&file),
+            Err(AdminFileError::Untrusted(_))
+        ));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
