@@ -8,7 +8,7 @@
 
 use super::catalog::{ModelFile, Variant};
 use super::store::{self, Source};
-use plumed_relay_protocol::models::{hub_path, HUB_URL};
+use plumed_relay_protocol::models::{hub_path, relay_path, HUB_URL};
 use serde::Serialize;
 use std::fs;
 use std::io;
@@ -38,18 +38,25 @@ impl From<io::Error> for OfflineInstallError {
     }
 }
 
-/// Hugging Face links downloading each file of `variant` in a browser
-/// (`download=true` makes Hugging Face send it as an attachment).
+/// Links downloading each file of `variant` in a browser: Hugging Face
+/// (`download=true` makes it send the file as an attachment), or the
+/// administrator's update mirror when the policy sets one, since such a
+/// network may well block Hugging Face.
 pub fn download_links(variant: &Variant) -> Vec<String> {
+    links_from(variant, super::download::update_mirror())
+}
+
+fn links_from(variant: &Variant, mirror: Option<&str>) -> Vec<String> {
     let repo = variant.family.repo;
     variant
         .files
         .iter()
-        .map(|f| {
-            format!(
+        .map(|f| match mirror {
+            Some(base) => format!("{base}{}", relay_path(&repo, f.path)),
+            None => format!(
                 "{HUB_URL}{}?download=true",
                 hub_path(repo.repo, repo.revision, f.path)
-            )
+            ),
         })
         .collect()
 }
@@ -116,10 +123,20 @@ mod tests {
 
     #[test]
     fn links_point_to_hugging_face_downloads_at_the_pinned_revision() {
-        let links = download_links(tiny_variant());
+        let links = links_from(tiny_variant(), None);
         assert_eq!(
             links[0],
             "https://huggingface.co/owner/tiny/resolve/0123456789abcdef0123456789abcdef01234567/x/a.bin?download=true"
+        );
+        assert_eq!(links.len(), 2);
+    }
+
+    #[test]
+    fn links_point_to_the_update_mirror_when_the_policy_sets_one() {
+        let links = links_from(tiny_variant(), Some("https://mirror.example/plumed"));
+        assert_eq!(
+            links[0],
+            "https://mirror.example/plumed/models/owner/tiny/x/a.bin?revision=0123456789abcdef0123456789abcdef01234567"
         );
         assert_eq!(links.len(), 2);
     }
