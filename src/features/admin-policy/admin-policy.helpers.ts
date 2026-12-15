@@ -52,7 +52,7 @@ export const PAGE_ROUTES: Record<AdminPage, string> = {
     corrections: '/corrections',
 };
 
-/** Whether the policy hides the page at `path` (`null` policy: not loaded yet, hides nothing). */
+/** Whether the policy hides the page at `path` (`null` policy: none could be read, hides nothing). */
 export const hidesRoute = (policy: AdminPolicy | null, path: string): boolean =>
     policy != null &&
     policy.hidden_pages.some((page) => path === PAGE_ROUTES[page] || path.startsWith(`${PAGE_ROUTES[page]}/`));

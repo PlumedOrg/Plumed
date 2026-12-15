@@ -5,9 +5,14 @@ import { Corrections } from './features/corrections/corrections';
 import { System } from './features/settings/system/system';
 import { Tutorial } from './features/tutorial/tutorial';
 import { MeetingPage } from './features/meeting/meeting';
+import { AdminPolicyGate } from './features/admin-policy/admin-policy-gate';
 
 const rootRoute = createRootRoute({
-    component: () => <Layout />,
+    component: () => (
+        <AdminPolicyGate>
+            <Layout />
+        </AdminPolicyGate>
+    ),
 });
 
 const indexRoute = createRoute({

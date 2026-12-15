@@ -5,4 +5,7 @@ import { cachedCommandHook } from './use-cached-command';
  * (`get_admin_icon`), `null` until loaded or without one. Only ever render it
  * as an `<img src>`: an SVG shown that way cannot run scripts.
  */
-export const useAdminIcon = cachedCommandHook<string | null>('get_admin_icon', 'administrator icon');
+export const { useValue: useAdminIcon, useLoaded: useAdminIconLoaded } = cachedCommandHook<string | null>(
+    'get_admin_icon',
+    'administrator icon'
+);
