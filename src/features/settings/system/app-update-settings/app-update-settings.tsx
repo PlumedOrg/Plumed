@@ -9,6 +9,7 @@ import { AppUpdateChannelSelect } from '@/features/update-checker/app-update-cha
 import { useCheckAppUpdateNow } from '@/features/update-checker/hooks/use-check-app-update-now';
 import { PLUMED_LATEST_RELEASE_URL, PLUMED_RELEASES_URL } from '@/utils/plumed-links';
 import { useGetVersion } from '@/features/layout/hooks/use-get-version';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
 
 // Plumed fork (written with Claude Code): which app releases the updater
 // offers (see AGENTS.FORK.md, auto-updater section), and a check on demand.
@@ -16,6 +17,8 @@ export const AppUpdateSettings = () => {
     const { t } = useTranslation();
     const { isChecking, checkNow } = useCheckAppUpdateNow();
     const version = useGetVersion();
+    // An administrator update mirror replaces GitHub: no link to its release pages.
+    const hasMirror = useAdminPolicy()?.update_mirror != null;
 
     return (
         <>
@@ -44,12 +47,18 @@ export const AppUpdateSettings = () => {
                     {isChecking && <Loader2 className="h-4 w-4 animate-spin" />}
                     {t('Check now')}
                 </Button>
-                <ExternalLink
-                    href={version.length > 0 ? `${PLUMED_RELEASES_URL}/tag/${version}` : PLUMED_LATEST_RELEASE_URL}
-                >
-                    {t('Release notes')}
-                </ExternalLink>
-                <ExternalLink href={PLUMED_RELEASES_URL}>{t('Open the releases page')}</ExternalLink>
+                {!hasMirror && (
+                    <>
+                        <ExternalLink
+                            href={
+                                version.length > 0 ? `${PLUMED_RELEASES_URL}/tag/${version}` : PLUMED_LATEST_RELEASE_URL
+                            }
+                        >
+                            {t('Release notes')}
+                        </ExternalLink>
+                        <ExternalLink href={PLUMED_RELEASES_URL}>{t('Open the releases page')}</ExternalLink>
+                    </>
+                )}
             </div>
             <div className="flex flex-col gap-2 px-4 pb-4">
                 <Typography.Paragraph className="text-xs">{t('No access to GitHub from Plumed?')}</Typography.Paragraph>

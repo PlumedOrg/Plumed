@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { appOfflineLinks, linkFileName } from './offline-update.helpers';
+import { PLUMED_LATEST_RELEASE_URL } from '@/utils/plumed-links';
+import { appOfflineLinks, latestReleaseUrl, linkFileName } from './offline-update.helpers';
 
 describe('linkFileName', () => {
     it('gives the last path segment without the query', () => {
@@ -30,5 +31,17 @@ describe('appOfflineLinks', () => {
 
     it('falls back to the latest release page', () => {
         expect(appOfflineLinks(null, 'https://x/latest')).toEqual(['https://x/latest']);
+    });
+});
+
+describe('latestReleaseUrl', () => {
+    it('gives the GitHub release page without a mirror', () => {
+        expect(latestReleaseUrl(null)).toBe(PLUMED_LATEST_RELEASE_URL);
+    });
+
+    it("gives the mirror's latest.json with a mirror", () => {
+        expect(latestReleaseUrl('https://mirror.example/plumed')).toBe(
+            'https://mirror.example/plumed/releases/latest/download/latest.json'
+        );
     });
 });
