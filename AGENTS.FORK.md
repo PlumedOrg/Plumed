@@ -1,64 +1,58 @@
 # Plumed fork instructions
 
-Rules and processes from the Plumed maintainer. Architecture notes live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Set up with Claude Code.
+Rules and processes from the Plumed maintainer; architecture in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Set up with Claude Code.
 
 ## 1. What this fork is
 
-Plumed (https://github.com/PlumedOrg/Plumed, frontend constants in `src/utils/plumed-links.ts`) is a fork of [Murmure](https://github.com/Kieirra/murmure) for **French medical dictation**. It ports the medical mode of ParakeetWeb ([live](http://parakeetweb.olicorne.org/?mode=med), [code](https://github.com/thiswillbeyourgithub/parakeet_web), usually checked out in `../parakeet_web`) into a desktop app that dictates into any application.
-
-Why a fork: [Kieirra/murmure#498](https://github.com/Kieirra/murmure/issues/498) (upstream prefers huge rule lists, ~30,000 regexes, and medical post-processing to live in a fork). Stay as close to upstream as possible and upstream anything generic.
+Plumed (https://github.com/PlumedOrg/Plumed, links in `src/utils/plumed-links.ts`) forks [Murmure](https://github.com/Kieirra/murmure) for **French medical dictation**, porting ParakeetWeb's medical mode ([live](http://parakeetweb.olicorne.org/?mode=med), [code](https://github.com/thiswillbeyourgithub/parakeet_web), usually in `../parakeet_web`) into a desktop app that dictates into any application. Upstream wants huge rule lists (~30,000 regexes) and medical post-processing in a fork ([Kieirra/murmure#498](https://github.com/Kieirra/murmure/issues/498)). Stay close to upstream; upstream anything generic.
 
 ## 2. Mandatory at the start of every session: check upstream
 
-**Last checked upstream commit:** `5f3ff05` (docs: move inner exe signing from backlog to roadmap). Taken since `8ad2363`: overlay shown once the microphone is open (1b74eff), F21-F24 shortcut keys (37a74bb, code only: its docs are upstream's deleted mkdocs site).
+**Last checked upstream commit:** `5f3ff05` (docs: move inner exe signing from backlog to roadmap).
 **Date of check:** 2026-11-27
 
-1. `git fetch upstream` (remote `upstream` = `https://github.com/Kieirra/murmure.git`; add it if missing).
-2. `git log --oneline <last checked commit>..upstream/main`.
-3. Summarize the commits to the user with a merge/skip recommendation each, flagging those touching files our feature branches modify.
-4. After approval, merge (section 4). Default: merge everything. To skip a commit, merge anyway then `git revert` it, so history stays mergeable.
-5. Update hash, subject and date above and commit (`docs(fork): update last checked upstream commit`). Update the date even when nothing is new.
+1. `git fetch upstream` (`https://github.com/Kieirra/murmure.git`; add the remote if missing), then `git log --oneline <last checked commit>..upstream/main`.
+2. Summarize the commits with a merge/skip recommendation each, flagging those touching files our feature branches modify.
+3. After approval, merge (section 4). Default: merge everything; to skip a commit, merge then `git revert` it, so history stays mergeable.
+4. Update hash, subject and date above, even when nothing is new, and commit (`docs(fork): update last checked upstream commit`).
 
 ## 3. Minimal-diff rules (keep upstream merges painless)
 
-- Prefer **adding new files/modules** over editing upstream ones; hook them in with the smallest change (one import, one call, one config entry).
-- Never reformat, reorder, rename or "clean up" upstream code we don't need to change.
-- Upstream's `GUIDELINES.md` and `CONTRIBUTING.md` are folded into section 7 and deleted, and `AGENTS.md` is only a pointer to this file: keep that on merges (take upstream's useful changes into section 7). Never edit other upstream docs except `README.md` (fully ours). Fork docs go in fork-specific files.
-- Upstream's mkdocs site (`docs/`, `mkdocs.yml`, `overrides/`, `docs.yml` workflow) is deleted (it documents Murmure); keep the deletion on merges. User docs will live on plumed.fr; medical features are documented in the README.
-- plumed.fr (`website/`) shows a site version in every page footer (`website/src/site-version.ts`): the count of commits touching `website/` or `PRIVACY_POLICY.md`, so it bumps by itself; nothing to edit by hand. `website/build.sh` computes it on the VPS (no git in its Node container).
-- Large data (regex lists, phrase lists) goes in its own files, never inlined in upstream sources.
-- Generic improvements must be upstreamable as is: no medical-specific code mixed in.
-- Exception to upstream's "no persistence" rule: only when the user opted in to anonymous usage statistics, aggregated counters (sums, buckets, error counts, never text or per-dictation records) and a random id are persisted in `telemetry.json` (app data folder). Opting out deletes it. Anything sent must stay on the allowlist tested in `src-tauri/src/telemetry/payload.rs`.
+- Prefer **new files/modules** over editing upstream ones, hooked in with the smallest change (one import, call or config entry). Never reformat, reorder, rename or "clean up" upstream code we don't need to change.
+- Keep on merges: upstream's `GUIDELINES.md` and `CONTRIBUTING.md` deleted (folded into section 7, take their useful changes there), `AGENTS.md` only a pointer here, upstream's Murmure mkdocs site (its `docs/` pages, `mkdocs.yml`, `overrides/`, `docs.yml` workflow) deleted. Edit no other upstream doc except `README.md` (ours). Fork docs go in fork-specific files; user docs on plumed.fr, medical features in the README.
+- plumed.fr (`website/`) footer version (`website/src/site-version.ts`) = commits touching `website/` or `PRIVACY_POLICY.md`, computed by `website/build.sh` on the VPS: never edit by hand.
+- Large data (regex, phrase lists) in its own files, never inlined in upstream sources.
+- Generic improvements must be upstreamable as is: no medical code mixed in.
+- Only exception to upstream's "no persistence" rule: with opted-in usage statistics, aggregated counters (never text or per-dictation records) and a random id persist in `telemetry.json`; opting out deletes it. Anything sent must stay on the allowlist tested in `src-tauri/src/telemetry/payload.rs`.
 
 ## 4. Branching model
 
-Branches only with the user's approval. **Never open a pull request upstream**: the user does that by hand.
+Branches only with the user's approval. **Never open a pull request upstream** (the user does it).
 
-- `medmain`: default, released branch = upstream + fork meta files + every finished feature merged in.
-- `feat/<name>`: **one feature per branch**, branched from the last synced upstream commit (not `medmain`), so `git diff upstream/main...feat/<name>` shows only that feature. Merge into `medmain` with `git merge --no-ff`. A feature depending on another branches from its parent feature branch (note it in the table).
-- Syncing: `git merge upstream/main` into `medmain` (never rebase `medmain`, it is published). Unmerged feature branches: rebase onto `upstream/main` (or merge if shared).
-- `git config rerere.enabled true` is set locally.
-- Recurring conflicts: `README.md` and version fields (section 5): always keep ours.
+- `medmain`: default, released branch = upstream + fork meta files + finished features.
+- `feat/<name>`: **one feature per branch**, from the last synced upstream commit (not `medmain`), so `git diff upstream/main...feat/<name>` shows only it; merged into `medmain` with `git merge --no-ff`. A dependent feature branches from its parent (note it in the table).
+- Sync: `git merge upstream/main` into `medmain` (never rebase it, it is published); rebase unmerged feature branches onto `upstream/main` (merge if shared). `rerere` is enabled locally.
+- Recurring conflicts: `README.md` and version fields (section 5): keep ours.
 
 ### Feature tracking
 
-Update when a branch is created, merged or proposed upstream. "fork only" = upstream PR not planned.
+Update when a branch is created, merged or proposed upstream. "fork only" = no upstream PR planned. Details in docs/ARCHITECTURE.md.
 
 | Feature | Branch | Status |
 | --- | --- | --- |
-| UltiMed as default model (downloaded on first launch, see "Speech models"; `scripts/fetch-ultimed-model.sh` for dev) | `feat/ultimed-model` | merged, fork only |
-| Regex engine with lookarounds | `feat/regex-engine` | not needed (the only lookbehind, title exclusions, is handled in code) |
-| Compile regex once | `feat/regex-compile-once` | merged, not planned upstream (see #498) |
-| Medical regex list + dictation rules (`dictation_rules.csv`, read by `medical/dictation_rules.rs`) seeded as default user rules | `feat/medical-regex` | merged, fork only |
-| Hybrid phrase boosting (upstream boost for the dictionary, ParakeetWeb trie for phrase lists, larger bonus wins) | `feat/phrase-boosting` (from `medmain`) | merged |
-| French medical phrase list (armed at model load, ~2 s trie build) | `feat/medical-phrase-list` (depends on `feat/phrase-boosting`) | merged |
-| Branding (name, purple theme, credits, "100 % local" card, identifier, updater, winget; icon and extra toggles TODO) | `feat/branding` (from `medmain`) | merged, in progress |
-| Context for short dictations (under 2 s or at most 3 words: re-transcribed behind last 10 s of previous audio + 2 s silence, keep words after the gap; RAM only, 5 min expiry; live sessions only; setting on by default; bench `short_context::tests::bench_short_context`) | `feat/branding` | merged, fork only |
-| Remote microphone "PhoneMic" (internal ids `remote_mic_*`; relay and phone page in `PhoneMic_server/`, HTTPS long-poll, E2E crypto pinned by `protocol/test-vectors.json`, pairing code confirmed on desktop; off by default, never exported) | `feat/branding` | alpha (`remote_mic::e2e::relay_e2e` passes with `PLUMED_RELAY_E2E_URL`; real phone pending, Safari untested), fork only |
-| TDT beam search for final transcriptions (MAES width 5; preview stays greedy) | `feat/branding` | merged, fork only |
-| Give freed heap memory back on Linux glibc (`malloc_trim`, Kieirra/murmure#530) | `feat/malloc-trim` (from upstream `8ad2363`) | merged, not planned upstream (author's decision 2026-12-14); meeting hook is fork only |
+| UltiMed as default model | `feat/ultimed-model` | merged, fork only |
+| Regex engine with lookarounds | `feat/regex-engine` | not needed (lookbehind handled in code) |
+| Compile regex once | `feat/regex-compile-once` | merged, not planned upstream (#498) |
+| Medical regex list + dictation rules as default user rules | `feat/medical-regex` | merged, fork only |
+| Hybrid phrase boosting | `feat/phrase-boosting` (from `medmain`) | merged |
+| French medical phrase list | `feat/medical-phrase-list` (depends on `feat/phrase-boosting`) | merged |
+| Branding (icon and extra toggles TODO) | `feat/branding` (from `medmain`) | merged, in progress |
+| Context for short dictations | `feat/branding` | merged, fork only |
+| PhoneMic (ids `remote_mic_*`) | `feat/branding` | alpha (real phone pending, Safari untested), fork only |
+| TDT beam search for final transcriptions | `feat/branding` | merged, fork only |
+| `malloc_trim` on Linux glibc (Kieirra/murmure#530) | `feat/malloc-trim` (from upstream `8ad2363`) | merged, not planned upstream (author's decision); meeting hook fork only |
 
-Removed upstream features (deliberate exception to minimal-diff, for local-first security): local HTTP API, Command mode, Prompt mode (LLM Connect, Ollama, remote LLMs, keyring API key, SmartMic LLM/translation modes, LLM and command wake words), SmartMic (LAN HTTPS/WebSocket phone mic, `build:smartmic`, its settings, export category, telemetry flag; replaced by PhoneMic), Voice mode (wake word, page, shortcut, `--voice-mode`, settings, export category, telemetry flag, overlay mode flash), and the "Getting started" checklist (`onboarding` key). Startup prompts and Wayland help cards in `src/features/onboarding/` stay. Old settings and `.murmure` files with `smartmic_*`, `wake_word_*`, `silence_timeout_ms`, `voice_mode_toggle_shortcut`, `onboarding` keys or `smartmic`/`voice_mode` categories still load (keys ignored). Network or text-leaving features are deleted outright, not hidden. On merges, keep them deleted. Exception: a local transcription API was later re-added as a Plumed-owned module (`src-tauri/src/local_api/`, off by default, 127.0.0.1 only, bearer key, Origin and Host checks, new `local_api_*` setting keys); do not merge upstream's HTTP API code into it.
+Removed upstream features (local-first security, exception to minimal diff; keep deleted on merges): local HTTP API, Command mode, Prompt mode (LLM Connect, Ollama, remote LLMs, keyring API key, SmartMic LLM/translation modes, LLM and command wake words), SmartMic (LAN phone mic, `build:smartmic`; replaced by PhoneMic), Voice mode (wake word, page, shortcut, `--voice-mode`, overlay flash), "Getting started" checklist (`onboarding` key), with their settings, export categories and telemetry flags. `src/features/onboarding/` startup prompts and Wayland cards stay. Old settings and `.murmure` files with `smartmic_*`, `wake_word_*`, `silence_timeout_ms`, `voice_mode_toggle_shortcut`, `onboarding` keys or `smartmic`/`voice_mode` categories still load (ignored). Network or text-leaving features are deleted, not hidden. Exception: the Plumed-owned local API `src-tauri/src/local_api/` (off by default, 127.0.0.1, bearer key, Origin/Host checks, `local_api_*` keys); never merge upstream's HTTP API code into it.
 
 ## 5. Versioning
 
