@@ -67,8 +67,9 @@ Tous les champs sont facultatifs ; un champ absent ne verrouille rien.
 | `allow_cli_import` | `false` : la commande `plumed import` reste bloquée. |
 | `hidden_pages` | Pages masquées parmi `"tutorial"`, `"meeting"` (Réunion) et `"corrections"`. Dicter, les paramètres et « Signaler un bug » restent toujours accessibles. |
 | `hidden_settings_tabs` | Onglets des paramètres masqués parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"about"` et `"logs"`. L'onglet Général reste toujours visible. |
+| `health_endpoint` | `true` : l'API de transcription locale, si l'utilisateur l'a activée, répond aussi à `GET /api/health` sans clé, pour un outil de supervision (voir [API locale](/docs/fonctionnalites/api-locale/)). Désactivé par défaut : sans clé, n'importe quelle page web ouverte sur l'ordinateur pourrait sinon s'en servir pour savoir que Plumed y est installé. |
 
-Une politique ne fait que désactiver : elle ne peut rien activer ni choisir une adresse de serveur. Un fichier illisible (JSON invalide, champ inconnu) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
+Une politique ne fait que désactiver, à une exception près (`health_endpoint`, qui ajoute une adresse à une API locale déjà activée) : elle ne peut rien activer d'autre ni choisir une adresse de serveur. Un fichier illisible (JSON invalide, champ inconnu) verrouille tout ce qui peut l'être (statistiques, PhoneMic, API locale, mises à jour des règles, import en ligne de commande) jusqu'à ce qu'il soit corrigé ; un fichier qui n'appartient pas à l'administrateur est ignoré. Dans les deux cas, la raison est écrite dans le journal de Plumed.
 
 ## Dictaphone Philips SpeechMike (Windows)
 

@@ -2,7 +2,9 @@
 //! (defaults a user can change), a policy is enforced by the backend: a
 //! forbidden feature stays off whatever the settings file or a command says,
 //! the update channel can be pinned, and pages or settings tabs hidden. It
-//! only ever turns things off: it cannot enable a feature nor set an address.
+//! only ever turns things off: it cannot enable a feature nor set an address,
+//! the one exception being `health_endpoint`, which adds a route to the local
+//! API the user turned on.
 
 use super::admin::{machine_dir, read_trusted};
 use crate::app_update::UpdateChannel;
@@ -62,6 +64,11 @@ pub struct Policy {
     pub hidden_pages: Vec<Page>,
     #[serde(default)]
     pub hidden_settings_tabs: Vec<SettingsTab>,
+    /// Serve the keyless `GET /api/health` on the local API, for a
+    /// supervision tool. Off by default (it would let any web page detect
+    /// Plumed) and in the strictest policy.
+    #[serde(default)]
+    pub health_endpoint: bool,
 }
 
 fn allowed() -> bool {
@@ -80,6 +87,7 @@ impl Default for Policy {
             allow_cli_import: true,
             hidden_pages: Vec::new(),
             hidden_settings_tabs: Vec::new(),
+            health_endpoint: false,
         }
     }
 }
@@ -267,12 +275,14 @@ mod tests {
                 "allow_phone_mic": false, "allow_local_api": true,
                 "allow_medical_data_updates": false, "allow_cli_import": false,
                 "hidden_pages": ["meeting", "tutorial"],
-                "hidden_settings_tabs": ["import-export", "logs"]}"#,
+                "hidden_settings_tabs": ["import-export", "logs"],
+                "health_endpoint": true}"#,
         )
         .unwrap();
         assert_eq!(p.app_update_channel, Some(UpdateChannel::Disabled));
         assert!(!p.allows(Feature::PhoneMic) && p.allows(Feature::LocalApi));
         assert!(p.hides(Page::Meeting) && !p.hides(Page::Corrections));
+        assert!(p.health_endpoint);
         assert_eq!(
             p.hidden_settings_tabs,
             vec![SettingsTab::ImportExport, SettingsTab::Logs]
@@ -332,6 +342,7 @@ mod tests {
         let p = Policy::strictest();
         assert!(p.hidden_pages.is_empty() && p.hidden_settings_tabs.is_empty());
         assert_eq!(p.app_update_channel, None);
+        assert!(!p.health_endpoint);
         for f in [
             Feature::Telemetry,
             Feature::PhoneMic,

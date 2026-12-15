@@ -140,6 +140,7 @@ describe('AppSidebar administrator policy', () => {
         allow_cli_import: true,
         hidden_pages: hidden,
         hidden_settings_tabs: [],
+        health_endpoint: false,
     });
 
     it('shows every page when no policy hides one', () => {

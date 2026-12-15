@@ -34,16 +34,23 @@ pub struct ApiContext {
     pub busy: Arc<tokio::sync::Mutex<()>>,
     /// Whether a model is loaded; must answer at once, never wait for the engine.
     pub ready: Arc<dyn Fn() -> bool + Send + Sync>,
+    /// Serve `GET /api/health`, only when the administrator's policy asks
+    /// for it: without the key, any web page could probe it (a no-cors
+    /// request carries no Origin) and learn the visitor runs Plumed.
+    pub health: bool,
 }
 
 pub fn router(ctx: ApiContext) -> Router {
-    Router::new()
+    let mut router = Router::new()
         .route("/v1/audio/transcriptions", post(transcriptions))
         .route("/v1/models", get(models))
-        .route_layer(middleware::from_fn_with_state(ctx.clone(), require_token))
+        .route_layer(middleware::from_fn_with_state(ctx.clone(), require_token));
+    if ctx.health {
         // Without the key, so a supervision tool can poll it; still behind
         // the Host and Origin checks below.
-        .route("/api/health", get(health))
+        router = router.route("/api/health", get(health));
+    }
+    router
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         // Layers run from the last added: Host, then Origin, then the token.
         .layer(middleware::from_fn(reject_browsers))
@@ -248,7 +255,11 @@ mod tests {
     }
 
     fn app_ready(ready: bool) -> Router {
-        router(ApiContext {
+        router(context(ready, true))
+    }
+
+    fn context(ready: bool, health: bool) -> ApiContext {
+        ApiContext {
             token: Arc::new(RwLock::new(TOKEN.to_string())),
             // Echoes what it received, so tests see the decoded audio.
             transcribe: Arc::new(|samples: &[f32], rate: u32| {
@@ -256,7 +267,8 @@ mod tests {
             }),
             busy: Arc::new(tokio::sync::Mutex::new(())),
             ready: Arc::new(move || ready),
-        })
+            health,
+        }
     }
 
     /// 0.1 s of 16 kHz mono silence.
@@ -389,6 +401,7 @@ mod tests {
             transcribe: Arc::new(|_: &[f32], _: u32| Ok(String::new())),
             busy: Arc::new(tokio::sync::Mutex::new(())),
             ready: Arc::new(|| true),
+            health: false,
         });
         let request = Request::get("/v1/models")
             .header(header::HOST, "localhost")
@@ -454,6 +467,16 @@ mod tests {
             body_text(response).await,
             r#"{"service":"plumed","status":"not_ready"}"#
         );
+    }
+
+    #[tokio::test]
+    async fn health_is_absent_unless_the_policy_asks_for_it() {
+        let request = Request::get("/api/health")
+            .header(header::HOST, "127.0.0.1:4800")
+            .body(Body::empty())
+            .unwrap();
+        let response = router(context(true, false)).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

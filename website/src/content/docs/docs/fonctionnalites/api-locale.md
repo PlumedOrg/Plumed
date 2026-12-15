@@ -34,7 +34,7 @@ with open("dictee.wav", "rb") as f:
 
 Fichiers WAV PCM 16 bits uniquement (mono ou stéréo, toute fréquence d'échantillonnage), 100 Mo au plus. `response_format` vaut `json` (par défaut, `{"text": "..."}`) ou `text` ; `model`, `language` et `prompt` sont acceptés et ignorés. `GET /v1/models` liste un seul modèle, `plumed`.
 
-`GET /api/health` (sans clé, pour un outil de supervision) répond `200` avec `{"service": "plumed", "status": "ready"}` quand un modèle est chargé, sinon `503` avec `"status": "not_ready"` (pendant le chargement du modèle ou un changement de modèle). Il ne lance aucune transcription et répond aussitôt, même pendant une transcription.
+`GET /api/health` (sans clé, pour un outil de supervision) n'existe que si l'administrateur l'a demandé dans sa politique (`"health_endpoint": true`, voir [Déploiement](/docs/deploiement/)) : sans clé, n'importe quelle page web ouverte sur l'ordinateur pourrait sinon s'en servir pour savoir que Plumed y est installé. Il répond `200` avec `{"service": "plumed", "status": "ready"}` quand un modèle est chargé, sinon `503` avec `"status": "not_ready"` (pendant le chargement du modèle ou un changement de modèle). Il ne lance aucune transcription et répond aussitôt, même pendant une transcription.
 
 ## Sécurité
 

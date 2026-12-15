@@ -121,6 +121,7 @@ fn context(app: &AppHandle, token: Arc<RwLock<String>>) -> ApiContext {
                 .state::<crate::audio::types::AudioState>()
                 .is_engine_ready()
         }),
+        health: crate::admin::policy::current().health_endpoint,
     }
 }
 

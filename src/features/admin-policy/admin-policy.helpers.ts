@@ -26,6 +26,7 @@ export interface AdminPolicy {
     allow_cli_import: boolean;
     hidden_pages: AdminPage[];
     hidden_settings_tabs: AdminSettingsTab[];
+    health_endpoint: boolean;
 }
 
 /** The route of each page a policy can hide. */

@@ -10,6 +10,7 @@ const OPEN: AdminPolicy = {
     allow_cli_import: true,
     hidden_pages: [],
     hidden_settings_tabs: [],
+    health_endpoint: false,
 };
 
 describe('hidesRoute', () => {
