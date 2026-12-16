@@ -6,6 +6,9 @@ import { useTranslation } from '@/i18n';
 import { useIsWayland } from '@/components/hooks/use-linux-session-type';
 import { PasteMethod, usePasteMethodState } from './hooks/use-paste-method-state';
 import { useLayoutFallback } from './hooks/use-layout-fallback';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
+import { pinsPasteMethod } from '@/features/admin-policy/admin-policy.helpers';
 
 const PASTE_METHODS: { key: PasteMethod; label: string }[] = [
     { key: 'ctrl_v', label: 'Standard (Ctrl+V)' },
@@ -18,6 +21,8 @@ export const PasteMethodSettings = () => {
     const { pasteMethod, setPasteMethod } = usePasteMethodState();
     const isWayland = useIsWayland();
     const { isFallback } = useLayoutFallback();
+    // Plumed fork: an administrator's policy.json can pin the method (the backend refuses a change).
+    const locked = pinsPasteMethod(useAdminPolicy());
 
     const showFallbackBadge = isWayland && pasteMethod === 'direct' && isFallback;
 
@@ -60,8 +65,9 @@ export const PasteMethodSettings = () => {
                         )}
                     </p>
                 ) : null}
+                {locked && <AdminLockedNote />}
             </SettingsUI.Description>
-            <Select value={pasteMethod} onValueChange={setPasteMethod}>
+            <Select value={pasteMethod} onValueChange={setPasteMethod} disabled={locked}>
                 <SelectTrigger className="w-[200px]" data-testid="paste-method-select">
                     <SelectValue />
                 </SelectTrigger>

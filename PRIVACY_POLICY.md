@@ -62,6 +62,8 @@ Pour que Plumed garde le moins de choses possible, les transcriptions et l'audio
 
 La sauvegarde de la réunion, désactivée par défaut, fait exception : elle sert à reprendre une réunion après un plantage et suit ses propres règles (voir « Réunion »).
 
+Dans un établissement, l'administrateur de l'ordinateur peut interdire tout ce qui garderait du texte dicté ou de l'audio sur le poste : historique sur le disque, enregistrements conservés, sauvegarde des réunions (une sauvegarde existante est alors supprimée au démarrage), journaux détaillés (Debug et Trace, qui peuvent recopier le texte dicté) et transcription laissée dans le presse-papiers. Il peut aussi imposer la méthode d'insertion du texte, par exemple la saisie directe, qui ne passe jamais par le presse-papiers.
+
 ## Contexte pour les dictées courtes
 
 Activé par défaut. Pour mieux reconnaître les dictées très courtes (moins de 2 secondes, ou 3 mots au plus), Plumed conserve les 10 dernières secondes de l'audio des dictées récentes **en mémoire uniquement** et transcrit la dictée courte à la suite de cet audio. Cet audio n'est jamais écrit sur le disque, ne quitte jamais votre ordinateur et est supprimé 5 minutes après la dernière dictée, à la fermeture de Plumed, ou lorsque l'option est désactivée.

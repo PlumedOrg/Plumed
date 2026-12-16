@@ -13,6 +13,8 @@ pub fn clear_history(app: AppHandle) -> Result<(), String> {
 
 #[command]
 pub fn set_persist_history(app: AppHandle, enabled: bool) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::SavedHistory, enabled)?;
     let mut s = crate::settings::load_settings(&app);
     s.persist_history = enabled;
     crate::settings::save_settings(&app, &s)?;

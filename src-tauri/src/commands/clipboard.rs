@@ -7,6 +7,8 @@ use crate::utils::wayland_xkb::LayoutFallbackPayload;
 
 #[command]
 pub fn set_copy_to_clipboard(app: AppHandle, enabled: bool) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::ClipboardCopy, enabled)?;
     let mut s = settings::load_settings(&app);
     s.copy_to_clipboard = enabled;
     settings::save_settings(&app, &s)
@@ -16,6 +18,8 @@ pub fn set_copy_to_clipboard(app: AppHandle, enabled: bool) -> Result<(), String
 pub fn set_auto_insert(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut s = settings::load_settings(&app);
     s.auto_insert = enabled;
+    // Plumed fork: the administrator may pin the method.
+    crate::admin::policy::current().check_paste_method(&s.paste_method, s.auto_insert)?;
     settings::save_settings(&app, &s)
 }
 
@@ -31,6 +35,8 @@ pub fn set_paste_method(app: AppHandle, method: String) -> Result<(), String> {
         }
         _ => PasteMethod::CtrlV,
     };
+    // Plumed fork: the administrator may pin the method.
+    crate::admin::policy::current().check_paste_method(&s.paste_method, s.auto_insert)?;
     settings::save_settings(&app, &s)?;
 
     // Toggling Direct off/on lets the user pick up a system-level

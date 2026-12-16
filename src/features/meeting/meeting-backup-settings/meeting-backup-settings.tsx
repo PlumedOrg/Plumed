@@ -6,6 +6,9 @@ import { Typography } from '@/components/typography';
 import { WarningNote } from '@/components/warning-note';
 import { useTranslation } from '@/i18n';
 import { BooleanSettingKey, useBooleanSetting } from '@/features/settings/hooks/use-boolean-setting';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
+import { forbids } from '@/features/admin-policy/admin-policy.helpers';
 
 type BackupPart = 'audio' | 'text' | 'metadata' | 'persistent';
 
@@ -50,10 +53,11 @@ interface BackupSwitchProps {
     description: string;
     part: BackupPart;
     enabled: boolean;
+    locked: boolean;
     onChange: (enabled: boolean) => void;
 }
 
-const BackupSwitch = ({ part, label, description, enabled, onChange }: BackupSwitchProps) => {
+const BackupSwitch = ({ part, label, description, enabled, locked, onChange }: BackupSwitchProps) => {
     const { t } = useTranslation();
     return (
         <label className="flex items-start justify-between gap-6 py-2">
@@ -61,7 +65,12 @@ const BackupSwitch = ({ part, label, description, enabled, onChange }: BackupSwi
                 <span className="block text-sm">{t(label)}</span>
                 <span className="block text-xs text-muted-foreground">{t(description)}</span>
             </span>
-            <Switch checked={enabled} onCheckedChange={onChange} data-testid={`meeting-backup-${part}`} />
+            <Switch
+                checked={enabled}
+                onCheckedChange={onChange}
+                disabled={locked}
+                data-testid={`meeting-backup-${part}`}
+            />
         </label>
     );
 };
@@ -73,6 +82,8 @@ const BackupSwitch = ({ part, label, description, enabled, onChange }: BackupSwi
 export const MeetingBackupSettings = ({ running }: { running: boolean }) => {
     const { t } = useTranslation();
     const [open, setOpen] = useState(!running);
+    // Plumed fork: an administrator's policy.json can forbid the backup (the backend refuses turning it on).
+    const locked = forbids(useAdminPolicy(), 'allow_meeting_backup');
     // One hook per part, called in a fixed order (rules of hooks).
     const states: Record<BackupPart, ReturnType<typeof useBackupPart>> = {
         audio: useBackupPart('audio'),
@@ -116,12 +127,14 @@ export const MeetingBackupSettings = ({ running }: { running: boolean }) => {
                         'Backup: Plumed can save the meeting as it goes, to resume it after a crash or a power cut. Applies to the next meeting.'
                     )}
                 </Typography.Paragraph>
+                {locked && <AdminLockedNote />}
                 <div className="divide-y divide-border">
                     {PARTS.map((part) => (
                         <BackupSwitch
                             key={part.part}
                             {...part}
                             enabled={states[part.part][0]}
+                            locked={locked}
                             onChange={states[part.part][1]}
                         />
                     ))}

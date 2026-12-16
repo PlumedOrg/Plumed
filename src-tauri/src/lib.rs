@@ -275,6 +275,8 @@ pub fn run() {
             } else if let Ok(level) = log::LevelFilter::from_str(&s.log_level) {
                 log::set_max_level(level);
             }
+            // Plumed fork: the administrator may forbid debug logs, `-v` included.
+            log::set_max_level(admin::policy::current().cap_log_level(log::max_level()));
 
             // `--no-dictionary` and `--dictionary-file` only apply to `transcribe`.
             // They leave the stored dictionary untouched, skipping the migration.

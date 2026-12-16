@@ -3,6 +3,7 @@
 // enforces it; the interface only hides and greys out what it forbids.
 
 import { AppUpdateChannel } from '@/features/settings/settings.types';
+import { PasteMethod } from '@/features/settings/system/paste-method-settings/hooks/use-paste-method-state';
 
 export type AdminPage = 'tutorial' | 'meeting' | 'corrections';
 
@@ -30,6 +31,14 @@ export interface AdminPolicy {
     allow_medical_data_updates: boolean;
     allow_cli_import: boolean;
     allow_speechmike: boolean;
+    /** Debug and trace logs (forbidden: the log level is capped at info). */
+    allow_debug_logs: boolean;
+    allow_saved_history: boolean;
+    allow_kept_recordings: boolean;
+    allow_meeting_backup: boolean;
+    allow_clipboard_copy: boolean;
+    /** Text insertion method every user must use (automatic insert stays on), or null. */
+    paste_method: PasteMethod | null;
     hidden_pages: AdminPage[];
     hidden_settings_tabs: AdminSettingsTab[];
     health_endpoint: boolean;
@@ -83,6 +92,21 @@ export const allowsSpeechMike = (policy: AdminPolicy | null): boolean => policy 
 export const locksMedicalDataUpdates = (policy: AdminPolicy | null): boolean =>
     policy != null && (!policy.allow_medical_data_updates || policy.rules_folder != null);
 
+/** The error of a setter refusing what the policy locks (`LOCKED` in policy.rs). */
+export const ADMIN_LOCKED_ERROR = 'Locked by the administrator (policy.json)';
+
+/** Whether a command failed only because the policy locks the setting (`LOCKED` in policy.rs). */
+export const isAdminLockedError = (error: unknown): boolean => error === ADMIN_LOCKED_ERROR;
+
+/** Whether the policy forbids a privacy-sensitive feature (`null` policy: none could be read, forbids nothing). */
+export const forbids = (
+    policy: AdminPolicy | null,
+    key: 'allow_debug_logs' | 'allow_saved_history' | 'allow_kept_recordings' | 'allow_meeting_backup' | 'allow_clipboard_copy'
+): boolean => policy != null && !policy[key];
+
+/** Whether the policy pins the text insertion method (and automatic insert). */
+export const pinsPasteMethod = (policy: AdminPolicy | null): boolean => policy != null && policy.paste_method != null;
+
 /** What became of policy.json at launch (`PolicyStatus` in policy.rs). */
 export type PolicyStatus = 'none' | 'applied' | 'unreadable' | 'untrusted';
 
@@ -113,6 +137,12 @@ const HIDDEN_PAGE_TEXT: Record<AdminPage, string> = {
     corrections: 'The Corrections page is hidden.',
 };
 
+const PASTE_METHOD_TEXT: Record<PasteMethod, string> = {
+    ctrl_v: 'Text insertion: Standard (Ctrl+V).',
+    ctrl_shift_v: 'Text insertion: Terminal (Ctrl+Shift+V).',
+    direct: 'Text insertion: Direct (type text).',
+};
+
 const CHANNEL_TEXT: Record<AppUpdateChannel, string> = {
     stable: 'App updates: stable versions only.',
     beta: 'App updates: beta versions included.',
@@ -128,6 +158,12 @@ export const policyRestrictions = (policy: AdminPolicy): Restriction[] => {
     policy.hidden_pages.forEach((page) => add(true, HIDDEN_PAGE_TEXT[page]));
     add(policy.hidden_settings_tabs.length > 0, 'Some settings tabs are hidden.');
     add(!policy.allow_speechmike, 'Philips SpeechMike buttons are turned off.');
+    if (policy.paste_method != null) add(true, PASTE_METHOD_TEXT[policy.paste_method]);
+    add(!policy.allow_clipboard_copy, 'Transcriptions are not left in the clipboard.');
+    add(!policy.allow_saved_history, 'The history stays in memory only.');
+    add(!policy.allow_kept_recordings, 'Audio recordings are deleted after transcription.');
+    add(!policy.allow_debug_logs, 'Debug and trace logs are turned off.');
+    add(!policy.allow_meeting_backup, 'The meeting backup is turned off.');
     if (policy.app_update_channel != null) add(true, CHANNEL_TEXT[policy.app_update_channel]);
     add(
         policy.rules_folder != null,

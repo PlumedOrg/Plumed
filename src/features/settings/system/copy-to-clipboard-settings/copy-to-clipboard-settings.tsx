@@ -4,10 +4,15 @@ import { Switch } from '@/components/switch';
 import { Clipboard } from 'lucide-react';
 import { useCopyToClipboardState } from './hooks/use-copy-to-clipboard-state';
 import { useTranslation } from '@/i18n';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
+import { forbids } from '@/features/admin-policy/admin-policy.helpers';
 
 export const CopyToClipboardSettings = () => {
     const { copyToClipboard, setCopyToClipboard } = useCopyToClipboardState();
     const { t } = useTranslation();
+    // Plumed fork: an administrator's policy.json can forbid it (the backend refuses turning it on).
+    const locked = forbids(useAdminPolicy(), 'allow_clipboard_copy');
 
     return (
         <SettingsUI.Item>
@@ -21,8 +26,9 @@ export const CopyToClipboardSettings = () => {
                 <Typography.Paragraph>
                     {t('Keep transcription in clipboard after recording finishes')}
                 </Typography.Paragraph>
+                {locked && <AdminLockedNote />}
             </SettingsUI.Description>
-            <Switch checked={copyToClipboard} onCheckedChange={setCopyToClipboard} />
+            <Switch checked={copyToClipboard} onCheckedChange={setCopyToClipboard} disabled={locked} data-testid="copy-to-clipboard-switch" />
         </SettingsUI.Item>
     );
 };

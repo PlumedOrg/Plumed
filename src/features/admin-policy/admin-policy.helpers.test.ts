@@ -5,10 +5,13 @@ import {
     allowsSpeechMike,
     brandingApplied,
     contrastForeground,
+    forbids,
     hidesRoute,
     hidesSettingsTab,
+    isAdminLockedError,
     isInstitutional,
     locksMedicalDataUpdates,
+    pinsPasteMethod,
     policyRestrictions,
 } from './admin-policy.helpers';
 import { OPEN_POLICY } from '@/features/admin-policy/admin-policy.fixtures';
@@ -125,6 +128,28 @@ describe('policyRestrictions', () => {
         ]);
     });
 
+    it('lists the privacy locks after the SpeechMike', () => {
+        const policy: AdminPolicy = {
+            ...OPEN,
+            allow_speechmike: false,
+            paste_method: 'direct',
+            allow_clipboard_copy: false,
+            allow_saved_history: false,
+            allow_kept_recordings: false,
+            allow_debug_logs: false,
+            allow_meeting_backup: false,
+        };
+        expect(policyRestrictions(policy)).toEqual([
+            { text: 'Philips SpeechMike buttons are turned off.' },
+            { text: 'Text insertion: Direct (type text).' },
+            { text: 'Transcriptions are not left in the clipboard.' },
+            { text: 'The history stays in memory only.' },
+            { text: 'Audio recordings are deleted after transcription.' },
+            { text: 'Debug and trace logs are turned off.' },
+            { text: 'The meeting backup is turned off.' },
+        ]);
+    });
+
     it('says the rules updates are off only when no rules folder replaces them', () => {
         expect(policyRestrictions({ ...OPEN, allow_medical_data_updates: false })).toEqual([
             { text: 'Medical rules updates are turned off.' },
@@ -163,5 +188,27 @@ describe('brandingApplied', () => {
         expect(
             brandingApplied({ ...OPEN, icon: '/etc/plumed/logo.png', primary_color: '#1e3a8a' })
         ).toEqual(['custom icon', 'custom color']);
+    });
+});
+
+describe('privacy locks', () => {
+    it('forbid nothing while no policy could be read or the policy allows everything', () => {
+        expect(forbids(null, 'allow_debug_logs')).toBe(false);
+        expect(forbids(OPEN, 'allow_saved_history')).toBe(false);
+        expect(pinsPasteMethod(null)).toBe(false);
+        expect(pinsPasteMethod(OPEN)).toBe(false);
+    });
+
+    it('forbid only the key the policy turns off', () => {
+        const policy: AdminPolicy = { ...OPEN, allow_kept_recordings: false };
+        expect(forbids(policy, 'allow_kept_recordings')).toBe(true);
+        expect(forbids(policy, 'allow_clipboard_copy')).toBe(false);
+        expect(pinsPasteMethod({ ...OPEN, paste_method: 'ctrl_v' })).toBe(true);
+    });
+
+    it('recognize the error of a locked setting only', () => {
+        expect(isAdminLockedError('Locked by the administrator (policy.json)')).toBe(true);
+        expect(isAdminLockedError('Failed to save settings')).toBe(false);
+        expect(isAdminLockedError(new Error('Locked by the administrator (policy.json)'))).toBe(false);
     });
 });

@@ -958,5 +958,13 @@
     "Branding:": "Personnalisation :",
     "custom icon": "icône personnalisée",
     "custom color": "couleur personnalisée",
-    "Problems with the administrator files:": "Problèmes dans les fichiers de l'administrateur :"
+    "Problems with the administrator files:": "Problèmes dans les fichiers de l'administrateur :",
+    "Text insertion: Standard (Ctrl+V).": "Insertion du texte : Standard (Ctrl+V).",
+    "Text insertion: Terminal (Ctrl+Shift+V).": "Insertion du texte : Terminal (Ctrl+Maj+V).",
+    "Text insertion: Direct (type text).": "Insertion du texte : Direct (saisie de texte).",
+    "Transcriptions are not left in the clipboard.": "Les transcriptions ne restent pas dans le presse-papiers.",
+    "The history stays in memory only.": "L'historique reste uniquement en mémoire.",
+    "Audio recordings are deleted after transcription.": "Les enregistrements audio sont supprimés après la transcription.",
+    "Debug and trace logs are turned off.": "Les journaux de débogage (debug et trace) sont désactivés.",
+    "The meeting backup is turned off.": "La sauvegarde des réunions est désactivée."
 }

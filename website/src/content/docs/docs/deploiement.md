@@ -100,7 +100,7 @@ icacls "C:\ProgramData\Plumed" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F"
 ### Fichier refusé ou inutilisable
 
 - **Fichier qui n'appartient pas à l'administrateur** (mauvais propriétaire, modifiable par un utilisateur) : il est ignoré, comme s'il n'existait pas, et un avertissement est écrit dans le journal. Ainsi, un utilisateur qui crée lui-même le dossier ne peut ni imposer sa politique, ni bloquer les autres.
-- **Fichier de confiance mais inutilisable** (JSON invalide, champ inconnu, valeur invalide, fichier trop gros) : Plumed applique la politique la plus stricte, qui coupe toutes les fonctionnalités verrouillables (statistiques d'utilisation, PhoneMic, API locale, mises à jour des règles médicales, import en ligne de commande, boutons du SpeechMike), et écrit une erreur dans le journal. Une faute de frappe ne peut donc jamais ouvrir ce que vous vouliez fermer.
+- **Fichier de confiance mais inutilisable** (JSON invalide, champ inconnu, valeur invalide, fichier trop gros) : Plumed applique la politique la plus stricte, qui coupe toutes les fonctionnalités verrouillables (statistiques d'utilisation, PhoneMic, API locale, mises à jour des règles médicales, import en ligne de commande, boutons du SpeechMike, journaux Debug et Trace, historique sur le disque, enregistrements conservés, sauvegarde des réunions, transcription laissée dans le presse-papiers), et écrit une erreur dans le journal. Une faute de frappe ne peut donc jamais ouvrir ce que vous vouliez fermer.
 
 Dans les deux cas, la carte de Paramètres > Général le signale. Elle liste aussi, comme `/api/health` (voir les recettes), chaque problème rencontré avec les fichiers de l'administrateur : champ ignoré, image refusée, dossier de modèle ou de règles refusé, réglages prédéfinis non appliqués.
 
@@ -117,6 +117,12 @@ Exemple avec tous les champs (à adapter : ne gardez que ceux dont vous avez bes
   "allow_medical_data_updates": true,
   "allow_cli_import": false,
   "allow_speechmike": true,
+  "allow_debug_logs": false,
+  "allow_saved_history": false,
+  "allow_kept_recordings": false,
+  "allow_meeting_backup": false,
+  "allow_clipboard_copy": false,
+  "paste_method": "ctrl_v",
   "hidden_pages": ["tutorial"],
   "hidden_settings_tabs": ["advanced", "logs"],
   "health_endpoint": false,
@@ -142,6 +148,12 @@ Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublée
 | `allow_medical_data_updates` | booléen | `true` | `false` : vérification en ligne des mises à jour des règles médicales coupée, question jamais posée. L'installation hors ligne de fichiers de règles reste possible. |
 | `allow_cli_import` | booléen | `true` | `false` : la commande `plumed import` reste refusée, l'utilisateur ne peut pas l'autoriser. |
 | `allow_speechmike` | booléen | `true` | `false` : boutons du Philips SpeechMike ignorés et interrupteur masqué (Windows). |
+| `allow_debug_logs` | booléen | `true` | `false` : niveaux de journal Debug et Trace interdits, car ils peuvent recopier le texte dicté dans le fichier de journal. Un niveau plus détaillé est ramené à Info, y compris l'option `-v` de la ligne de commande. |
+| `allow_saved_history` | booléen | `true` | `false` : l'historique des cinq dernières transcriptions reste en mémoire, jamais sur le disque. |
+| `allow_kept_recordings` | booléen | `true` | `false` : les enregistrements audio sont supprimés après la transcription. |
+| `allow_meeting_backup` | booléen | `true` | `false` : sauvegarde de secours des réunions coupée ; une sauvegarde existante est supprimée au démarrage. |
+| `allow_clipboard_copy` | booléen | `true` | `false` : la transcription ne reste pas dans le presse-papiers après l'insertion (son ancien contenu est remis). |
+| `paste_method` | `"ctrl_v"`, `"ctrl_shift_v"` ou `"direct"` | aucun | Impose la méthode d'insertion du texte (Standard, Terminal ou Direct) et garde l'insertion automatique activée. `"direct"` tape le texte sans jamais passer par le presse-papiers (expérimental sous Wayland). |
 | `hidden_pages` | liste parmi `"tutorial"`, `"meeting"`, `"corrections"` | vide | Masque ces pages (Tutoriel, Réunion, Corrections). Dicter, Paramètres et « Signaler un bug » restent toujours. Masquer Réunion évite aussi le téléchargement de ses modèles au démarrage. |
 | `hidden_settings_tabs` | liste parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"logs"` | vide | Masque ces onglets des paramètres. L'onglet Général reste toujours. |
 | `health_endpoint` | booléen | `false` | `true` : ajoute l'adresse de supervision `/api/health` à l'API locale, si l'utilisateur l'a activée (voir les recettes). |
@@ -180,7 +192,7 @@ Rien n'est verrouillé : Plumed affiche le nom de l'établissement et passe en m
 
 ### Hôpital verrouillé
 
-Pas de PhoneMic, pas d'API locale, statistiques hebdomadaires, mises à jour stables seulement, interface réduite à l'essentiel :
+Pas de PhoneMic, pas d'API locale, aucun texte dicté ni audio conservé sur le poste, statistiques hebdomadaires, mises à jour stables seulement, interface réduite à l'essentiel :
 
 ```json
 {
@@ -189,6 +201,11 @@ Pas de PhoneMic, pas d'API locale, statistiques hebdomadaires, mises à jour sta
   "allow_phone_mic": false,
   "allow_local_api": false,
   "allow_cli_import": false,
+  "allow_debug_logs": false,
+  "allow_saved_history": false,
+  "allow_kept_recordings": false,
+  "allow_meeting_backup": false,
+  "allow_clipboard_copy": false,
   "hidden_pages": ["meeting"],
   "hidden_settings_tabs": ["advanced", "import-export"],
   "institution_name": "Centre hospitalier de Exemple"

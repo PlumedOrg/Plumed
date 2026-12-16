@@ -10,7 +10,7 @@
 
 use super::admin::{check_trusted, machine_dir, problems, read_trusted, report, AdminFileError};
 use crate::app_update::UpdateChannel;
-use crate::settings::{self, AppSettings};
+use crate::settings::{self, AppSettings, PasteMethod};
 use log::{warn, Level};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
@@ -100,6 +100,27 @@ pub struct Policy {
     /// program (Dragon, SpeechExec) already handles its buttons.
     #[serde(default = "allowed")]
     pub allow_speechmike: bool,
+    /// Debug and trace logs, which can quote dictated words. Forbidden: the
+    /// log level is capped at info.
+    #[serde(default = "allowed")]
+    pub allow_debug_logs: bool,
+    /// Saving the last transcriptions to disk (`persist_history`).
+    #[serde(default = "allowed")]
+    pub allow_saved_history: bool,
+    /// Keeping the audio recordings after transcription (`keep_recordings`).
+    #[serde(default = "allowed")]
+    pub allow_kept_recordings: bool,
+    /// The Réunion crash backup (`meeting_backup_*`). Forbidden: existing
+    /// backups are deleted at launch.
+    #[serde(default = "allowed")]
+    pub allow_meeting_backup: bool,
+    /// Leaving the transcript in the clipboard (`copy_to_clipboard`).
+    #[serde(default = "allowed")]
+    pub allow_clipboard_copy: bool,
+    /// Pinned text insertion method (`direct` types the text without the
+    /// clipboard).
+    #[serde(default)]
+    pub paste_method: Option<PasteMethod>,
     #[serde(default)]
     pub hidden_pages: Vec<Page>,
     #[serde(default)]
@@ -170,6 +191,12 @@ impl Default for Policy {
             allow_medical_data_updates: true,
             allow_cli_import: true,
             allow_speechmike: true,
+            allow_debug_logs: true,
+            allow_saved_history: true,
+            allow_kept_recordings: true,
+            allow_meeting_backup: true,
+            allow_clipboard_copy: true,
+            paste_method: None,
             hidden_pages: Vec::new(),
             hidden_settings_tabs: Vec::new(),
             health_endpoint: false,
@@ -196,6 +223,11 @@ pub enum Feature {
     MedicalDataUpdates,
     CliImport,
     SpeechMike,
+    DebugLogs,
+    SavedHistory,
+    KeptRecordings,
+    MeetingBackup,
+    ClipboardCopy,
 }
 
 impl Policy {
@@ -209,6 +241,11 @@ impl Policy {
             allow_medical_data_updates: false,
             allow_cli_import: false,
             allow_speechmike: false,
+            allow_debug_logs: false,
+            allow_saved_history: false,
+            allow_kept_recordings: false,
+            allow_meeting_backup: false,
+            allow_clipboard_copy: false,
             ..Self::default()
         }
     }
@@ -224,6 +261,11 @@ impl Policy {
             }
             Feature::CliImport => self.allow_cli_import,
             Feature::SpeechMike => self.allow_speechmike,
+            Feature::DebugLogs => self.allow_debug_logs,
+            Feature::SavedHistory => self.allow_saved_history,
+            Feature::KeptRecordings => self.allow_kept_recordings,
+            Feature::MeetingBackup => self.allow_meeting_backup,
+            Feature::ClipboardCopy => self.allow_clipboard_copy,
         }
     }
 
@@ -256,6 +298,27 @@ impl Policy {
         }
     }
 
+    /// Refuses another insertion than the pinned method (`auto_insert` off,
+    /// the "none" method, counts as another).
+    pub fn check_paste_method(
+        &self,
+        method: &PasteMethod,
+        auto_insert: bool,
+    ) -> Result<(), String> {
+        match &self.paste_method {
+            Some(pinned) if pinned != method || !auto_insert => Err(LOCKED.to_string()),
+            _ => Ok(()),
+        }
+    }
+
+    /// `level` capped at info when debug logs are forbidden.
+    pub fn cap_log_level(&self, level: log::LevelFilter) -> log::LevelFilter {
+        match self.allow_debug_logs {
+            true => level,
+            false => level.min(log::LevelFilter::Info),
+        }
+    }
+
     /// Refuses another PhoneMic relay than the imposed one (`origin` is
     /// normalized by `origin_of`).
     pub fn check_relay(&self, origin: &str) -> Result<(), String> {
@@ -268,19 +331,7 @@ impl Policy {
     /// Brings `settings` in line with the policy, the questions about locked
     /// features counting as answered. Returns whether anything changed.
     pub fn enforce(&self, settings: &mut AppSettings) -> bool {
-        let before = (
-            settings.telemetry_enabled,
-            settings.telemetry_asked,
-            settings.remote_mic_enabled,
-            settings.local_api_enabled,
-            settings.medical_data_update_check,
-            settings.medical_data_update_asked,
-            settings.block_cli_import,
-            settings.app_update_channel,
-            settings.app_update_channel_asked,
-            settings.speechmike_enabled,
-            settings.remote_mic_url.clone(),
-        );
+        let before = serde_json::to_value(&*settings).ok();
         if !self.allows(Feature::Telemetry) {
             settings.telemetry_enabled = false;
             settings.telemetry_asked = true;
@@ -301,6 +352,28 @@ impl Policy {
         if !self.allow_speechmike {
             settings.speechmike_enabled = false;
         }
+        if !self.allow_debug_logs && is_verbose_log_level(&settings.log_level) {
+            settings.log_level = "info".to_owned();
+        }
+        if !self.allow_saved_history {
+            settings.persist_history = false;
+        }
+        if !self.allow_kept_recordings {
+            settings.keep_recordings = false;
+        }
+        if !self.allow_meeting_backup {
+            settings.meeting_backup_audio = false;
+            settings.meeting_backup_text = false;
+            settings.meeting_backup_metadata = false;
+            settings.meeting_backup_persistent = false;
+        }
+        if !self.allow_clipboard_copy {
+            settings.copy_to_clipboard = false;
+        }
+        if let Some(method) = &self.paste_method {
+            settings.paste_method = method.clone();
+            settings.auto_insert = true;
+        }
         if let Some(channel) = self.app_update_channel {
             settings.app_update_channel = channel;
             settings.app_update_channel_asked = true;
@@ -308,21 +381,13 @@ impl Policy {
         if let Some(relay) = &self.phone_mic_relay {
             settings.remote_mic_url = relay.clone();
         }
-        before
-            != (
-                settings.telemetry_enabled,
-                settings.telemetry_asked,
-                settings.remote_mic_enabled,
-                settings.local_api_enabled,
-                settings.medical_data_update_check,
-                settings.medical_data_update_asked,
-                settings.block_cli_import,
-                settings.app_update_channel,
-                settings.app_update_channel_asked,
-                settings.speechmike_enabled,
-                settings.remote_mic_url.clone(),
-            )
+        before != serde_json::to_value(&*settings).ok()
     }
+}
+
+/// Debug and trace, the levels whose lines can quote dictated words.
+pub fn is_verbose_log_level(level: &str) -> bool {
+    matches!(level.to_ascii_lowercase().as_str(), "debug" | "trace")
 }
 
 /// Parses the administrator's file, with the warnings about keys it
@@ -668,6 +733,9 @@ pub fn apply_at_launch(app: &AppHandle) {
             warn!("Administrator policy: statistics files not deleted: {e}");
         }
     }
+    if !policy.allow_meeting_backup {
+        crate::meeting::backup::delete(app);
+    }
     if *policy != Policy::default() {
         // load_settings already enforces the policy, saving persists it.
         if let Err(e) = settings::save_settings(app, &settings::load_settings(app)) {
@@ -723,6 +791,11 @@ mod tests {
             Feature::MedicalDataUpdates,
             Feature::CliImport,
             Feature::SpeechMike,
+            Feature::DebugLogs,
+            Feature::SavedHistory,
+            Feature::KeptRecordings,
+            Feature::MeetingBackup,
+            Feature::ClipboardCopy,
         ] {
             assert!(p.allows(feature));
             assert_eq!(p.check_turn_on(feature, true), Ok(()));
@@ -736,6 +809,10 @@ mod tests {
         }
         assert_eq!(p.check_relay("https://any.example.org"), Ok(()));
         assert_eq!(p.check_rules_install(), Ok(()));
+        assert_eq!(
+            p.check_paste_method(&PasteMethod::CtrlShiftV, false),
+            Ok(())
+        );
         assert!(!p.health_endpoint);
         for page in [Page::Tutorial, Page::Meeting, Page::Corrections] {
             assert!(!p.hides(page));
@@ -944,6 +1021,89 @@ mod tests {
     }
 
     #[test]
+    fn privacy_locks_turn_off_what_keeps_text_on_the_machine() {
+        let p = parse(
+            r#"{"allow_debug_logs": false, "allow_saved_history": false,
+                "allow_kept_recordings": false, "allow_meeting_backup": false,
+                "allow_clipboard_copy": false, "paste_method": "direct"}"#,
+        )
+        .unwrap();
+        let mut s = AppSettings {
+            log_level: "TRACE".to_owned(),
+            persist_history: true,
+            keep_recordings: true,
+            meeting_backup_audio: true,
+            meeting_backup_text: true,
+            meeting_backup_metadata: true,
+            meeting_backup_persistent: true,
+            copy_to_clipboard: true,
+            paste_method: PasteMethod::CtrlShiftV,
+            auto_insert: false,
+            ..AppSettings::default()
+        };
+        assert!(p.enforce(&mut s));
+        assert_eq!(s.log_level, "info");
+        assert!(!s.persist_history && !s.keep_recordings);
+        assert!(!s.meeting_backup_audio && !s.meeting_backup_text);
+        assert!(!s.meeting_backup_metadata && !s.meeting_backup_persistent);
+        assert!(!s.copy_to_clipboard);
+        assert_eq!(s.paste_method, PasteMethod::Direct);
+        assert!(!p.enforce(&mut s), "enforcing twice changes nothing");
+        for f in [
+            Feature::DebugLogs,
+            Feature::SavedHistory,
+            Feature::KeptRecordings,
+            Feature::MeetingBackup,
+            Feature::ClipboardCopy,
+        ] {
+            assert_eq!(p.check_turn_on(f, true), Err(LOCKED.into()));
+            assert_eq!(p.check_turn_on(f, false), Ok(()));
+        }
+        assert!(s.auto_insert);
+        assert_eq!(p.check_paste_method(&PasteMethod::Direct, true), Ok(()));
+        for (method, auto_insert) in [(PasteMethod::CtrlV, true), (PasteMethod::Direct, false)] {
+            assert_eq!(
+                p.check_paste_method(&method, auto_insert),
+                Err(LOCKED.into())
+            );
+        }
+    }
+
+    #[test]
+    fn a_quiet_log_level_survives_the_debug_lock() {
+        let p = parse(r#"{"allow_debug_logs": false}"#).unwrap();
+        let mut s = AppSettings {
+            log_level: "warn".to_owned(),
+            ..AppSettings::default()
+        };
+        assert!(!p.enforce(&mut s));
+        assert_eq!(s.log_level, "warn");
+        use log::LevelFilter;
+        assert_eq!(p.cap_log_level(LevelFilter::Trace), LevelFilter::Info);
+        assert_eq!(p.cap_log_level(LevelFilter::Debug), LevelFilter::Info);
+        assert_eq!(p.cap_log_level(LevelFilter::Warn), LevelFilter::Warn);
+        assert_eq!(
+            Policy::default().cap_log_level(LevelFilter::Trace),
+            LevelFilter::Trace
+        );
+    }
+
+    #[test]
+    fn verbose_log_levels() {
+        for level in ["debug", "trace", "Debug", "TRACE"] {
+            assert!(is_verbose_log_level(level), "{level}");
+        }
+        for level in ["info", "warn", "error", "off", ""] {
+            assert!(!is_verbose_log_level(level), "{level}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_paste_method_is_refused() {
+        assert!(parse(r#"{"paste_method": "shift_insert"}"#).is_err());
+    }
+
+    #[test]
     fn only_turning_a_forbidden_feature_on_is_refused() {
         let p = Policy::strictest();
         assert_eq!(
@@ -1035,6 +1195,7 @@ mod tests {
         let p = Policy::strictest();
         assert!(p.hidden_pages.is_empty() && p.hidden_settings_tabs.is_empty());
         assert_eq!(p.app_update_channel, None);
+        assert_eq!(p.paste_method, None);
         assert!(!p.health_endpoint);
         for f in [
             Feature::Telemetry,
@@ -1043,6 +1204,11 @@ mod tests {
             Feature::MedicalDataUpdates,
             Feature::CliImport,
             Feature::SpeechMike,
+            Feature::DebugLogs,
+            Feature::SavedHistory,
+            Feature::KeptRecordings,
+            Feature::MeetingBackup,
+            Feature::ClipboardCopy,
         ] {
             assert!(!p.allows(f));
         }

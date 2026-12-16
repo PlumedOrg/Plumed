@@ -137,6 +137,8 @@ pub fn set_output_volume_while_recording(app: AppHandle, percent: u8) -> Result<
 
 #[command]
 pub fn set_keep_recordings(app: AppHandle, enabled: bool) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::KeptRecordings, enabled)?;
     let mut s = crate::settings::load_settings(&app);
     s.keep_recordings = enabled;
     crate::settings::save_settings(&app, &s)
@@ -209,6 +211,8 @@ pub fn set_audio_speed_percent(app: AppHandle, percent: u32) -> Result<u32, Stri
 /// Plumed fork: one of the meeting backup toggles.
 #[command]
 pub fn set_meeting_backup(app: AppHandle, part: String, enabled: bool) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::MeetingBackup, enabled)?;
     let mut s = crate::settings::load_settings(&app);
     let field = match part.as_str() {
         "audio" => &mut s.meeting_backup_audio,
@@ -270,6 +274,11 @@ pub fn set_log_level(app: AppHandle, level: String) -> Result<(), String> {
     if !valid_levels.contains(&level.to_lowercase().as_str()) {
         return Err(format!("Invalid log level: {}", level));
     }
+    // Plumed fork: debug and trace logs can quote dictated words.
+    crate::admin::policy::current().check_turn_on(
+        crate::admin::policy::Feature::DebugLogs,
+        crate::admin::policy::is_verbose_log_level(&level),
+    )?;
 
     let mut s = crate::settings::load_settings(&app);
     s.log_level = level.clone();

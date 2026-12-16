@@ -8,6 +8,9 @@ import { useLogLevelState } from './hooks/use-log-level-state';
 import { isSensitiveLogLevel } from './log-level.helpers';
 import { revealLogFolder } from '@/utils/log-folder';
 import { toast } from 'react-toastify';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
+import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
+import { forbids } from '@/features/admin-policy/admin-policy.helpers';
 
 const LOG_LEVELS = [
     { value: 'off', label: 'Off' },
@@ -23,6 +26,8 @@ const [OFF_LEVEL, ...VERBOSITY_LEVELS] = LOG_LEVELS;
 export const LogLevelSettings = () => {
     const { t } = useTranslation();
     const { logLevel, setLogLevel } = useLogLevelState();
+    // Plumed fork: an administrator's policy.json can forbid debug and trace (the backend refuses them).
+    const locked = forbids(useAdminPolicy(), 'allow_debug_logs');
 
     const isSensitiveLevel = isSensitiveLogLevel(logLevel);
     const isLoggingDisabled = logLevel === OFF_LEVEL.value;
@@ -57,6 +62,7 @@ export const LogLevelSettings = () => {
                         {t('No logs are written. Set a level again before reporting a bug.')}
                     </p>
                 )}
+                {locked && <AdminLockedNote />}
             </SettingsUI.Description>
             <div className="flex items-center gap-2">
                 <Select value={logLevel} onValueChange={setLogLevel}>
@@ -67,7 +73,11 @@ export const LogLevelSettings = () => {
                         <SelectItem value={OFF_LEVEL.value}>{t(OFF_LEVEL.label)}</SelectItem>
                         <SelectSeparator />
                         {VERBOSITY_LEVELS.map((level) => (
-                            <SelectItem key={level.value} value={level.value}>
+                            <SelectItem
+                                key={level.value}
+                                value={level.value}
+                                disabled={locked && isSensitiveLogLevel(level.value)}
+                            >
                                 {t(level.label)}
                             </SelectItem>
                         ))}

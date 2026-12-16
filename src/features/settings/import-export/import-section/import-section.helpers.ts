@@ -2,6 +2,19 @@ import { invoke } from '@tauri-apps/api/core';
 import { CategoryKey, ExportedCategories, ImportStrategy } from '../import-export.types';
 import { FormattingRule, FormattingSettings } from '@/features/personalize/formatting-rules/types';
 import { applyMedicalCategory } from '../medical-changes/medical-changes';
+import { isAdminLockedError } from '@/features/admin-policy/admin-policy.helpers';
+
+// Plumed fork: a setting the administrator's policy.json locks keeps its
+// enforced value, the rest of the file still imports.
+const invokeUnlessLocked = async (command: string, args: Record<string, unknown>): Promise<void> => {
+    try {
+        await invoke(command, args);
+    } catch (error) {
+        if (!isAdminLockedError(error)) {
+            throw error;
+        }
+    }
+};
 
 const applySettings = async (categories: ExportedCategories): Promise<void> => {
     const settings = categories.settings;
@@ -11,15 +24,15 @@ const applySettings = async (categories: ExportedCategories): Promise<void> => {
     await invoke('set_record_mode', { mode: settings.record_mode });
     await invoke('set_overlay_mode', { mode: settings.overlay_mode });
     await invoke('set_overlay_position', { position: settings.overlay_position });
-    await invoke('set_copy_to_clipboard', { enabled: settings.copy_to_clipboard });
-    await invoke('set_paste_method', { method: settings.paste_method });
+    await invokeUnlessLocked('set_copy_to_clipboard', { enabled: settings.copy_to_clipboard });
+    await invokeUnlessLocked('set_paste_method', { method: settings.paste_method });
     if (settings.auto_insert != null) {
-        await invoke('set_auto_insert', { enabled: settings.auto_insert });
+        await invokeUnlessLocked('set_auto_insert', { enabled: settings.auto_insert });
     }
-    await invoke('set_persist_history', { enabled: settings.persist_history });
+    await invokeUnlessLocked('set_persist_history', { enabled: settings.persist_history });
     await invoke('set_current_language', { lang: settings.language });
     await invoke('set_sound_enabled', { enabled: settings.sound_enabled });
-    await invoke('set_log_level', { level: settings.log_level });
+    await invokeUnlessLocked('set_log_level', { level: settings.log_level });
     await invoke('set_show_in_dock', { show: settings.show_in_dock });
     if (settings.sound_volume != null) {
         await invoke('set_sound_volume', { percent: settings.sound_volume });
