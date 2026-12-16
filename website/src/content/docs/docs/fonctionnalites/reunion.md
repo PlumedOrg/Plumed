@@ -5,10 +5,6 @@ sidebar:
   order: 9
 ---
 
-:::caution[Expérimental]
-Cette fonctionnalité est une préversion, disponible à partir de Plumed 1.4 : attendez-vous à des bugs.
-:::
-
 La page **Réunion** (barre latérale) transcrit une réunion de 4 heures au plus et distingue jusqu'à 4 intervenants. Tout se passe sur l'ordinateur : l'audio n'est envoyé nulle part.
 
 ## Démarrer

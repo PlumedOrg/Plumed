@@ -1,17 +1,9 @@
 ---
-// Starlight's page content, with two additions:
-// - on the pages still in progress, a "fresh paint" warning;
-// - on every page with at least two sections, a table of contents after the
-//   introduction (before the first H2), the same entries as Starlight's
-//   "Sur cette page".
-import { Aside } from '@astrojs/starlight/components';
+// Starlight's page content, plus, on every page with at least two sections,
+// a table of contents after the introduction (before the first H2), the same
+// entries as Starlight's "Sur cette page".
 import Default from '@astrojs/starlight/components/MarkdownContent.astro';
 import TocList from './TocList.astro';
-
-const path = Astro.url.pathname;
-// Only on the pages still in progress
-const unsettled = ['/docs/fonctionnalites/reunion/'];
-const showNotice = unsettled.includes(path.endsWith('/') ? path : `${path}/`);
 
 // The first entry is the page title ("Vue d'ensemble"), not a section
 const sections = Astro.locals.starlightRoute.toc?.items.slice(1) ?? [];
@@ -24,13 +16,6 @@ const rest = split ? html.slice(firstH2) : '';
 ---
 
 <Default>
-    {
-        showNotice && (
-            <Aside type="caution" title="Attention, peinture fraîche !">
-                Ce site est encore tout neuf et il est en train d'être amélioré.
-            </Aside>
-        )
-    }
     <Fragment set:html={intro} />
     {
         split && (
