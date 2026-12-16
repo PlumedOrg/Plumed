@@ -36,9 +36,14 @@ import {
     Keyboard,
     Monitor,
     ScrollText,
+    Search,
     Settings,
     Wrench,
+    type LucideIcon,
 } from 'lucide-react';
+import { ReactNode, useState } from 'react';
+import { Input } from '@/components/input';
+import { SettingsSearchResults, type SearchableTab } from '@/features/settings/settings-search/settings-search-results';
 import { LogsSettings } from './logs-settings/logs-settings';
 import { About } from '@/features/about/about';
 import { Faq } from '@/features/faq/faq';
@@ -53,7 +58,8 @@ import { allowsSpeechMike, hidesSettingsTab } from '@/features/admin-policy/admi
 
 // Plumed fork (written with Claude Code): the Settings page (once "System"), its
 // sections are tabs. "Audio" holds how the recording is prepared for the model. "Model" picks the speech model. "Online" holds every setting
-// that reaches the network. Then import / export, the FAQ (bundled website FAQ), About, and Logs last (the log file as it is written). The URL hash selects the tab.
+// that reaches the network. Then import / export, the FAQ (bundled website FAQ), About, and Logs last (the log file as it is written). The URL hash selects the tab. A search box above
+// the tabs shows every tab at once, filtered to the entries matching (settings-search/).
 const SYSTEM_TABS = [
     'general',
     'shortcuts',
@@ -74,10 +80,19 @@ export const System = () => {
     const { hash } = useLocation();
     const navigate = useNavigate();
     const policy = useAdminPolicy();
+    const [query, setQuery] = useState('');
+    const tabs = useSystemTabs().filter((tab) => !hidesSettingsTab(policy, tab.value));
     // Plumed fork: tabs the administrator's policy.json hides are left out.
-    const shownTabs = SYSTEM_TABS.filter((tab) => !hidesSettingsTab(policy, tab));
-    const activeTab = pickTabFromHash(hash, shownTabs, 'general');
+    const activeTab = pickTabFromHash(
+        hash,
+        tabs.map((tab) => tab.value),
+        'general'
+    );
     const selectTab = (tab: SystemTab) => void navigate({ to: '/settings', hash: tab, replace: true });
+    const openFromSearch = (tab: SystemTab) => {
+        setQuery('');
+        selectTab(tab);
+    };
     return (
         <main>
             <div className="space-y-8">
@@ -88,98 +103,131 @@ export const System = () => {
                     </Typography.Paragraph>
                 </Page.Header>
 
-                <Tabs
-                    value={activeTab}
-                    onValueChange={selectTab}
-                    tabs={(
-                        [
-                            { value: 'general', label: t('General'), icon: Settings },
-                            { value: 'shortcuts', label: t('Shortcuts'), icon: Keyboard },
-                            { value: 'audio', label: t('Audio'), icon: AudioLines },
-                            { value: 'online', label: t('Online'), icon: Globe },
-                            { value: 'model', label: t('Model'), icon: Brain },
-                            { value: 'overlay', label: t('Overlay'), icon: Monitor },
-                            { value: 'import-export', label: t('Import / Export'), icon: ArrowDownUp },
-                            { value: 'advanced', label: t('Advanced'), icon: Wrench },
-                            { value: 'faq', label: t('FAQ'), icon: CircleHelp },
-                            { value: 'about', label: t('About'), icon: Info },
-                            { value: 'logs', label: t('Logs'), icon: ScrollText },
-                        ] as const
-                    ).filter((tab) => !hidesSettingsTab(policy, tab.value))}
-                >
-                    {activeTab === 'general' && (
-                        <SettingsUI.Container>
-                            <InstitutionModeCard />
-                            <SettingsUI.Separator />
-                            <TutorialSettings />
-                            <SettingsUI.Separator />
-                            <LanguageSettings />
-                            <SettingsUI.Separator />
-                            <MicSettings />
-                            <SettingsUI.Separator />
-                            <RecordModeSettings />
-                            <SettingsUI.Separator />
-                            <PasteMethodSettings />
-                            <SettingsUI.Separator />
-                            <AutoInsertSettings />
-                            <SettingsUI.Separator />
-                            <StartOnBootSettings />
-                            {isWindows && allowsSpeechMike(policy) && (
-                                <>
-                                    <SettingsUI.Separator />
-                                    <SpeechMikeSettings />
-                                </>
-                            )}
-                            {isMac && (
-                                <>
-                                    <SettingsUI.Separator />
-                                    <DockSettings />
-                                </>
-                            )}
-                            <SettingsUI.Separator />
-                            <HistorySettings />
-                            <SettingsUI.Separator />
-                            <SoundSettings />
-                        </SettingsUI.Container>
-                    )}
-                    {activeTab === 'audio' && (
-                        <SettingsUI.Container>
-                            <SlowDownAudioSettings />
-                            <SettingsUI.Separator />
-                            <ShortenPausesSettings />
-                            <SettingsUI.Separator />
-                            <ShortDictationContextSettings />
-                            <SettingsUI.Separator />
-                            <LowerOutputSettings />
-                        </SettingsUI.Container>
-                    )}
-                    {activeTab === 'model' && <ModelSettings />}
-                    {activeTab === 'overlay' && (
-                        <SettingsUI.Container>
-                            <OverlaySettings />
-                        </SettingsUI.Container>
-                    )}
-                    {activeTab === 'advanced' && (
-                        <SettingsUI.Container>
-                            <LogLevelSettings />
-                            <SettingsUI.Separator />
-                            <KeepRecordingsSettings />
-                            <SettingsUI.Separator />
-                            <CopyToClipboardSettings />
-                            <SettingsUI.Separator />
-                            <BlockCliImportSettings />
-                            <SettingsUI.Separator />
-                            <LocalApiSettings />
-                        </SettingsUI.Container>
-                    )}
-                    {activeTab === 'online' && <OnlineSettings />}
-                    {activeTab === 'shortcuts' && <Shortcuts />}
-                    {activeTab === 'import-export' && <ImportExport />}
-                    {activeTab === 'faq' && <Faq />}
-                    {activeTab === 'about' && <About />}
-                    {activeTab === 'logs' && <LogsSettings />}
-                </Tabs>
+                <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+                    <Input
+                        type="search"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder={t('Search the settings')}
+                        aria-label={t('Search the settings')}
+                        className="pl-9"
+                    />
+                </div>
+
+                {query.trim().length > 0 ? (
+                    <SettingsSearchResults
+                        query={query}
+                        tabs={tabs.filter((tab) => !UNSEARCHED_TABS.includes(tab.value))}
+                        onOpenTab={openFromSearch}
+                    />
+                ) : (
+                    <Tabs value={activeTab} onValueChange={selectTab} tabs={tabs}>
+                        {tabs.find((tab) => tab.value === activeTab)?.content}
+                    </Tabs>
+                )}
             </div>
         </main>
     );
+};
+
+// The Logs tab shows the log file, not settings: searching it would match log lines.
+const UNSEARCHED_TABS: readonly SystemTab[] = ['logs'];
+
+// Every tab with its content, in SYSTEM_TABS order, shared by the tab view and the search results.
+const useSystemTabs = (): SearchableTab<SystemTab>[] => {
+    const { t } = useTranslation();
+    const policy = useAdminPolicy();
+    const content: Record<SystemTab, ReactNode> = {
+        general: (
+            <SettingsUI.Container>
+                <InstitutionModeCard />
+                <SettingsUI.Separator />
+                <TutorialSettings />
+                <SettingsUI.Separator />
+                <LanguageSettings />
+                <SettingsUI.Separator />
+                <MicSettings />
+                <SettingsUI.Separator />
+                <RecordModeSettings />
+                <SettingsUI.Separator />
+                <PasteMethodSettings />
+                <SettingsUI.Separator />
+                <AutoInsertSettings />
+                <SettingsUI.Separator />
+                <StartOnBootSettings />
+                {isWindows && allowsSpeechMike(policy) && (
+                    <>
+                        <SettingsUI.Separator />
+                        <SpeechMikeSettings />
+                    </>
+                )}
+                {isMac && (
+                    <>
+                        <SettingsUI.Separator />
+                        <DockSettings />
+                    </>
+                )}
+                <SettingsUI.Separator />
+                <HistorySettings />
+                <SettingsUI.Separator />
+                <SoundSettings />
+            </SettingsUI.Container>
+        ),
+        shortcuts: <Shortcuts />,
+        audio: (
+            <SettingsUI.Container>
+                <SlowDownAudioSettings />
+                <SettingsUI.Separator />
+                <ShortenPausesSettings />
+                <SettingsUI.Separator />
+                <ShortDictationContextSettings />
+                <SettingsUI.Separator />
+                <LowerOutputSettings />
+            </SettingsUI.Container>
+        ),
+        online: <OnlineSettings />,
+        model: <ModelSettings />,
+        overlay: (
+            <SettingsUI.Container>
+                <OverlaySettings />
+            </SettingsUI.Container>
+        ),
+        'import-export': <ImportExport />,
+        advanced: (
+            <SettingsUI.Container>
+                <LogLevelSettings />
+                <SettingsUI.Separator />
+                <KeepRecordingsSettings />
+                <SettingsUI.Separator />
+                <CopyToClipboardSettings />
+                <SettingsUI.Separator />
+                <BlockCliImportSettings />
+                <SettingsUI.Separator />
+                <LocalApiSettings />
+            </SettingsUI.Container>
+        ),
+        faq: <Faq />,
+        about: <About />,
+        logs: <LogsSettings />,
+    };
+    const labels: Record<SystemTab, [string, LucideIcon]> = {
+        general: [t('General'), Settings],
+        shortcuts: [t('Shortcuts'), Keyboard],
+        audio: [t('Audio'), AudioLines],
+        online: [t('Online'), Globe],
+        model: [t('Model'), Brain],
+        overlay: [t('Overlay'), Monitor],
+        'import-export': [t('Import / Export'), ArrowDownUp],
+        advanced: [t('Advanced'), Wrench],
+        faq: [t('FAQ'), CircleHelp],
+        about: [t('About'), Info],
+        logs: [t('Logs'), ScrollText],
+    };
+    return SYSTEM_TABS.map((value) => ({
+        value,
+        label: labels[value][0],
+        icon: labels[value][1],
+        content: content[value],
+    }));
 };

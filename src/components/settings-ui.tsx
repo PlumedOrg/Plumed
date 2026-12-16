@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import React from 'react';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
+import { searchGroup, searchSeparator, searchUnit } from './settings-ui.helpers';
 
 interface SectionProps extends React.HTMLAttributes<HTMLDivElement> {
     title: string;
@@ -35,7 +36,11 @@ const Default = ({ value, className }: { value: string; className?: string }) =>
 export const SettingsUI = {
     Container: ({ children, className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
         return (
-            <div className={clsx('border border-surface-border bg-surface rounded-md w-full', className)} {...props}>
+            <div
+                className={clsx('border border-surface-border bg-surface rounded-md w-full', className)}
+                {...searchGroup}
+                {...props}
+            >
                 {children}
             </div>
         );
@@ -55,7 +60,11 @@ export const SettingsUI = {
     }: SectionProps) => {
         const Chevron = collapsed ? ChevronRight : ChevronDown;
         return (
-            <div className={clsx('border border-surface-border bg-surface rounded-md w-full', className)} {...props}>
+            <div
+                className={clsx('border border-surface-border bg-surface rounded-md w-full', className)}
+                {...searchGroup}
+                {...props}
+            >
                 <div
                     className={clsx(
                         'flex items-center gap-2 px-4 py-4 border-surface-border bg-surface-header',
@@ -93,7 +102,11 @@ export const SettingsUI = {
 
     Item: ({ children, className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
         return (
-            <div className={clsx('p-4 justify-between items-center flex flex-row gap-8', className)} {...props}>
+            <div
+                className={clsx('p-4 justify-between items-center flex flex-row gap-8', className)}
+                {...searchUnit}
+                {...props}
+            >
                 {children}
             </div>
         );
@@ -111,6 +124,8 @@ export const SettingsUI = {
     Default,
 
     Separator: ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
-        return <Separator className={clsx('border-t border-surface-border', className)} {...props} />;
+        return (
+            <Separator className={clsx('border-t border-surface-border', className)} {...searchSeparator} {...props} />
+        );
     },
 };

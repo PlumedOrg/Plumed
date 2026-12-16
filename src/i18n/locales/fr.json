@@ -971,5 +971,8 @@
     "Copy the policy.json template": "Copier le modèle de policy.json",
     "Frequently asked questions, as of this version of Plumed. The latest version is online:": "Questions fréquentes, telles qu'à la sortie de cette version de Plumed. La version la plus récente est en ligne :",
     "FAQ on plumed.fr": "FAQ sur plumed.fr",
-    "FAQ": "FAQ"
+    "FAQ": "FAQ",
+    "Search the settings": "Rechercher dans les réglages",
+    "No setting matches \"{{query}}\".": "Aucun réglage ne correspond à « {{query}} ».",
+    "Open the {{tab}} tab": "Ouvrir l'onglet {{tab}}"
 }

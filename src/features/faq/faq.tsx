@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { ExternalLink } from '@/components/external-link';
 import { MarkdownText } from '@/components/markdown-text';
 import { SettingsUI } from '@/components/settings-ui';
+import { searchUnit } from '@/components/settings-ui.helpers';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { PLUMED_FAQ_URL, PLUMED_SITE_URL } from '@/utils/plumed-links';
@@ -26,7 +27,7 @@ export const Faq = () => {
                 {FAQ.map((entry, index) => (
                     <Fragment key={entry.question}>
                         {index > 0 && <SettingsUI.Separator />}
-                        <section className="space-y-2 p-4">
+                        <section className="space-y-2 p-4" {...searchUnit}>
                             <h3 className="text-base font-medium text-sky-400">{entry.question}</h3>
                             <MarkdownText markdown={entry.answer} linkBase={PLUMED_SITE_URL} />
                         </section>
