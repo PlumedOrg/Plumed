@@ -101,6 +101,8 @@ fn toml(settings: &AppSettings, facts: &Facts) -> String {
     );
     t.string("language", &env.language);
     t.string("model", env.model);
+    t.string("institution_mode", env.institution_mode);
+    t.bool("admin_preset", env.admin_preset);
     if let Some(data) = data {
         t.string(
             "medical_data",
@@ -213,6 +215,9 @@ mod tests {
                 install_kind: Some("deb".into()),
                 language: "fr".into(),
                 model: "ultra-v1-int8",
+                institution_mode: "applied",
+                admin_preset: true,
+                telemetry_frequency: "daily",
             },
             flags: FeatureFlags {
                 user_rules: "0",

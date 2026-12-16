@@ -17,7 +17,7 @@ vi.mock('@/i18n', () => ({
 
 const policy = (relay: string | null): AdminPolicy => ({
     app_update_channel: null,
-    allow_telemetry: true,
+    telemetry: 'daily',
     allow_phone_mic: true,
     allow_local_api: true,
     allow_medical_data_updates: true,

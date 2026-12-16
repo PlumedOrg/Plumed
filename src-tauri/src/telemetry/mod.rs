@@ -14,6 +14,7 @@ mod state;
 pub use counters::{ErrorKind, Source};
 pub use reask::Question;
 
+use crate::admin::policy::TelemetryFrequency;
 use crate::formatting_rules::BuiltInOptions;
 use crate::settings::AppSettings;
 use crate::utils::http;
@@ -81,7 +82,21 @@ pub(crate) fn environment(app: &AppHandle, settings: &AppSettings) -> Environmen
         model: app
             .state::<std::sync::Arc<crate::model::Model>>()
             .telemetry_id(),
+        institution_mode: crate::admin::policy::status().as_str(),
+        admin_preset: crate::admin::preset::is_applied(app),
+        telemetry_frequency: frequency().as_str(),
     }
+}
+
+fn frequency() -> TelemetryFrequency {
+    crate::admin::policy::current().telemetry
+}
+
+/// Whether the counters should be sent today, at the administrator's pace.
+fn send_due(state: &TelemetryState, today: NaiveDate) -> bool {
+    frequency()
+        .days_between_sends()
+        .is_some_and(|days| state.send_due(today, days))
 }
 
 pub(crate) fn feature_flags(app: &AppHandle, settings: &AppSettings) -> FeatureFlags {
@@ -180,7 +195,7 @@ pub fn record_transcription(
             .add_transcription(source, audio_secs, chars, processing.as_secs_f64())
     });
     match updated {
-        Ok(s) if s.send_due(today) => send_if_due(app),
+        Ok(s) if send_due(&s, today) => send_if_due(app),
         Ok(_) => {}
         Err(e) => warn!("Could not count the transcription for usage statistics: {e}"),
     }
@@ -219,7 +234,7 @@ async fn send(app: &AppHandle, website_id: &str) -> Result<(), String> {
     let today = today();
     // Saves a renewed id before it is sent.
     let state = state::update(app, today, |_| {})?;
-    if !state.send_due(today) {
+    if !send_due(&state, today) {
         return Ok(());
     }
     let (bodies, user_agent) = request(app, website_id, &state, today);

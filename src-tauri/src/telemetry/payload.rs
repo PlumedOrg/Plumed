@@ -20,6 +20,13 @@ pub struct Environment {
     pub language: String,
     /// The speech model in use: a catalog variant id, `dev`, `admin` or `none`.
     pub model: &'static str,
+    /// Institution mode: the administrator policy's status (`none`,
+    /// `applied`, `untrusted`; `unreadable` forbids sending).
+    pub institution_mode: &'static str,
+    /// An administrator preset was applied to this installation.
+    pub admin_preset: bool,
+    /// How often the administrator lets statistics be sent (`daily`, `weekly`).
+    pub telemetry_frequency: &'static str,
 }
 
 /// Which features are in use, as booleans or coarse buckets.
@@ -114,6 +121,9 @@ pub fn event_data(
         "arch": env.arch,
         "language": env.language,
         "model": env.model,
+        "institution_mode": env.institution_mode,
+        "admin_preset": env.admin_preset,
+        "telemetry_frequency": env.telemetry_frequency,
         "days_since_install": days_since_install,
         "errors_model_load": counters.errors.model_load,
         "errors_microphone": counters.errors.microphone,
@@ -205,6 +215,9 @@ mod tests {
             install_kind: Some("deb".to_string()),
             language: "fr".to_string(),
             model: "ultra-v1-int8",
+            institution_mode: "applied",
+            admin_preset: false,
+            telemetry_frequency: "weekly",
         }
     }
 
@@ -277,6 +290,9 @@ mod tests {
             "install_kind",
             "language",
             "model",
+            "institution_mode",
+            "admin_preset",
+            "telemetry_frequency",
             "days_since_install",
             "transcriptions",
             "audio_secs_mean",

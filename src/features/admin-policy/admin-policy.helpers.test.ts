@@ -14,7 +14,7 @@ import {
 
 const OPEN: AdminPolicy = {
     app_update_channel: null,
-    allow_telemetry: true,
+    telemetry: 'daily',
     allow_phone_mic: true,
     allow_local_api: true,
     allow_medical_data_updates: true,
@@ -107,6 +107,12 @@ describe('policyRestrictions', () => {
         expect(policyRestrictions(OPEN)).toEqual([]);
     });
 
+    it('says when usage statistics are only sent weekly', () => {
+        expect(policyRestrictions({ ...OPEN, telemetry: 'weekly' })).toEqual([
+            { text: 'Usage statistics are sent at most once a week.' },
+        ]);
+    });
+
     it('lists what the policy sets, in the order of the Settings tabs, with imposed places as details', () => {
         const policy: AdminPolicy = {
             ...OPEN,
@@ -116,7 +122,7 @@ describe('policyRestrictions', () => {
             app_update_channel: 'disabled',
             rules_folder: '/srv/rules',
             update_mirror: 'https://mirror.example',
-            allow_telemetry: false,
+            telemetry: 'no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics',
             phone_mic_relay: 'https://relay.example',
             model_folder: '/srv/model',
             allow_local_api: false,

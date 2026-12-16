@@ -46,14 +46,48 @@ pub enum SettingsTab {
     Logs,
 }
 
+/// How often the usage statistics of users who opted in may be sent. The
+/// refusal has a long name on purpose: the statistics are how the developer
+/// learns how much and how Plumed is used, so turning them off for a whole
+/// institution should be a deliberate choice.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetryFrequency {
+    #[default]
+    Daily,
+    Weekly,
+    #[serde(rename = "no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics")]
+    Never,
+}
+
+impl TelemetryFrequency {
+    /// Days between two sends, `None` when nothing may be sent.
+    pub fn days_between_sends(self) -> Option<i64> {
+        match self {
+            Self::Daily => Some(1),
+            Self::Weekly => Some(7),
+            Self::Never => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+            Self::Weekly => "weekly",
+            Self::Never => "never",
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     /// Pinned update channel, the user cannot change it.
     #[serde(default)]
     pub app_update_channel: Option<UpdateChannel>,
-    #[serde(default = "allowed")]
-    pub allow_telemetry: bool,
+    /// How often usage statistics may be sent (users still opt in).
+    #[serde(default)]
+    pub telemetry: TelemetryFrequency,
     #[serde(default = "allowed")]
     pub allow_phone_mic: bool,
     #[serde(default = "allowed")]
@@ -115,6 +149,10 @@ pub struct Policy {
     /// `parse` with a warning.
     #[serde(default, rename = "hide_author_mention", skip_serializing)]
     removed_hide_author_mention: Option<serde_json::Value>,
+    /// Deprecated key, replaced by `telemetry`: `false` still forbids the
+    /// statistics, with a warning (see `parse`).
+    #[serde(default, rename = "allow_telemetry", skip_serializing)]
+    deprecated_allow_telemetry: Option<bool>,
 }
 
 fn allowed() -> bool {
@@ -126,7 +164,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             app_update_channel: None,
-            allow_telemetry: true,
+            telemetry: TelemetryFrequency::Daily,
             allow_phone_mic: true,
             allow_local_api: true,
             allow_medical_data_updates: true,
@@ -144,6 +182,7 @@ impl Default for Policy {
             icon: None,
             primary_color: None,
             removed_hide_author_mention: None,
+            deprecated_allow_telemetry: None,
         }
     }
 }
@@ -164,7 +203,7 @@ impl Policy {
     /// the policy can forbid is forbidden, nothing else is changed.
     fn strictest() -> Self {
         Self {
-            allow_telemetry: false,
+            telemetry: TelemetryFrequency::Never,
             allow_phone_mic: false,
             allow_local_api: false,
             allow_medical_data_updates: false,
@@ -176,7 +215,7 @@ impl Policy {
 
     pub fn allows(&self, feature: Feature) -> bool {
         match feature {
-            Feature::Telemetry => self.allow_telemetry,
+            Feature::Telemetry => self.telemetry != TelemetryFrequency::Never,
             Feature::PhoneMic => self.allow_phone_mic,
             Feature::LocalApi => self.allow_local_api,
             // The administrator's folder replaces the online check.
@@ -242,7 +281,7 @@ impl Policy {
             settings.speechmike_enabled,
             settings.remote_mic_url.clone(),
         );
-        if !self.allow_telemetry {
+        if !self.allows(Feature::Telemetry) {
             settings.telemetry_enabled = false;
             settings.telemetry_asked = true;
         }
@@ -297,6 +336,25 @@ pub fn parse(content: &str) -> Result<(Policy, Vec<String>), String> {
             "Administrator policy: hide_author_mention ignored (removed: the author mention always stays)"
                 .to_owned(),
         );
+    }
+    if let Some(allowed) = policy.deprecated_allow_telemetry.take() {
+        let refusal =
+            r#""telemetry": "no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics""#;
+        match (allowed, policy.telemetry) {
+            (true, _) => warnings.push(
+                "Administrator policy: allow_telemetry ignored (deprecated, see telemetry)"
+                    .to_owned(),
+            ),
+            (false, TelemetryFrequency::Daily) => {
+                policy.telemetry = TelemetryFrequency::Never;
+                warnings.push(format!(
+                    "Administrator policy: allow_telemetry is deprecated, write {refusal} instead"
+                ));
+            }
+            (false, _) => {
+                return Err("allow_telemetry: deprecated, contradicts telemetry".to_owned())
+            }
+        }
     }
     if let Some(relay) = &policy.phone_mic_relay {
         let origin = crate::remote_mic::client::origin_of(relay)
@@ -498,6 +556,17 @@ pub enum PolicyStatus {
     Untrusted,
 }
 
+impl PolicyStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Applied => "applied",
+            Self::Unreadable => "unreadable",
+            Self::Untrusted => "untrusted",
+        }
+    }
+}
+
 /// The outcome of reading `policy.json`: the policy to apply, its status
 /// and the problems to report.
 #[derive(Debug, PartialEq, Eq)]
@@ -594,7 +663,7 @@ pub fn policy_report() -> PolicyReport {
 /// added after the user opted in leaves no trace of it.
 pub fn apply_at_launch(app: &AppHandle) {
     let policy = current();
-    if !policy.allow_telemetry {
+    if !policy.allows(Feature::Telemetry) {
         if let Err(e) = crate::telemetry::forget(app) {
             warn!("Administrator policy: statistics files not deleted: {e}");
         }
@@ -683,9 +752,9 @@ mod tests {
             outcome(Ok(None)),
             (Policy::default(), PolicyStatus::None, 0)
         );
-        let loaded = from_read(Ok(Some(r#"{"allow_telemetry": false}"#.to_owned())));
+        let loaded = from_read(Ok(Some(r#"{"allow_phone_mic": false}"#.to_owned())));
         assert_eq!(loaded.status, PolicyStatus::Applied);
-        assert!(!loaded.policy.allow_telemetry && loaded.problems.is_empty());
+        assert!(!loaded.policy.allow_phone_mic && loaded.problems.is_empty());
         let unparsable = from_read(Ok(Some("{not json".to_owned())));
         assert_eq!(unparsable.policy, Policy::strictest());
         assert_eq!(unparsable.status, PolicyStatus::Unreadable);
@@ -727,6 +796,40 @@ mod tests {
         let json = serde_json::to_value(&policy).unwrap();
         assert!(json.get("hide_author_mention").is_none());
         assert_eq!(super::parse("{}").unwrap().1, Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_telemetry_frequency_spaces_the_sends_or_forbids_them() {
+        assert_eq!(parse("{}").unwrap().telemetry, TelemetryFrequency::Daily);
+        let weekly = parse(r#"{"telemetry": "weekly"}"#).unwrap();
+        assert_eq!(weekly.telemetry.days_between_sends(), Some(7));
+        assert!(weekly.allows(Feature::Telemetry));
+        let never = parse(
+            r#"{"telemetry": "no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics"}"#,
+        )
+        .unwrap();
+        assert_eq!(never.telemetry.days_between_sends(), None);
+        assert!(!never.allows(Feature::Telemetry));
+        assert!(parse(r#"{"telemetry": "never"}"#).is_err());
+        assert!(parse(r#"{"telemetry": false}"#).is_err());
+        assert_eq!(Policy::strictest().telemetry, TelemetryFrequency::Never);
+    }
+
+    #[test]
+    fn the_deprecated_allow_telemetry_still_forbids_with_a_warning() {
+        let (p, warnings) = super::parse(r#"{"allow_telemetry": false}"#).unwrap();
+        assert_eq!(p.telemetry, TelemetryFrequency::Never);
+        assert!(warnings[0].contains("allow_telemetry is deprecated"));
+        let (p, warnings) =
+            super::parse(r#"{"allow_telemetry": true, "telemetry": "weekly"}"#).unwrap();
+        assert_eq!(p.telemetry, TelemetryFrequency::Weekly);
+        assert!(warnings[0].contains("allow_telemetry ignored"));
+        assert!(parse(r#"{"allow_telemetry": false, "telemetry": "weekly"}"#).is_err());
+        // Never sent to the interface.
+        assert!(serde_json::to_value(&p)
+            .unwrap()
+            .get("allow_telemetry")
+            .is_none());
     }
 
     #[test]
@@ -780,7 +883,8 @@ mod tests {
     #[test]
     fn parses_every_key() {
         let p = parse(
-            r#"{"app_update_channel": "disabled", "allow_telemetry": false,
+            r#"{"app_update_channel": "disabled",
+                "telemetry": "no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics",
                 "allow_phone_mic": false, "allow_local_api": true,
                 "allow_medical_data_updates": false, "allow_cli_import": false,
                 "hidden_pages": ["meeting", "tutorial"],
@@ -812,7 +916,8 @@ mod tests {
     #[test]
     fn enforce_turns_off_and_answers_the_locked_questions() {
         let p = parse(
-            r#"{"app_update_channel": "disabled", "allow_telemetry": false,
+            r#"{"app_update_channel": "disabled",
+                "telemetry": "no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics",
                 "allow_phone_mic": false, "allow_local_api": false,
                 "allow_medical_data_updates": false, "allow_cli_import": false,
                 "allow_speechmike": false}"#,

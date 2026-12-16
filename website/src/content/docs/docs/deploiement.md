@@ -111,7 +111,7 @@ Exemple avec tous les champs (à adapter : ne gardez que ceux dont vous avez bes
 ```json
 {
   "app_update_channel": "stable",
-  "allow_telemetry": false,
+  "telemetry": "weekly",
   "allow_phone_mic": true,
   "allow_local_api": true,
   "allow_medical_data_updates": true,
@@ -136,7 +136,7 @@ Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublée
 | Champ | Type | Par défaut | Effet |
 | --- | --- | --- | --- |
 | `app_update_channel` | `"stable"`, `"beta"` ou `"disabled"` | aucun (l'utilisateur choisit) | Impose le canal de mise à jour de l'application. `"disabled"` coupe la vérification automatique. |
-| `allow_telemetry` | booléen | `true` | `false` : statistiques d'utilisation anonymes coupées, question jamais posée, fichiers de statistiques supprimés. |
+| `telemetry` | `"daily"`, `"weekly"` ou `"no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics"` | `"daily"` | Fréquence maximale d'envoi des statistiques d'utilisation anonymes, pour les utilisateurs qui les ont acceptées (chacun reste libre de refuser). La dernière valeur les coupe : question jamais posée, fichiers de statistiques supprimés. Lisez d'abord la section suivante. |
 | `allow_phone_mic` | booléen | `true` | `false` : PhoneMic (téléphone comme microphone) coupé et retiré des choix de source. |
 | `allow_local_api` | booléen | `true` | `false` : API de transcription locale coupée. |
 | `allow_medical_data_updates` | booléen | `true` | `false` : vérification en ligne des mises à jour des règles médicales coupée, question jamais posée. L'installation hors ligne de fichiers de règles reste possible. |
@@ -154,9 +154,17 @@ Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublée
 | `icon` | chemin complet d'une image | aucun | Remplace le logo de Plumed en haut de la barre latérale. |
 | `primary_color` | couleur `#rrggbb` | aucune | Couleur principale de l'interface. |
 
-Un champ inconnu ou une valeur invalide (mauvais type, comme `"false"` entre guillemets au lieu de `false`, canal inconnu, adresse en `http://` hors localhost, chemin vide, relatif ou contenant des caractères de contrôle, page ou onglet cité deux fois, couleur mal écrite...) rend tout le fichier inutilisable, donc applique la politique la plus stricte (voir plus haut). Seule exception : l'ancien champ `hide_author_mention`, retiré, est ignoré avec un avertissement (la mention de l'auteur reste toujours affichée).
+Un champ inconnu ou une valeur invalide (mauvais type, comme `"false"` entre guillemets au lieu de `false`, canal inconnu, adresse en `http://` hors localhost, chemin vide, relatif ou contenant des caractères de contrôle, page ou onglet cité deux fois, couleur mal écrite...) rend tout le fichier inutilisable, donc applique la politique la plus stricte (voir plus haut). Exceptions : l'ancien champ `hide_author_mention`, retiré, est ignoré avec un avertissement (la mention de l'auteur reste toujours affichée) ; l'ancien champ `allow_telemetry` est encore compris, avec un avertissement (`false` coupe les statistiques comme la dernière valeur de `telemetry`), mais il ne peut pas contredire `telemetry`.
 
 Un champ valide mais rendu inutile par un autre est accepté avec un avertissement : `allow_non_plumed_models` sans `model_folder`, `health_endpoint` avec `"allow_local_api": false`, `phone_mic_relay` avec `"allow_phone_mic": false`.
+
+## Statistiques d'utilisation : une demande du développeur
+
+Plumed est développé par une seule personne. Les statistiques d'utilisation anonymes sont le seul moyen de savoir combien de personnes l'utilisent, sur quels systèmes, quelles fonctionnalités servent vraiment et quelles erreurs surviennent : c'est ce qui guide les corrections et les priorités.
+
+Elles ne contiennent jamais de texte dicté, d'audio, de règle ni de nom : seulement des compteurs agrégés et des oui/non, détaillés dans la [politique de confidentialité](/confidentialite/). Chaque utilisateur doit de toute façon les accepter lui-même, et peut les refuser ou les couper à tout moment. Elles indiquent aussi si Plumed est utilisé en établissement (politique appliquée ou non, réglages prédéfinis ou non), sans jamais dire lequel.
+
+Merci donc de ne pas les couper pour tout l'établissement. Si un envoi quotidien vous gêne, choisissez `"telemetry": "weekly"` (au plus un envoi par semaine). La valeur qui les coupe porte volontairement un nom long, pour que ce choix reste réfléchi.
 
 ## Recettes
 
@@ -172,12 +180,12 @@ Rien n'est verrouillé : Plumed affiche le nom de l'établissement et passe en m
 
 ### Hôpital verrouillé
 
-Pas de PhoneMic, pas de statistiques, pas d'API locale, mises à jour stables seulement, interface réduite à l'essentiel :
+Pas de PhoneMic, pas d'API locale, statistiques hebdomadaires, mises à jour stables seulement, interface réduite à l'essentiel :
 
 ```json
 {
   "app_update_channel": "stable",
-  "allow_telemetry": false,
+  "telemetry": "weekly",
   "allow_phone_mic": false,
   "allow_local_api": false,
   "allow_cli_import": false,

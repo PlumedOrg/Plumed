@@ -16,9 +16,15 @@ export type AdminSettingsTab =
     | 'advanced'
     | 'logs';
 
+/** How often usage statistics may be sent; the long value forbids them. */
+export type TelemetryFrequency =
+    | 'daily'
+    | 'weekly'
+    | 'no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics';
+
 export interface AdminPolicy {
     app_update_channel: AppUpdateChannel | null;
-    allow_telemetry: boolean;
+    telemetry: TelemetryFrequency;
     allow_phone_mic: boolean;
     allow_local_api: boolean;
     allow_medical_data_updates: boolean;
@@ -41,8 +47,11 @@ export interface AdminPolicy {
     icon: string | null;
     /** Primary color as `#rrggbb`, or null. */
     primary_color: string | null;
-    /** Hides the sidebar header's author and InterHop lines (never the About page). */
 }
+
+/** Whether the policy forbids usage statistics (`null` policy: none could be read, forbids nothing). */
+export const forbidsTelemetry = (policy: AdminPolicy | null): boolean =>
+    policy != null && policy.telemetry === 'no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics';
 
 /** The route of each page a policy can hide. */
 export const PAGE_ROUTES: Record<AdminPage, string> = {
@@ -131,7 +140,8 @@ export const policyRestrictions = (policy: AdminPolicy): Restriction[] => {
         'Downloads and updates come from a server set by the administrator:',
         policy.update_mirror,
     );
-    add(!policy.allow_telemetry, 'Usage statistics are turned off.');
+    add(forbidsTelemetry(policy), 'Usage statistics are turned off.');
+    add(policy.telemetry === 'weekly', 'Usage statistics are sent at most once a week.');
     add(!policy.allow_phone_mic, 'PhoneMic is turned off.');
     add(policy.phone_mic_relay != null, 'PhoneMic relay set by the administrator:', policy.phone_mic_relay);
     add(policy.model_folder != null, 'Speech model set by the administrator:', policy.model_folder);

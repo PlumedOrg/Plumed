@@ -44,7 +44,7 @@ export const TelemetryDetails = () => {
             <DetailsSection title={t('Collected')} className="text-sky-400">
                 <li>
                     {t(
-                        'Aggregated counts, once a day on days you use Plumed: number of dictations, average length, errors, app version, operating system, which features are on.'
+                        'Aggregated counts, at most once a day on days you use Plumed: number of dictations, average length, errors, app version, operating system, institution mode, which features are on.'
                     )}
                 </li>
                 <li>{t('A random identifier, renewed every 13 months, tells days of the same installation apart.')}</li>

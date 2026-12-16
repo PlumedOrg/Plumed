@@ -63,7 +63,7 @@ export const OnlineSettings = () => {
                     {telemetryAvailable && (
                         <li>
                             {t(
-                                'Anonymous usage statistics (below): aggregated counts sent once a day on days you use Plumed. Off unless you agreed.'
+                                'Anonymous usage statistics (below): aggregated counts sent at most once a day on days you use Plumed. Off unless you agreed.'
                             )}
                         </li>
                     )}

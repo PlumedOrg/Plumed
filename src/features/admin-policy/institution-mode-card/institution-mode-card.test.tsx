@@ -21,7 +21,7 @@ vi.mock('@/i18n', () => ({
 
 const OPEN: AdminPolicy = {
     app_update_channel: null,
-    allow_telemetry: true,
+    telemetry: 'daily',
     allow_phone_mic: true,
     allow_local_api: true,
     allow_medical_data_updates: true,
@@ -72,7 +72,7 @@ describe('InstitutionModeCard', () => {
 
     it('lists what an applied policy sets, with the imposed places and the folder', () => {
         state.status = status({ policy: 'applied' });
-        state.policy = { ...OPEN, allow_telemetry: false, model_folder: '/srv/model' };
+        state.policy = { ...OPEN, telemetry: 'no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics', model_folder: '/srv/model' };
         render(<InstitutionModeCard />);
         expect(screen.getByText('Institutional mode')).toBeTruthy();
         expect(

@@ -50,9 +50,14 @@ impl TelemetryState {
         }
     }
 
-    /// At most one send per calendar day, and only after the app was used.
-    pub fn send_due(&self, today: NaiveDate) -> bool {
-        !self.counters.is_empty() && self.last_sent.is_none_or(|last| last < today)
+    /// At most one send every `days_between_sends` calendar days (1 by
+    /// default, 7 when the administrator chose weekly), and only after the
+    /// app was used.
+    pub fn send_due(&self, today: NaiveDate, days_between_sends: i64) -> bool {
+        !self.counters.is_empty()
+            && self
+                .last_sent
+                .is_none_or(|last| (today - last).num_days() >= days_between_sends)
     }
 
     pub fn days_since_install(&self, today: NaiveDate) -> i64 {
@@ -130,16 +135,27 @@ mod tests {
     fn sends_once_per_day_and_only_after_use() {
         let today = date(2026, 11, 21);
         let mut state = TelemetryState::new(date(2026, 11, 1));
-        assert!(!state.send_due(today), "no usage, nothing to send");
+        assert!(!state.send_due(today, 1), "no usage, nothing to send");
 
         state
             .counters
             .add_transcription(Source::Dictation, 12.0, 80, 1.0);
-        assert!(state.send_due(today));
+        assert!(state.send_due(today, 1));
 
         state.last_sent = Some(today);
-        assert!(!state.send_due(today), "already sent today");
-        assert!(state.send_due(date(2026, 11, 22)));
+        assert!(!state.send_due(today, 1), "already sent today");
+        assert!(state.send_due(date(2026, 11, 22), 1));
+    }
+
+    #[test]
+    fn weekly_sends_wait_seven_days() {
+        let mut state = TelemetryState::new(date(2026, 11, 1));
+        state
+            .counters
+            .add_transcription(Source::Dictation, 12.0, 80, 1.0);
+        state.last_sent = Some(date(2026, 11, 21));
+        assert!(!state.send_due(date(2026, 11, 27), 7));
+        assert!(state.send_due(date(2026, 11, 28), 7));
     }
 
     #[test]
