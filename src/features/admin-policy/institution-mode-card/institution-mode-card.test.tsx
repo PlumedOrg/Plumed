@@ -2,12 +2,16 @@
 // Plumed fork test, written with Claude Code: Settings > General says whether
 // the institution's administrator manages Plumed on this computer.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AdminPolicy, AdminStatus } from '@/features/admin-policy/admin-policy.helpers';
 import { InstitutionModeCard } from './institution-mode-card';
 import { OPEN_POLICY } from '@/features/admin-policy/admin-policy.fixtures';
 
-const state = { policy: null as AdminPolicy | null, status: null as AdminStatus | null };
+const state = {
+    policy: null as AdminPolicy | null,
+    status: null as AdminStatus | null,
+    template: null as string | null,
+};
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@/features/admin-policy/hooks/use-admin-policy', () => ({
@@ -15,6 +19,9 @@ vi.mock('@/features/admin-policy/hooks/use-admin-policy', () => ({
 }));
 vi.mock('@/features/admin-policy/hooks/use-admin-status', () => ({
     useAdminStatus: () => state.status,
+}));
+vi.mock('@/features/admin-policy/hooks/use-policy-template', () => ({
+    usePolicyTemplate: () => state.template,
 }));
 vi.mock('@/i18n', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
@@ -34,6 +41,7 @@ afterEach(() => {
     cleanup();
     state.policy = null;
     state.status = null;
+    state.template = null;
 });
 
 describe('InstitutionModeCard', () => {
@@ -132,5 +140,24 @@ describe('InstitutionModeCard', () => {
         render(<InstitutionModeCard />);
         expect(screen.queryByTestId('institution-mode-name')).toBeNull();
         expect(screen.queryByTestId('institution-mode-branding')).toBeNull();
+    });
+
+    it('copies the policy.json template, in personal mode too', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        state.status = status({});
+        state.policy = OPEN;
+        state.template = '{\n  "telemetry": "daily"\n}';
+        render(<InstitutionModeCard />);
+        fireEvent.click(screen.getByRole('button', { name: 'Copy the policy.json template' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith(state.template));
+        expect(await screen.findByText('Copied')).toBeTruthy();
+    });
+
+    it('shows no copy button until the template is loaded', () => {
+        state.status = status({});
+        state.policy = OPEN;
+        render(<InstitutionModeCard />);
+        expect(screen.queryByTestId('policy-template-copy')).toBeNull();
     });
 });

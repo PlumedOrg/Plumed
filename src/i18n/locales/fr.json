@@ -966,5 +966,7 @@
     "The history stays in memory only.": "L'historique reste uniquement en mémoire.",
     "Audio recordings are deleted after transcription.": "Les enregistrements audio sont supprimés après la transcription.",
     "Debug and trace logs are turned off.": "Les journaux de débogage (debug et trace) sont désactivés.",
-    "The meeting backup is turned off.": "La sauvegarde des réunions est désactivée."
+    "The meeting backup is turned off.": "La sauvegarde des réunions est désactivée.",
+    "For administrators: every policy.json key with its default value (locks nothing).": "Pour les administrateurs : toutes les clés de policy.json avec leur valeur par défaut (ne verrouille rien).",
+    "Copy the policy.json template": "Copier le modèle de policy.json"
 }

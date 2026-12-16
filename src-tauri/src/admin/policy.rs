@@ -497,8 +497,14 @@ fn ineffective_keys(policy: &Policy) -> Vec<String> {
     warnings
 }
 
+/// Every key of `policy.json` with its value when absent (locks nothing),
+/// for administrators to start from: copied by Settings > General.
+pub fn policy_template() -> String {
+    serde_json::to_string_pretty(&Policy::default()).expect("a policy always serializes")
+}
+
 /// The institution's name, trimmed: 1 to 80 characters, no control or bidi
-/// character.
+/// character, not a leftover `TODO` placeholder.
 fn institution_name(name: &str) -> Result<String, String> {
     let name = name.trim();
     match name.chars().count() {
@@ -506,6 +512,10 @@ fn institution_name(name: &str) -> Result<String, String> {
         81.. => Err("institution_name: at most 80 characters".to_owned()),
         _ if crate::utils::user_text::has_unsafe_chars(name) => {
             Err("institution_name: control or bidi characters are not allowed".to_owned())
+        }
+        // The documented template's placeholder, left in by mistake.
+        _ if name.starts_with("TODO") => {
+            Err("institution_name: replace the TODO placeholder".to_owned())
         }
         _ => Ok(name.to_owned()),
     }
@@ -763,6 +773,24 @@ mod tests {
         };
         assert!(!Policy::default().enforce(&mut s));
         assert!(s.telemetry_enabled && s.remote_mic_enabled);
+    }
+
+    /// The template copied from Settings > General is a valid policy that
+    /// locks nothing, lists optional keys as `null` and no removed key.
+    #[test]
+    fn the_template_parses_back_to_no_policy() {
+        let template = policy_template();
+        assert_eq!(
+            super::parse(&template).unwrap(),
+            (Policy::default(), Vec::new())
+        );
+        let keys =
+            serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&template).unwrap();
+        assert_eq!(keys["paste_method"], serde_json::Value::Null);
+        assert_eq!(keys["telemetry"], "daily");
+        assert!(!keys.contains_key("hide_author_mention"));
+        assert!(!keys.contains_key("allow_telemetry"));
+        assert_eq!(keys.len(), 24);
     }
 
     /// Personal mode (no policy file): every setting the policy can touch is
@@ -1257,7 +1285,14 @@ mod tests {
                 "{color}"
             );
         }
-        for name in ["", "   ", &"a".repeat(81), "CH\u{7}", "CH\u{202e}lit"] {
+        for name in [
+            "",
+            "   ",
+            &"a".repeat(81),
+            "CH\u{7}",
+            "CH\u{202e}lit",
+            "TODO : nom",
+        ] {
             let json = serde_json::json!({ "institution_name": name }).to_string();
             assert!(
                 parse(&json).unwrap_err().starts_with("institution_name:"),

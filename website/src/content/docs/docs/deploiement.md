@@ -106,14 +106,16 @@ Dans les deux cas, la carte de Paramètres > Général le signale. Elle liste au
 
 ## La politique (`policy.json`)
 
-Exemple avec tous les champs (à adapter : ne gardez que ceux dont vous avez besoin, les autres prennent leur valeur par défaut) :
+Pour partir d'un fichier complet, **Paramètres > Général > Copier le modèle de policy.json** copie tous les champs avec leur valeur par défaut, qui ne verrouille rien : collez-le dans `policy.json`, puis modifiez ce dont vous avez besoin.
+
+Valeurs recommandées pour un établissement (colonne « Recommandé » du tableau ci-dessous). Remplacez les `TODO` avant de déployer : tant qu'il en reste un, le fichier est invalide et Plumed applique la politique la plus stricte, avec un avertissement dans **Paramètres > Général**.
 
 ```json
 {
   "app_update_channel": "stable",
-  "telemetry": "weekly",
-  "allow_phone_mic": true,
-  "allow_local_api": true,
+  "telemetry": "daily",
+  "allow_phone_mic": false,
+  "allow_local_api": false,
   "allow_medical_data_updates": true,
   "allow_cli_import": false,
   "allow_speechmike": true,
@@ -122,49 +124,51 @@ Exemple avec tous les champs (à adapter : ne gardez que ceux dont vous avez bes
   "allow_kept_recordings": false,
   "allow_meeting_backup": false,
   "allow_clipboard_copy": false,
-  "paste_method": "ctrl_v",
-  "hidden_pages": ["tutorial"],
-  "hidden_settings_tabs": ["advanced", "logs"],
+  "paste_method": null,
+  "hidden_pages": [],
+  "hidden_settings_tabs": [],
   "health_endpoint": false,
-  "phone_mic_relay": "https://relais.exemple.fr",
-  "update_mirror": "https://miroir.exemple.fr",
-  "model_folder": "/etc/plumed/modele",
+  "phone_mic_relay": null,
+  "update_mirror": null,
+  "model_folder": null,
   "allow_non_plumed_models": false,
-  "rules_folder": "/etc/plumed/regles",
-  "institution_name": "Centre hospitalier de Exemple",
-  "icon": "/etc/plumed/logo.png",
-  "primary_color": "#1e3a8a"
+  "rules_folder": null,
+  "institution_name": "TODO : nom de l'établissement",
+  "icon": "TODO : chemin complet du logo, ou null",
+  "primary_color": "TODO : couleur #rrggbb, ou null"
 }
 ```
 
+`null` (sans guillemets) revient à omettre le champ.
+
 Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublées : `"C:\\ProgramData\\Plumed\\modele"`.
 
-| Champ | Type | Par défaut | Effet |
-| --- | --- | --- | --- |
-| `app_update_channel` | `"stable"`, `"beta"` ou `"disabled"` | aucun (l'utilisateur choisit) | Impose le canal de mise à jour de l'application. `"disabled"` coupe la vérification automatique. |
-| `telemetry` | `"daily"`, `"weekly"` ou `"no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics"` | `"daily"` | Fréquence maximale d'envoi des statistiques d'utilisation anonymes, pour les utilisateurs qui les ont acceptées (chacun reste libre de refuser). La dernière valeur les coupe : question jamais posée, fichiers de statistiques supprimés. Lisez d'abord la section suivante. |
-| `allow_phone_mic` | booléen | `true` | `false` : PhoneMic (téléphone comme microphone) coupé et retiré des choix de source. |
-| `allow_local_api` | booléen | `true` | `false` : API de transcription locale coupée. |
-| `allow_medical_data_updates` | booléen | `true` | `false` : vérification en ligne des mises à jour des règles médicales coupée, question jamais posée. L'installation hors ligne de fichiers de règles reste possible. |
-| `allow_cli_import` | booléen | `true` | `false` : la commande `plumed import` reste refusée, l'utilisateur ne peut pas l'autoriser. |
-| `allow_speechmike` | booléen | `true` | `false` : boutons du Philips SpeechMike ignorés et interrupteur masqué (Windows). |
-| `allow_debug_logs` | booléen | `true` | `false` : niveaux de journal Debug et Trace interdits, car ils peuvent recopier le texte dicté dans le fichier de journal. Un niveau plus détaillé est ramené à Info, y compris l'option `-v` de la ligne de commande. |
-| `allow_saved_history` | booléen | `true` | `false` : l'historique des cinq dernières transcriptions reste en mémoire, jamais sur le disque. |
-| `allow_kept_recordings` | booléen | `true` | `false` : les enregistrements audio sont supprimés après la transcription. |
-| `allow_meeting_backup` | booléen | `true` | `false` : sauvegarde de secours des réunions coupée ; une sauvegarde existante est supprimée au démarrage. |
-| `allow_clipboard_copy` | booléen | `true` | `false` : la transcription ne reste pas dans le presse-papiers après l'insertion (son ancien contenu est remis). |
-| `paste_method` | `"ctrl_v"`, `"ctrl_shift_v"` ou `"direct"` | aucun | Impose la méthode d'insertion du texte (Standard, Terminal ou Direct) et garde l'insertion automatique activée. `"direct"` tape le texte sans jamais passer par le presse-papiers (expérimental sous Wayland). |
-| `hidden_pages` | liste parmi `"tutorial"`, `"meeting"`, `"corrections"` | vide | Masque ces pages (Tutoriel, Réunion, Corrections). Dicter, Paramètres et « Signaler un bug » restent toujours. Masquer Réunion évite aussi le téléchargement de ses modèles au démarrage. |
-| `hidden_settings_tabs` | liste parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"logs"` | vide | Masque ces onglets des paramètres. L'onglet Général reste toujours. |
-| `health_endpoint` | booléen | `false` | `true` : ajoute l'adresse de supervision `/api/health` à l'API locale, si l'utilisateur l'a activée (voir les recettes). |
-| `phone_mic_relay` | adresse `https://...` (`http://` seulement sur localhost) | aucun | Impose le relais PhoneMic. L'utilisateur ne peut pas en choisir un autre. |
-| `update_mirror` | adresse `https://...`, chemin autorisé | aucun | Remplace GitHub, Hugging Face et les relais de Plumed pour tous les téléchargements et vérifications (voir les recettes). |
-| `model_folder` | chemin complet | aucun | Impose un modèle de reconnaissance vocale déjà installé dans ce dossier, sans téléchargement. |
-| `allow_non_plumed_models` | booléen | `false` | `true` : accepte dans `model_folder` un modèle qui ne fait pas partie du catalogue de Plumed. |
-| `rules_folder` | chemin complet | aucun | Installe au démarrage les règles médicales et de dictée signées déposées dans ce dossier. Coupe la vérification en ligne et l'installation hors ligne par l'utilisateur. |
-| `institution_name` | texte, 1 à 80 caractères | aucun | Nom de l'établissement, affiché dans la barre latérale et dans Paramètres > Général. |
-| `icon` | chemin complet d'une image | aucun | Remplace le logo de Plumed en haut de la barre latérale. |
-| `primary_color` | couleur `#rrggbb` | aucune | Couleur principale de l'interface. |
+| Champ | Type | Par défaut | Recommandé | Effet |
+| --- | --- | --- | --- | --- |
+| `app_update_channel` | `"stable"`, `"beta"` ou `"disabled"` | aucun (l'utilisateur choisit) | `"stable"` | Impose le canal de mise à jour de l'application. `"disabled"` coupe la vérification automatique. |
+| `telemetry` | `"daily"`, `"weekly"` ou `"no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics"` | `"daily"` | `"daily"` (ou `"weekly"`) | Fréquence maximale d'envoi des statistiques d'utilisation anonymes, pour les utilisateurs qui les ont acceptées (chacun reste libre de refuser). La dernière valeur les coupe : question jamais posée, fichiers de statistiques supprimés. Lisez d'abord la section suivante. |
+| `allow_phone_mic` | booléen | `true` | `false`, ou `true` avec votre propre `phone_mic_relay` | `false` : PhoneMic (téléphone comme microphone) coupé et retiré des choix de source. |
+| `allow_local_api` | booléen | `true` | `false`, sauf logiciel qui s'en sert | `false` : API de transcription locale coupée. |
+| `allow_medical_data_updates` | booléen | `true` | `true`, ou `false` avec `rules_folder` sans internet | `false` : vérification en ligne des mises à jour des règles médicales coupée, question jamais posée. L'installation hors ligne de fichiers de règles reste possible. |
+| `allow_cli_import` | booléen | `true` | `false` | `false` : la commande `plumed import` reste refusée, l'utilisateur ne peut pas l'autoriser. |
+| `allow_speechmike` | booléen | `true` | `true`, `false` si Dragon ou SpeechExec gère déjà ses boutons | `false` : boutons du Philips SpeechMike ignorés et interrupteur masqué (Windows). |
+| `allow_debug_logs` | booléen | `true` | `false` | `false` : niveaux de journal Debug et Trace interdits, car ils peuvent recopier le texte dicté dans le fichier de journal. Un niveau plus détaillé est ramené à Info, y compris l'option `-v` de la ligne de commande. |
+| `allow_saved_history` | booléen | `true` | `false` | `false` : l'historique des cinq dernières transcriptions reste en mémoire, jamais sur le disque. |
+| `allow_kept_recordings` | booléen | `true` | `false` | `false` : les enregistrements audio sont supprimés après la transcription. |
+| `allow_meeting_backup` | booléen | `true` | `false` | `false` : sauvegarde de secours des réunions coupée ; une sauvegarde existante est supprimée au démarrage. |
+| `allow_clipboard_copy` | booléen | `true` | `false` | `false` : la transcription ne reste pas dans le presse-papiers après l'insertion (son ancien contenu est remis). |
+| `paste_method` | `"ctrl_v"`, `"ctrl_shift_v"` ou `"direct"` | aucun | `null`, ou TODO : la méthode qui marche dans votre dossier patient | Impose la méthode d'insertion du texte (Standard, Terminal ou Direct) et garde l'insertion automatique activée. `"direct"` tape le texte sans jamais passer par le presse-papiers (expérimental sous Wayland). |
+| `hidden_pages` | liste parmi `"tutorial"`, `"meeting"`, `"corrections"` | vide | `[]` | Masque ces pages (Tutoriel, Réunion, Corrections). Dicter, Paramètres et « Signaler un bug » restent toujours. Masquer Réunion évite aussi le téléchargement de ses modèles au démarrage. |
+| `hidden_settings_tabs` | liste parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"logs"` | vide | `[]` | Masque ces onglets des paramètres. L'onglet Général reste toujours. |
+| `health_endpoint` | booléen | `false` | `false`, `true` seulement avec un outil de supervision | `true` : ajoute l'adresse de supervision `/api/health` à l'API locale, si l'utilisateur l'a activée (voir les recettes). |
+| `phone_mic_relay` | adresse `https://...` (`http://` seulement sur localhost) | aucun | `null`, ou TODO : l'adresse de votre relais | Impose le relais PhoneMic. L'utilisateur ne peut pas en choisir un autre. |
+| `update_mirror` | adresse `https://...`, chemin autorisé | aucun | `null`, ou TODO : l'adresse de votre miroir sans internet | Remplace GitHub, Hugging Face et les relais de Plumed pour tous les téléchargements et vérifications (voir les recettes). |
+| `model_folder` | chemin complet | aucun | `null`, ou TODO : le dossier du modèle sans internet | Impose un modèle de reconnaissance vocale déjà installé dans ce dossier, sans téléchargement. |
+| `allow_non_plumed_models` | booléen | `false` | `false` | `true` : accepte dans `model_folder` un modèle qui ne fait pas partie du catalogue de Plumed. |
+| `rules_folder` | chemin complet | aucun | `null`, ou TODO : le dossier des règles sans internet | Installe au démarrage les règles médicales et de dictée signées déposées dans ce dossier. Coupe la vérification en ligne et l'installation hors ligne par l'utilisateur. |
+| `institution_name` | texte, 1 à 80 caractères | aucun | TODO : nom de l'établissement | Nom de l'établissement, affiché dans la barre latérale et dans Paramètres > Général. |
+| `icon` | chemin complet d'une image | aucun | TODO : chemin du logo, ou `null` | Remplace le logo de Plumed en haut de la barre latérale. |
+| `primary_color` | couleur `#rrggbb` | aucune | TODO : couleur, ou `null` | Couleur principale de l'interface. |
 
 Un champ inconnu ou une valeur invalide (mauvais type, comme `"false"` entre guillemets au lieu de `false`, canal inconnu, adresse en `http://` hors localhost, chemin vide, relatif ou contenant des caractères de contrôle, page ou onglet cité deux fois, couleur mal écrite...) rend tout le fichier inutilisable, donc applique la politique la plus stricte (voir plus haut). Exceptions : l'ancien champ `hide_author_mention`, retiré, est ignoré avec un avertissement (la mention de l'auteur reste toujours affichée) ; l'ancien champ `allow_telemetry` est encore compris, avec un avertissement (`false` coupe les statistiques comme la dernière valeur de `telemetry`), mais il ne peut pas contredire `telemetry`.
 

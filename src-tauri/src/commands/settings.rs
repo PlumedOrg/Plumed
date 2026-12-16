@@ -22,6 +22,13 @@ pub fn get_admin_policy() -> crate::admin::policy::Policy {
     crate::admin::policy::current().clone()
 }
 
+/// Plumed fork: every `policy.json` key with its default value, as JSON, for
+/// administrators to start from (Settings > General).
+#[command]
+pub fn get_policy_template() -> String {
+    crate::admin::policy::policy_template()
+}
+
 /// Plumed fork: the administrator's icon (policy key `icon`) as a data URL,
 /// `None` without one or when the file was refused (logged).
 #[command]

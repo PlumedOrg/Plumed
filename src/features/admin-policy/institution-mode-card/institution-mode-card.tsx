@@ -6,6 +6,7 @@ import { useTranslation } from '@/i18n';
 import { brandingApplied, isInstitutional, policyRestrictions } from '../admin-policy.helpers';
 import { useAdminPolicy } from '../hooks/use-admin-policy';
 import { useAdminStatus } from '../hooks/use-admin-status';
+import { PolicyTemplateCopy } from '../policy-template-copy/policy-template-copy';
 
 // Plumed fork (written with Claude Code): first item of Settings > General, says
 // whether the institution's administrator manages Plumed on this computer
@@ -100,6 +101,7 @@ export const InstitutionModeCard = () => {
                         <code className="font-mono break-all">{status.folder}</code>
                     </Typography.Paragraph>
                 )}
+                <PolicyTemplateCopy />
             </div>
         </SettingsUI.Item>
     );
