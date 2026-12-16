@@ -11,27 +11,9 @@ import {
     locksMedicalDataUpdates,
     policyRestrictions,
 } from './admin-policy.helpers';
+import { OPEN_POLICY } from '@/features/admin-policy/admin-policy.fixtures';
 
-const OPEN: AdminPolicy = {
-    app_update_channel: null,
-    telemetry: 'daily',
-    allow_phone_mic: true,
-    allow_local_api: true,
-    allow_medical_data_updates: true,
-    allow_cli_import: true,
-    allow_speechmike: true,
-    hidden_pages: [],
-    hidden_settings_tabs: [],
-    health_endpoint: false,
-    phone_mic_relay: null,
-    update_mirror: null,
-    model_folder: null,
-    allow_non_plumed_models: false,
-    rules_folder: null,
-    institution_name: null,
-    icon: null,
-    primary_color: null,
-};
+const OPEN = OPEN_POLICY;
 
 describe('hidesRoute', () => {
     it('hides nothing while the policy is not loaded or allows everything', () => {

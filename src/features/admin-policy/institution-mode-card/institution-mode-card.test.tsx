@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { AdminPolicy, AdminStatus } from '@/features/admin-policy/admin-policy.helpers';
 import { InstitutionModeCard } from './institution-mode-card';
+import { OPEN_POLICY } from '@/features/admin-policy/admin-policy.fixtures';
 
 const state = { policy: null as AdminPolicy | null, status: null as AdminStatus | null };
 
@@ -19,26 +20,7 @@ vi.mock('@/i18n', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-const OPEN: AdminPolicy = {
-    app_update_channel: null,
-    telemetry: 'daily',
-    allow_phone_mic: true,
-    allow_local_api: true,
-    allow_medical_data_updates: true,
-    allow_cli_import: true,
-    allow_speechmike: true,
-    hidden_pages: [],
-    hidden_settings_tabs: [],
-    health_endpoint: false,
-    phone_mic_relay: null,
-    update_mirror: null,
-    model_folder: null,
-    allow_non_plumed_models: false,
-    rules_folder: null,
-    institution_name: null,
-    icon: null,
-    primary_color: null,
-};
+const OPEN = OPEN_POLICY;
 
 const status = (overrides: Partial<AdminStatus>): AdminStatus => ({
     policy: 'none',

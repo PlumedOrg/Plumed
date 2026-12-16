@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { AdminPolicy } from '@/features/admin-policy/admin-policy.helpers';
 import { RulesOfflineRow } from './rules-offline-row';
+import { OPEN_POLICY } from '@/features/admin-policy/admin-policy.fixtures';
 
 const state = { policy: null as AdminPolicy | null };
 
@@ -20,26 +21,7 @@ vi.mock('../hooks/use-install-downloaded-files', () => ({
     useInstallDownloadedFiles: () => ({ error: null, installed: false, install: vi.fn() }),
 }));
 
-const policy = (rulesFolder: string | null): AdminPolicy => ({
-    app_update_channel: null,
-    telemetry: 'daily',
-    allow_phone_mic: true,
-    allow_local_api: true,
-    allow_medical_data_updates: true,
-    allow_cli_import: true,
-    allow_speechmike: true,
-    hidden_pages: [],
-    hidden_settings_tabs: [],
-    health_endpoint: false,
-    phone_mic_relay: null,
-    update_mirror: null,
-    model_folder: null,
-    allow_non_plumed_models: false,
-    rules_folder: rulesFolder,
-    institution_name: null,
-    icon: null,
-    primary_color: null,
-});
+const policy = (rulesFolder: string | null): AdminPolicy => ({ ...OPEN_POLICY, rules_folder: rulesFolder });
 
 afterEach(() => {
     cleanup();

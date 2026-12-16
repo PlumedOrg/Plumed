@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { SidebarProvider } from '@/components/sidebar';
 import { AppSidebar } from './app-sidebar';
 import type { AdminPolicy } from '@/features/admin-policy/admin-policy.helpers';
+import { OPEN_POLICY } from '@/features/admin-policy/admin-policy.fixtures';
 
 // Plumed fork (written with Claude Code): the sidebar footer shows
 // "Plumed <version>" with a refresh icon, and a click checks for updates.
@@ -135,26 +136,7 @@ describe('AppSidebar header', () => {
 });
 
 describe('AppSidebar administrator policy', () => {
-    const policy = (hidden: AdminPolicy['hidden_pages']): AdminPolicy => ({
-        app_update_channel: null,
-        telemetry: 'daily',
-        allow_phone_mic: true,
-        allow_local_api: true,
-        allow_medical_data_updates: true,
-        allow_cli_import: true,
-        allow_speechmike: true,
-        hidden_pages: hidden,
-        hidden_settings_tabs: [],
-        health_endpoint: false,
-        phone_mic_relay: null,
-        update_mirror: null,
-        model_folder: null,
-        allow_non_plumed_models: false,
-        rules_folder: null,
-        institution_name: null,
-        icon: null,
-        primary_color: null,
-    });
+    const policy = (hidden: AdminPolicy['hidden_pages']): AdminPolicy => ({ ...OPEN_POLICY, hidden_pages: hidden });
 
     it('shows every page when no policy hides one', () => {
         state.policy = policy([]);
