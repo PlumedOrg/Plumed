@@ -154,7 +154,7 @@ export const AppSidebar = () => {
                     className={clsx('-mt-1', HEADER_LINK_CLASS)}
                     data-testid="interhop-link"
                 >
-                    {t('at InterHop.org')}
+                    {t('with InterHop.org')}
                 </ExternalLink>
             </SidebarHeader>
             <SidebarContent className="bg-background">
