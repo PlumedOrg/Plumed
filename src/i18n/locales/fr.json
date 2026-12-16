@@ -968,5 +968,8 @@
     "Debug and trace logs are turned off.": "Les journaux de débogage (debug et trace) sont désactivés.",
     "The meeting backup is turned off.": "La sauvegarde des réunions est désactivée.",
     "For administrators: every policy.json key with its default value (locks nothing).": "Pour les administrateurs : toutes les clés de policy.json avec leur valeur par défaut (ne verrouille rien).",
-    "Copy the policy.json template": "Copier le modèle de policy.json"
+    "Copy the policy.json template": "Copier le modèle de policy.json",
+    "Frequently asked questions, as of this version of Plumed. The latest version is online:": "Questions fréquentes, telles qu'à la sortie de cette version de Plumed. La version la plus récente est en ligne :",
+    "FAQ on plumed.fr": "FAQ sur plumed.fr",
+    "FAQ": "FAQ"
 }

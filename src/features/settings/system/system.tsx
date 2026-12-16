@@ -30,6 +30,7 @@ import {
     ArrowDownUp,
     AudioLines,
     Brain,
+    CircleHelp,
     Globe,
     Info,
     Keyboard,
@@ -40,6 +41,7 @@ import {
 } from 'lucide-react';
 import { LogsSettings } from './logs-settings/logs-settings';
 import { About } from '@/features/about/about';
+import { Faq } from '@/features/faq/faq';
 import { ImportExport } from '@/features/settings/import-export/import-export';
 import { ModelSettings } from '@/features/model/model-settings/model-settings';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -51,7 +53,7 @@ import { allowsSpeechMike, hidesSettingsTab } from '@/features/admin-policy/admi
 
 // Plumed fork (written with Claude Code): the Settings page (once "System"), its
 // sections are tabs. "Audio" holds how the recording is prepared for the model. "Model" picks the speech model. "Online" holds every setting
-// that reaches the network. Then import / export, About, and Logs last (the log file as it is written). The URL hash selects the tab.
+// that reaches the network. Then import / export, the FAQ (bundled website FAQ), About, and Logs last (the log file as it is written). The URL hash selects the tab.
 const SYSTEM_TABS = [
     'general',
     'shortcuts',
@@ -61,6 +63,7 @@ const SYSTEM_TABS = [
     'overlay',
     'import-export',
     'advanced',
+    'faq',
     'about',
     'logs',
 ] as const;
@@ -98,6 +101,7 @@ export const System = () => {
                             { value: 'overlay', label: t('Overlay'), icon: Monitor },
                             { value: 'import-export', label: t('Import / Export'), icon: ArrowDownUp },
                             { value: 'advanced', label: t('Advanced'), icon: Wrench },
+                            { value: 'faq', label: t('FAQ'), icon: CircleHelp },
                             { value: 'about', label: t('About'), icon: Info },
                             { value: 'logs', label: t('Logs'), icon: ScrollText },
                         ] as const
@@ -171,6 +175,7 @@ export const System = () => {
                     {activeTab === 'online' && <OnlineSettings />}
                     {activeTab === 'shortcuts' && <Shortcuts />}
                     {activeTab === 'import-export' && <ImportExport />}
+                    {activeTab === 'faq' && <Faq />}
                     {activeTab === 'about' && <About />}
                     {activeTab === 'logs' && <LogsSettings />}
                 </Tabs>

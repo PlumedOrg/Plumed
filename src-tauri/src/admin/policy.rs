@@ -43,6 +43,7 @@ pub enum SettingsTab {
     Overlay,
     ImportExport,
     Advanced,
+    Faq,
     Logs,
 }
 
@@ -993,7 +994,7 @@ mod tests {
                 "allow_phone_mic": false, "allow_local_api": true,
                 "allow_medical_data_updates": false, "allow_cli_import": false,
                 "hidden_pages": ["meeting", "tutorial"],
-                "hidden_settings_tabs": ["import-export", "logs"],
+                "hidden_settings_tabs": ["import-export", "faq", "logs"],
                 "health_endpoint": true, "allow_speechmike": false,
                 "phone_mic_relay": "https://relay.example.org/",
                 "update_mirror": "https://mirror.example.org/plumed/"}"#,
@@ -1014,7 +1015,11 @@ mod tests {
         );
         assert_eq!(
             p.hidden_settings_tabs,
-            vec![SettingsTab::ImportExport, SettingsTab::Logs]
+            vec![
+                SettingsTab::ImportExport,
+                SettingsTab::Faq,
+                SettingsTab::Logs
+            ]
         );
     }
 

@@ -15,6 +15,7 @@ export type AdminSettingsTab =
     | 'overlay'
     | 'import-export'
     | 'advanced'
+    | 'faq'
     | 'logs';
 
 /** How often usage statistics may be sent; the long value forbids them. */

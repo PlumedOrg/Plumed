@@ -12,8 +12,12 @@ const plumedAddress = (user: string): string => [user, 'plumed.fr'].join('@');
 export const PLUMED_BUG_EMAIL = plumedAddress('bug');
 /** General contact address (About page; plumed.fr and the privacy policy spell it out). */
 export const PLUMED_CONTACT_EMAIL = plumedAddress('contact');
-/** The documentation on plumed.fr (sources in website/), no trailing slash. */
-export const PLUMED_DOCS_URL = 'https://plumed.fr/docs';
+/** Plumed's website (sources in website/), no trailing slash. */
+export const PLUMED_SITE_URL = 'https://plumed.fr';
+/** The documentation on plumed.fr, no trailing slash. */
+export const PLUMED_DOCS_URL = `${PLUMED_SITE_URL}/docs`;
+/** The online FAQ, newer than the copy bundled in the FAQ tab of Settings. */
+export const PLUMED_FAQ_URL = `${PLUMED_DOCS_URL}/faq/`;
 /** Plumed's phone microphone relay, built in (same as `DEFAULT_RELAY` in `remote_mic/client.rs`, the default `AppSettings::remote_mic_url`; phonemic.plumed.olicorne.org is its automatic fallback). */
 export const PLUMED_RELAY_URL = 'https://turn.plumed.fr';
 /**
