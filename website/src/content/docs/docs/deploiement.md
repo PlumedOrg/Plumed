@@ -182,6 +182,18 @@ Elles ne contiennent jamais de texte dicté, d'audio, de règle ni de nom : seul
 
 Merci donc de ne pas les couper pour tout l'établissement. Si un envoi quotidien vous gêne, choisissez `"telemetry": "weekly"` (au plus un envoi par semaine). La valeur qui les coupe porte volontairement un nom long, pour que ce choix reste réfléchi.
 
+## Serveurs de Plumed et hébergement de données de santé (HDS)
+
+Pour l'instant, les serveurs de Plumed ne sont **pas certifiés HDS** (hébergement de données de santé) : ni le serveur de statistiques (`metrics.plumed.fr`), ni les relais (`turn.plumed.fr` pour PhoneMic, `models.plumed.fr` pour les modèles et les mises à jour). Ce qui y passe :
+
+- **Statistiques** : des compteurs agrégés et des oui/non, jamais de texte dicté ni d'audio (voir la [politique de confidentialité](/confidentialite/)).
+- **Relais PhoneMic** : l'audio du téléphone, chiffré de bout en bout ; le relais ne peut ni l'écouter ni le modifier, mais il voit passer les paquets chiffrés.
+- **Modèles et mises à jour** : uniquement des fichiers publics, vérifiés par Plumed avec les signatures intégrées à l'application.
+
+L'hébergement du relais PhoneMic sur le serveur HDS d'[InterHop.org](https://interhop.org/) est prévu. D'ici là, si votre établissement l'exige, coupez PhoneMic (`"allow_phone_mic": false`) ou imposez votre propre relais (`phone_mic_relay`), et servez les téléchargements depuis votre propre miroir (`update_mirror`) : voir les recettes ci-dessous.
+
+Tout est libre et open source (le relais est dans le dossier `PhoneMic_server/` du [dépôt](https://github.com/PlumedOrg/Plumed), les statistiques reposent sur [Umami](https://umami.is/)). Le développeur sera ravi de vous aider à déployer ces serveurs sur les vôtres ou chez un hébergeur HDS : écrivez à `contact` suivi de l'arobase (@) puis `plumed.fr`, ou ouvrez un ticket sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose).
+
 ## Recettes
 
 ### Minimale : seulement le nom de l'établissement
