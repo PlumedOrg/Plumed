@@ -122,6 +122,7 @@ fn context(app: &AppHandle, token: Arc<RwLock<String>>) -> ApiContext {
                 .is_engine_ready()
         }),
         health: crate::admin::policy::current().health_endpoint,
+        policy: Arc::new(crate::admin::policy::policy_report),
     }
 }
 

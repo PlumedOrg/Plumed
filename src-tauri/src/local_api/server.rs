@@ -17,6 +17,8 @@ use axum::{Json, Router};
 use parking_lot::RwLock;
 use serde_json::json;
 
+use crate::admin::policy::PolicyReport;
+
 /// Uploads above this are refused (100 MB is about 52 min of 16 kHz mono
 /// WAV, or 9 min of 48 kHz stereo).
 const MAX_BODY_BYTES: usize = 100_000_000;
@@ -38,6 +40,9 @@ pub struct ApiContext {
     /// for it: without the key, any web page could probe it (a no-cors
     /// request carries no Origin) and learn the visitor runs Plumed.
     pub health: bool,
+    /// What became of the administrator's files, shown by `/api/health` so
+    /// a supervision tool sees an ignored key or a refused folder.
+    pub policy: Arc<dyn Fn() -> PolicyReport + Send + Sync>,
 }
 
 pub fn router(ctx: ApiContext) -> Router {
@@ -123,9 +128,10 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
     scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
 }
 
-/// Readiness probe (same route and answers as the Vauclaire hospital fork):
+/// Readiness probe (same route and status as the Vauclaire hospital fork):
 /// 200 `{"status":"ready"}` once a model is loaded, else 503
-/// `{"status":"not_ready"}` (still loading, or no model downloaded).
+/// `{"status":"not_ready"}` (still loading, or no model downloaded). Also
+/// carries the policy report: `"policy":{"status":"applied","warnings":[]}`.
 async fn health(State(ctx): State<ApiContext>) -> Response {
     let (status, label) = match (ctx.ready)() {
         true => (StatusCode::OK, "ready"),
@@ -134,7 +140,7 @@ async fn health(State(ctx): State<ApiContext>) -> Response {
     (
         status,
         [(header::CACHE_CONTROL, "no-store")],
-        Json(json!({ "service": "plumed", "status": label })),
+        Json(json!({ "service": "plumed", "status": label, "policy": (ctx.policy)() })),
     )
         .into_response()
 }
@@ -244,6 +250,7 @@ async fn transcriptions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::admin::policy::PolicyStatus;
     use axum::body::Body;
     use tower::ServiceExt;
 
@@ -268,6 +275,10 @@ mod tests {
             busy: Arc::new(tokio::sync::Mutex::new(())),
             ready: Arc::new(move || ready),
             health,
+            policy: Arc::new(|| PolicyReport {
+                status: PolicyStatus::Applied,
+                warnings: vec!["Administrator preset ignored: unreadable".to_string()],
+            }),
         }
     }
 
@@ -398,10 +409,7 @@ mod tests {
     async fn an_empty_key_never_matches() {
         let app = router(ApiContext {
             token: Arc::new(RwLock::new(String::new())),
-            transcribe: Arc::new(|_: &[f32], _: u32| Ok(String::new())),
-            busy: Arc::new(tokio::sync::Mutex::new(())),
-            ready: Arc::new(|| true),
-            health: false,
+            ..context(true, false)
         });
         let request = Request::get("/v1/models")
             .header(header::HOST, "localhost")
@@ -454,7 +462,7 @@ mod tests {
         assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         assert_eq!(
             body_text(response).await,
-            r#"{"service":"plumed","status":"ready"}"#
+            r#"{"policy":{"status":"applied","warnings":["Administrator preset ignored: unreadable"]},"service":"plumed","status":"ready"}"#
         );
     }
 
@@ -465,7 +473,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(
             body_text(response).await,
-            r#"{"service":"plumed","status":"not_ready"}"#
+            r#"{"policy":{"status":"applied","warnings":["Administrator preset ignored: unreadable"]},"service":"plumed","status":"not_ready"}"#
         );
     }
 

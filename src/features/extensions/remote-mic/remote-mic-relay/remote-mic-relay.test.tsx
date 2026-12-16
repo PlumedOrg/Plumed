@@ -34,7 +34,6 @@ const policy = (relay: string | null): AdminPolicy => ({
     institution_name: null,
     icon: null,
     primary_color: null,
-    hide_author_mention: false,
 });
 
 const renderRelay = () =>

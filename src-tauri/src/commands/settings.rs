@@ -37,14 +37,19 @@ pub struct AdminStatus {
     preset_applied: bool,
     /// The machine folder where the administrator's files go.
     folder: Option<String>,
+    /// Every problem met with the administrator's files (ignored key or
+    /// file, refused folder), also logged.
+    warnings: Vec<String>,
 }
 
 #[command]
 pub fn get_admin_status(app: AppHandle) -> AdminStatus {
+    let report = crate::admin::policy::policy_report();
     AdminStatus {
-        policy: crate::admin::policy::status(),
+        policy: report.status,
         preset_applied: crate::admin::preset::is_applied(&app),
         folder: crate::admin::admin::machine_dir().map(|dir| dir.display().to_string()),
+        warnings: report.warnings,
     }
 }
 

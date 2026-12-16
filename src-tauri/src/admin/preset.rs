@@ -5,11 +5,11 @@
 //! setting is the job of the policy file. An import never enables a network
 //! feature (the export has no network setting), so a preset cannot either.
 
-use super::admin::{machine_dir, read_trusted, AdminFileError};
+use super::admin::{machine_dir, read_trusted, report, AdminFileError};
 use crate::cli::import::import_content;
 use crate::cli::types::ImportStrategy;
 use crate::settings;
-use log::{info, warn};
+use log::{info, Level};
 use tauri::AppHandle;
 
 pub const PRESET_FILE: &str = "preset.murmure";
@@ -52,7 +52,7 @@ pub fn apply(app: &AppHandle) {
         Ok(Some(content)) => content,
         Ok(None) => return,
         Err(e) => {
-            warn!("Administrator preset ignored: {e}");
+            report(Level::Warn, format!("Administrator preset ignored: {e}"));
             return;
         }
     };
@@ -63,7 +63,10 @@ pub fn apply(app: &AppHandle) {
     match import_content(app, &content, &ImportStrategy::Merge) {
         Ok(summary) => info!("Administrator preset applied: {summary}"),
         Err(e) => {
-            warn!("Administrator preset could not be applied: {e}");
+            report(
+                Level::Warn,
+                format!("Administrator preset could not be applied: {e}"),
+            );
             return;
         }
     }
@@ -71,7 +74,10 @@ pub fn apply(app: &AppHandle) {
     let mut s = settings::load_settings(app);
     s.admin_preset_applied = hash;
     if let Err(e) = settings::save_settings(app, &s) {
-        warn!("Administrator preset applied but not recorded: {e}");
+        report(
+            Level::Warn,
+            format!("Administrator preset applied but not recorded: {e}"),
+        );
     }
 }
 

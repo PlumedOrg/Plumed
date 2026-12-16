@@ -144,28 +144,18 @@ export const AppSidebar = () => {
                         {institutionName}
                     </span>
                 )}
-                {/* `hide_author_mention` hides these two lines only: the About page and its credits
-                    always stay, no policy key can hide them. */}
-                {policy?.hide_author_mention !== true && (
-                    <>
-                        <ExternalLink
-                            href={AUTHOR_URL}
-                            withIcon={false}
-                            className={HEADER_LINK_CLASS}
-                            data-testid="author-link"
-                        >
-                            {t('by Olivier Cornelis')}
-                        </ExternalLink>
-                        <ExternalLink
-                            href={INTERHOP_URL}
-                            withIcon={false}
-                            className={clsx('-mt-1', HEADER_LINK_CLASS)}
-                            data-testid="interhop-link"
-                        >
-                            {t('at InterHop.org')}
-                        </ExternalLink>
-                    </>
-                )}
+                {/* Always shown, whatever the policy (author's decision), like the About page. */}
+                <ExternalLink href={AUTHOR_URL} withIcon={false} className={HEADER_LINK_CLASS} data-testid="author-link">
+                    {t('by Olivier Cornelis')}
+                </ExternalLink>
+                <ExternalLink
+                    href={INTERHOP_URL}
+                    withIcon={false}
+                    className={clsx('-mt-1', HEADER_LINK_CLASS)}
+                    data-testid="interhop-link"
+                >
+                    {t('at InterHop.org')}
+                </ExternalLink>
             </SidebarHeader>
             <SidebarContent className="bg-background">
                 <SidebarGroup>

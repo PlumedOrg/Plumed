@@ -15,6 +15,7 @@ use super::data_set::{
     manifest::{Manifest, ManifestFile},
     ActiveData, DictationData, Kind, SetError, Spec, StagedFile,
 };
+use crate::admin::admin::report;
 use crate::model::download::{relay_bases, update_mirror};
 use crate::settings::AppSettings;
 use log::{info, warn};
@@ -954,7 +955,10 @@ pub fn install_admin_folder() {
     };
     let installed = install_from_folder(Path::new(folder), crate::admin::admin::check_trusted);
     match installed {
-        Err(e) => log::error!("Administrator rules folder refused: {e}"),
+        Err(e) => report(
+            log::Level::Error,
+            format!("Administrator rules folder refused: {e}"),
+        ),
         Ok(results) => {
             for (kind, result) in results {
                 match result {
@@ -962,7 +966,10 @@ pub fn install_admin_folder() {
                     Err(e @ SetError::NotNewer { .. }) => {
                         info!("Administrator rules folder: {kind:?} set not installed: {e:?}")
                     }
-                    Err(e) => warn!("Administrator rules folder: {kind:?} set refused: {e:?}"),
+                    Err(e) => report(
+                        log::Level::Warn,
+                        format!("Administrator rules folder: {kind:?} set refused: {e:?}"),
+                    ),
                 }
             }
         }
@@ -988,7 +995,10 @@ fn install_from_folder(
         }
         match check(&path) {
             Ok(()) => paths.push(path),
-            Err(e) => warn!("Administrator rules folder: file skipped: {e}"),
+            Err(e) => report(
+                log::Level::Warn,
+                format!("Administrator rules folder: file skipped: {e}"),
+            ),
         }
     }
     Ok(SetKind::ALL

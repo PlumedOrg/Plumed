@@ -26,6 +26,27 @@ pub fn machine_dir() -> Option<PathBuf> {
     }
 }
 
+/// Problems with the administrator's setup (unreadable or ignored file,
+/// ignored key, refused folder or icon), each logged and kept for the run so
+/// `GET /api/health` and Settings > General list them: an administrator sees
+/// them without reading every user's log.
+static PROBLEMS: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
+
+/// Logs `message` at `level` and keeps it (once) in [`problems`].
+pub fn report(level: log::Level, message: impl Into<String>) {
+    let message = message.into();
+    log::log!(level, "{message}");
+    let mut problems = PROBLEMS.lock();
+    if !problems.contains(&message) {
+        problems.push(message);
+    }
+}
+
+/// The problems reported so far this run, oldest first.
+pub fn problems() -> Vec<String> {
+    PROBLEMS.lock().clone()
+}
+
 /// Largest administrator file read, so a huge file cannot fill the memory.
 pub const MAX_FILE_SIZE: u64 = 10 * 1024 * 1024;
 
@@ -183,6 +204,20 @@ pub(crate) fn check_trusted(path: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn each_problem_is_kept_once_in_order() {
+        let first = format!("first {}", uuid::Uuid::new_v4());
+        let second = format!("second {}", uuid::Uuid::new_v4());
+        report(log::Level::Warn, first.clone());
+        report(log::Level::Error, second.clone());
+        report(log::Level::Warn, first.clone());
+        let ours: Vec<String> = problems()
+            .into_iter()
+            .filter(|p| *p == first || *p == second)
+            .collect();
+        assert_eq!(ours, vec![first, second]);
+    }
 
     fn temp_dir() -> PathBuf {
         let dir = std::env::temp_dir().join(format!("plumed-admin-{}", uuid::Uuid::new_v4()));

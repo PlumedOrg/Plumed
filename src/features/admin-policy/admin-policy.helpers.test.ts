@@ -31,7 +31,6 @@ const OPEN: AdminPolicy = {
     institution_name: null,
     icon: null,
     primary_color: null,
-    hide_author_mention: false,
 };
 
 describe('hidesRoute', () => {
@@ -92,7 +91,7 @@ describe('locksMedicalDataUpdates', () => {
 });
 
 describe('isInstitutional', () => {
-    const status = { policy: 'none' as const, preset_applied: false, folder: '/etc/plumed' };
+    const status = { policy: 'none' as const, preset_applied: false, folder: '/etc/plumed', warnings: [] };
 
     it('counts an applied or unreadable policy and an applied preset, not a missing or ignored policy', () => {
         expect(isInstitutional(status)).toBe(false);
@@ -172,9 +171,9 @@ describe('brandingApplied', () => {
         expect(brandingApplied({ ...OPEN, institution_name: 'CH Vauclaire' })).toEqual([]);
     });
 
-    it('lists the icon, the color and the hidden author mention', () => {
+    it('lists the icon and the color', () => {
         expect(
-            brandingApplied({ ...OPEN, icon: '/etc/plumed/logo.png', primary_color: '#1e3a8a', hide_author_mention: true })
-        ).toEqual(['custom icon', 'custom color', 'author mention hidden']);
+            brandingApplied({ ...OPEN, icon: '/etc/plumed/logo.png', primary_color: '#1e3a8a' })
+        ).toEqual(['custom icon', 'custom color']);
     });
 });

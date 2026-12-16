@@ -39,7 +39,6 @@ const policy = (rulesFolder: string | null): AdminPolicy => ({
     institution_name: null,
     icon: null,
     primary_color: null,
-    hide_author_mention: false,
 });
 
 afterEach(() => {

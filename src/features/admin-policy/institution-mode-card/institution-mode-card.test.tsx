@@ -38,13 +38,13 @@ const OPEN: AdminPolicy = {
     institution_name: null,
     icon: null,
     primary_color: null,
-    hide_author_mention: false,
 };
 
 const status = (overrides: Partial<AdminStatus>): AdminStatus => ({
     policy: 'none',
     preset_applied: false,
     folder: '/etc/plumed',
+    warnings: [],
     ...overrides,
 });
 
@@ -117,13 +117,31 @@ describe('InstitutionModeCard', () => {
             institution_name: 'CH Vauclaire',
             icon: '/etc/plumed/logo.png',
             primary_color: '#1e3a8a',
-            hide_author_mention: true,
         };
         render(<InstitutionModeCard />);
         expect(screen.getByTestId('institution-mode-name').textContent).toContain('CH Vauclaire');
         expect(screen.getByTestId('institution-mode-branding').textContent).toBe(
-            'Branding: custom icon, custom color, author mention hidden'
+            'Branding: custom icon, custom color'
         );
+    });
+
+    it('lists the problems met with the administrator files', () => {
+        state.status = status({
+            policy: 'applied',
+            warnings: ['Administrator policy: hide_author_mention ignored (removed: the author mention always stays)'],
+        });
+        state.policy = OPEN;
+        render(<InstitutionModeCard />);
+        const note = screen.getByTestId('institution-mode-warnings');
+        expect(note.textContent).toContain('Problems with the administrator files:');
+        expect(note.textContent).toContain('hide_author_mention ignored');
+    });
+
+    it('shows no problem list when there is none', () => {
+        state.status = status({ policy: 'applied' });
+        state.policy = OPEN;
+        render(<InstitutionModeCard />);
+        expect(screen.queryByTestId('institution-mode-warnings')).toBeNull();
     });
 
     it('shows no branding line without branding', () => {

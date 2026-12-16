@@ -8,10 +8,10 @@
 //! which speech model runs (`model_folder`) and which rules sets are
 //! installed (`rules_folder`).
 
-use super::admin::{check_trusted, machine_dir, read_trusted, AdminFileError};
+use super::admin::{check_trusted, machine_dir, problems, read_trusted, report, AdminFileError};
 use crate::app_update::UpdateChannel;
 use crate::settings::{self, AppSettings};
-use log::{error, warn};
+use log::{warn, Level};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 use tauri::AppHandle;
@@ -110,10 +110,11 @@ pub struct Policy {
     /// Branding: the interface's primary color, `#rrggbb`.
     #[serde(default)]
     pub primary_color: Option<String>,
-    /// Branding: hide the author and InterHop lines of the sidebar header.
-    /// The About page and the credits always stay, whatever the policy says.
-    #[serde(default)]
-    pub hide_author_mention: bool,
+    /// Removed key (the author and InterHop lines of the sidebar header now
+    /// always stay): accepted so older files still parse, then dropped by
+    /// `parse` with a warning.
+    #[serde(default, rename = "hide_author_mention", skip_serializing)]
+    removed_hide_author_mention: Option<serde_json::Value>,
 }
 
 fn allowed() -> bool {
@@ -142,7 +143,7 @@ impl Default for Policy {
             institution_name: None,
             icon: None,
             primary_color: None,
-            hide_author_mention: false,
+            removed_hide_author_mention: None,
         }
     }
 }
@@ -285,10 +286,18 @@ impl Policy {
     }
 }
 
-/// Parses the administrator's file. Unknown keys and values are errors, so
-/// a typo never silently leaves a feature allowed.
-pub fn parse(content: &str) -> Result<Policy, String> {
+/// Parses the administrator's file, with the warnings about keys it
+/// ignores. Unknown keys and values are errors, so a typo never silently
+/// leaves a feature allowed.
+pub fn parse(content: &str) -> Result<(Policy, Vec<String>), String> {
     let mut policy: Policy = serde_json::from_str(content).map_err(|e| e.to_string())?;
+    let mut warnings = Vec::new();
+    if policy.removed_hide_author_mention.take().is_some() {
+        warnings.push(
+            "Administrator policy: hide_author_mention ignored (removed: the author mention always stays)"
+                .to_owned(),
+        );
+    }
     if let Some(relay) = &policy.phone_mic_relay {
         let origin = crate::remote_mic::client::origin_of(relay)
             .map_err(|e| format!("phone_mic_relay: {e}"))?;
@@ -324,7 +333,7 @@ pub fn parse(content: &str) -> Result<Policy, String> {
             return Err("primary_color: must be #rrggbb".to_owned());
         }
     }
-    Ok(policy)
+    Ok((policy, warnings))
 }
 
 /// The institution's name, trimmed: 1 to 80 characters, no control or bidi
@@ -412,7 +421,10 @@ pub fn admin_icon() -> Option<&'static str> {
         match read_icon(path) {
             Ok(url) => Some(url),
             Err(e) => {
-                warn!("Administrator policy: icon {path} ignored: {e}");
+                report(
+                    Level::Warn,
+                    format!("Administrator policy: icon {path} ignored: {e}"),
+                );
                 None
             }
         }
@@ -448,48 +460,95 @@ pub enum PolicyStatus {
     Untrusted,
 }
 
+/// The outcome of reading `policy.json`: the policy to apply, its status
+/// and the problems to report.
+#[derive(Debug, PartialEq, Eq)]
+struct Loaded {
+    policy: Policy,
+    status: PolicyStatus,
+    problems: Vec<(Level, String)>,
+}
+
 /// The policy to apply for the outcome of reading `policy.json`. A file a
 /// user could have written is ignored (it is not the administrator's); the
 /// administrator's own file that does not parse forbids every feature it
 /// could forbid.
-fn from_read(read: Result<Option<String>, AdminFileError>) -> (Policy, PolicyStatus) {
-    let unreadable = |e: String| {
-        error!("Administrator policy unreadable, every lockable feature is off: {e}");
-        (Policy::strictest(), PolicyStatus::Unreadable)
+fn from_read(read: Result<Option<String>, AdminFileError>) -> Loaded {
+    let unreadable = |e: String| Loaded {
+        policy: Policy::strictest(),
+        status: PolicyStatus::Unreadable,
+        problems: vec![(
+            Level::Error,
+            format!("Administrator policy unreadable, every lockable feature is off: {e}"),
+        )],
     };
     match read {
-        Ok(None) => (Policy::default(), PolicyStatus::None),
+        Ok(None) => Loaded {
+            policy: Policy::default(),
+            status: PolicyStatus::None,
+            problems: Vec::new(),
+        },
         Ok(Some(content)) => match parse(&content) {
-            Ok(policy) => (policy, PolicyStatus::Applied),
+            Ok((policy, warnings)) => Loaded {
+                policy,
+                status: PolicyStatus::Applied,
+                problems: warnings.into_iter().map(|w| (Level::Warn, w)).collect(),
+            },
             Err(e) => unreadable(e),
         },
         // A file only an administrator could have written but that cannot be
         // read fails closed; one anybody could have written is ignored.
         Err(AdminFileError::Unreadable(e)) => unreadable(e),
-        Err(AdminFileError::Untrusted(e)) => {
-            warn!("Administrator policy ignored: {e}");
-            (Policy::default(), PolicyStatus::Untrusted)
-        }
+        Err(AdminFileError::Untrusted(e)) => Loaded {
+            policy: Policy::default(),
+            status: PolicyStatus::Untrusted,
+            problems: vec![(Level::Warn, format!("Administrator policy ignored: {e}"))],
+        },
     }
 }
 
 /// The policy of this computer and how it was obtained, read once per run.
-fn loaded() -> &'static (Policy, PolicyStatus) {
-    static POLICY: OnceLock<(Policy, PolicyStatus)> = OnceLock::new();
-    POLICY.get_or_init(|| match machine_dir() {
-        Some(dir) => from_read(read_trusted(&dir.join(POLICY_FILE))),
-        None => from_read(Ok(None)),
+fn loaded() -> &'static Loaded {
+    static POLICY: OnceLock<Loaded> = OnceLock::new();
+    POLICY.get_or_init(|| {
+        let loaded = match machine_dir() {
+            Some(dir) => from_read(read_trusted(&dir.join(POLICY_FILE))),
+            None => from_read(Ok(None)),
+        };
+        for (level, problem) in &loaded.problems {
+            report(*level, problem.clone());
+        }
+        loaded
     })
 }
 
 /// The policy of this computer, read once per run (see `from_read`).
 pub fn current() -> &'static Policy {
-    &loaded().0
+    &loaded().policy
 }
 
 /// What became of `policy.json` at launch.
 pub fn status() -> PolicyStatus {
-    loaded().1
+    loaded().status
+}
+
+/// What an administrator checks: the policy's status and every problem
+/// with their setup reported so far (`admin::report`).
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct PolicyReport {
+    pub status: PolicyStatus,
+    pub warnings: Vec<String>,
+}
+
+/// The current [`PolicyReport`]. Reads the policy and the icon first, so
+/// their problems are listed even before the interface asked for them.
+pub fn policy_report() -> PolicyReport {
+    let status = status();
+    admin_icon();
+    PolicyReport {
+        status,
+        warnings: problems(),
+    }
 }
 
 /// GUI launch: writes the enforced settings back to disk and deletes what a
@@ -513,6 +572,11 @@ pub fn apply_at_launch(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The policy alone (the warnings have their own test).
+    fn parse(content: &str) -> Result<Policy, String> {
+        super::parse(content).map(|(policy, _)| policy)
+    }
 
     #[test]
     fn an_empty_policy_locks_nothing() {
@@ -573,22 +637,58 @@ mod tests {
 
     #[test]
     fn the_status_tells_each_outcome_of_reading_the_file() {
-        assert_eq!(from_read(Ok(None)), (Policy::default(), PolicyStatus::None));
-        let (policy, status) = from_read(Ok(Some(r#"{"allow_telemetry": false}"#.to_owned())));
-        assert_eq!(status, PolicyStatus::Applied);
-        assert!(!policy.allow_telemetry);
+        let outcome = |read| {
+            let loaded = from_read(read);
+            (loaded.policy, loaded.status, loaded.problems.len())
+        };
         assert_eq!(
-            from_read(Ok(Some("{not json".to_owned()))),
-            (Policy::strictest(), PolicyStatus::Unreadable)
+            outcome(Ok(None)),
+            (Policy::default(), PolicyStatus::None, 0)
         );
+        let loaded = from_read(Ok(Some(r#"{"allow_telemetry": false}"#.to_owned())));
+        assert_eq!(loaded.status, PolicyStatus::Applied);
+        assert!(!loaded.policy.allow_telemetry && loaded.problems.is_empty());
+        let unparsable = from_read(Ok(Some("{not json".to_owned())));
+        assert_eq!(unparsable.policy, Policy::strictest());
+        assert_eq!(unparsable.status, PolicyStatus::Unreadable);
+        assert_eq!(unparsable.problems[0].0, Level::Error);
+        assert!(unparsable.problems[0].1.contains("unreadable"));
         assert_eq!(
-            from_read(Err(AdminFileError::Unreadable("too big".to_owned()))),
-            (Policy::strictest(), PolicyStatus::Unreadable)
+            outcome(Err(AdminFileError::Unreadable("too big".to_owned()))),
+            (Policy::strictest(), PolicyStatus::Unreadable, 1)
         );
+        let untrusted = from_read(Err(AdminFileError::Untrusted("user folder".to_owned())));
+        assert_eq!(untrusted.policy, Policy::default());
+        assert_eq!(untrusted.status, PolicyStatus::Untrusted);
         assert_eq!(
-            from_read(Err(AdminFileError::Untrusted("user folder".to_owned()))),
-            (Policy::default(), PolicyStatus::Untrusted)
+            untrusted.problems,
+            vec![(
+                Level::Warn,
+                "Administrator policy ignored: user folder".to_owned()
+            )]
         );
+    }
+
+    #[test]
+    fn the_removed_author_mention_key_is_ignored_with_a_warning() {
+        let (policy, warnings) =
+            super::parse(r#"{"hide_author_mention": true, "allow_phone_mic": false}"#).unwrap();
+        assert_eq!(
+            policy,
+            Policy {
+                allow_phone_mic: false,
+                ..Policy::default()
+            }
+        );
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("hide_author_mention ignored"));
+        let loaded = from_read(Ok(Some(r#"{"hide_author_mention": false}"#.to_owned())));
+        assert_eq!(loaded.status, PolicyStatus::Applied);
+        assert_eq!(loaded.problems[0].0, Level::Warn);
+        // Never sent to the interface.
+        let json = serde_json::to_value(&policy).unwrap();
+        assert!(json.get("hide_author_mention").is_none());
+        assert_eq!(super::parse("{}").unwrap().1, Vec::<String>::new());
     }
 
     #[test]
@@ -776,7 +876,6 @@ mod tests {
                 "institution_name": "  CH de Vauclaire ",
                 "icon": icon,
                 "primary_color": "#1A2b3C",
-                "hide_author_mention": true,
             })
             .to_string(),
         )
@@ -784,16 +883,14 @@ mod tests {
         assert_eq!(p.institution_name.as_deref(), Some("CH de Vauclaire"));
         assert_eq!(p.icon.as_deref(), icon.to_str());
         assert_eq!(p.primary_color.as_deref(), Some("#1A2b3C"));
-        assert!(p.hide_author_mention);
         assert!(p.allows(Feature::Telemetry) && p.allows(Feature::PhoneMic));
         let empty = parse("{}").unwrap();
         assert_eq!(empty.institution_name, None);
         assert_eq!(empty.icon, None);
         assert_eq!(empty.primary_color, None);
-        assert!(!empty.hide_author_mention);
         let strictest = Policy::strictest();
         assert!(strictest.institution_name.is_none() && strictest.icon.is_none());
-        assert!(strictest.primary_color.is_none() && !strictest.hide_author_mention);
+        assert!(strictest.primary_color.is_none());
     }
 
     #[test]

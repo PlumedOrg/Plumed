@@ -9,7 +9,8 @@
 
 use super::catalog::{self, Variant};
 use super::store;
-use log::{error, info};
+use crate::admin::admin::report;
+use log::info;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -57,7 +58,12 @@ pub fn imposed() -> Option<&'static AdminModel> {
                 catalog::VARIANTS,
                 crate::admin::admin::check_trusted,
             )
-            .inspect_err(|e| error!("Administrator model folder refused: {e}"))
+            .inspect_err(|e| {
+                report(
+                    log::Level::Error,
+                    format!("Administrator model folder refused: {e}"),
+                )
+            })
             .ok()
         })
         .as_ref()

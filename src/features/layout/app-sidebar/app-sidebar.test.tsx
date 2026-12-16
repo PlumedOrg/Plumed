@@ -154,7 +154,6 @@ describe('AppSidebar administrator policy', () => {
         institution_name: null,
         icon: null,
         primary_color: null,
-        hide_author_mention: false,
     });
 
     it('shows every page when no policy hides one', () => {
@@ -192,11 +191,10 @@ describe('AppSidebar administrator policy', () => {
         expect(screen.getByAltText('CH Vauclaire').getAttribute('src')).toBe('data:image/svg+xml;base64,PHN2Zy8+');
     });
 
-    it('hides only the author lines with hide_author_mention', () => {
-        state.policy = { ...policy([]), hide_author_mention: true };
+    it('always shows the author lines, even with a branded policy', () => {
+        state.policy = { ...policy([]), institution_name: 'CH Vauclaire', primary_color: '#1e3a8a' };
         renderSidebar();
-        expect(screen.queryByTestId('author-link')).toBeNull();
-        expect(screen.queryByTestId('interhop-link')).toBeNull();
-        expect(screen.queryByTestId('about-tab')).not.toBeNull();
+        expect(screen.queryByTestId('author-link')).not.toBeNull();
+        expect(screen.queryByTestId('interhop-link')).not.toBeNull();
     });
 });

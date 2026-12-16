@@ -57,6 +57,18 @@ export const InstitutionModeCard = () => {
                         {t('A policy file was found but ignored, because a regular user could have written it.')}
                     </WarningNote>
                 )}
+                {status.warnings.length > 0 && (
+                    <WarningNote data-testid="institution-mode-warnings">
+                        {t('Problems with the administrator files:')}
+                        <ul className="list-disc pl-5 space-y-1">
+                            {status.warnings.map((warning) => (
+                                <li key={warning} className="break-all">
+                                    {warning}
+                                </li>
+                            ))}
+                        </ul>
+                    </WarningNote>
+                )}
                 {restrictions.length > 0 && (
                     <ul className="list-disc pl-5 space-y-1 text-sm" data-testid="institution-mode-restrictions">
                         {restrictions.map((restriction) => (

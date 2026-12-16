@@ -42,7 +42,6 @@ export interface AdminPolicy {
     /** Primary color as `#rrggbb`, or null. */
     primary_color: string | null;
     /** Hides the sidebar header's author and InterHop lines (never the About page). */
-    hide_author_mention: boolean;
 }
 
 /** The route of each page a policy can hide. */
@@ -85,6 +84,8 @@ export interface AdminStatus {
     preset_applied: boolean;
     /** The machine folder where the administrator's files go. */
     folder: string | null;
+    /** Problems met with the administrator's files (ignored key or file, refused folder), as logged. */
+    warnings: string[];
 }
 
 /** Whether the institution manages Plumed (a policy, even one that could not be read, or a preset). */
@@ -168,9 +169,6 @@ export const brandingApplied = (policy: AdminPolicy): string[] => {
     }
     if (policy.primary_color != null) {
         applied.push('custom color');
-    }
-    if (policy.hide_author_mention) {
-        applied.push('author mention hidden');
     }
     return applied;
 };

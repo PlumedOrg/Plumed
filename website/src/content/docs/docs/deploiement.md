@@ -102,7 +102,7 @@ icacls "C:\ProgramData\Plumed" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F"
 - **Fichier qui n'appartient pas à l'administrateur** (mauvais propriétaire, modifiable par un utilisateur) : il est ignoré, comme s'il n'existait pas, et un avertissement est écrit dans le journal. Ainsi, un utilisateur qui crée lui-même le dossier ne peut ni imposer sa politique, ni bloquer les autres.
 - **Fichier de confiance mais inutilisable** (JSON invalide, champ inconnu, valeur invalide, fichier trop gros) : Plumed applique la politique la plus stricte, qui coupe toutes les fonctionnalités verrouillables (statistiques d'utilisation, PhoneMic, API locale, mises à jour des règles médicales, import en ligne de commande, boutons du SpeechMike), et écrit une erreur dans le journal. Une faute de frappe ne peut donc jamais ouvrir ce que vous vouliez fermer.
 
-Dans les deux cas, la carte de Paramètres > Général le signale.
+Dans les deux cas, la carte de Paramètres > Général le signale. Elle liste aussi, comme `/api/health` (voir les recettes), chaque problème rencontré avec les fichiers de l'administrateur : champ ignoré, image refusée, dossier de modèle ou de règles refusé, réglages prédéfinis non appliqués.
 
 ## La politique (`policy.json`)
 
@@ -127,8 +127,7 @@ Exemple avec tous les champs (à adapter : ne gardez que ceux dont vous avez bes
   "rules_folder": "/etc/plumed/regles",
   "institution_name": "Centre hospitalier de Exemple",
   "icon": "/etc/plumed/logo.png",
-  "primary_color": "#1e3a8a",
-  "hide_author_mention": false
+  "primary_color": "#1e3a8a"
 }
 ```
 
@@ -154,9 +153,8 @@ Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublée
 | `institution_name` | texte, 1 à 80 caractères | aucun | Nom de l'établissement, affiché dans la barre latérale et dans Paramètres > Général. |
 | `icon` | chemin complet d'une image | aucun | Remplace le logo de Plumed en haut de la barre latérale. |
 | `primary_color` | couleur `#rrggbb` | aucune | Couleur principale de l'interface. |
-| `hide_author_mention` | booléen | `false` | `true` : masque la mention de l'auteur sous le logo (lisez la section « Personnalisation » avant). |
 
-Un champ inconnu ou une valeur invalide (canal inconnu, adresse en `http://` hors localhost, chemin qui n'est pas complet, couleur mal écrite...) rend tout le fichier inutilisable, donc applique la politique la plus stricte (voir plus haut).
+Un champ inconnu ou une valeur invalide (canal inconnu, adresse en `http://` hors localhost, chemin qui n'est pas complet, couleur mal écrite...) rend tout le fichier inutilisable, donc applique la politique la plus stricte (voir plus haut). Seule exception : l'ancien champ `hide_author_mention`, retiré, est ignoré avec un avertissement (la mention de l'auteur reste toujours affichée).
 
 ## Recettes
 
@@ -232,7 +230,20 @@ L'API de transcription locale doit aussi être activée par l'utilisateur dans P
 curl http://127.0.0.1:4800/api/health
 ```
 
-Réponse `200` avec `{"service":"plumed","status":"ready"}` quand un modèle est chargé, sinon `503` avec `{"service":"plumed","status":"not_ready"}`. Sans `health_endpoint`, cette adresse n'existe pas : n'importe quelle page web pourrait sinon s'en servir pour savoir que le visiteur utilise Plumed.
+Réponse `200` avec `"status":"ready"` quand un modèle est chargé, sinon `503` avec `"status":"not_ready"`. Le champ `policy` dit ce qu'est devenue la politique (`status` : `"none"` sans fichier, `"applied"`, `"unreadable"` pour un fichier inutilisable, `"untrusted"` pour un fichier ignoré) et liste dans `warnings` chaque problème rencontré avec les fichiers de l'administrateur, tel qu'écrit dans le journal :
+
+```json
+{
+  "policy": {
+    "status": "applied",
+    "warnings": ["Administrator policy: hide_author_mention ignored (removed: the author mention always stays)"]
+  },
+  "service": "plumed",
+  "status": "ready"
+}
+```
+
+Sans `health_endpoint`, cette adresse n'existe pas : n'importe quelle page web pourrait sinon s'en servir pour savoir que le visiteur utilise Plumed.
 
 ## Les réglages prédéfinis (`preset.murmure`)
 
@@ -277,19 +288,13 @@ sudo install -D -o root -g root -m 644 preset.murmure /etc/plumed/preset.murmure
 
 ## Personnalisation
 
-Les champs `institution_name`, `icon`, `primary_color` et `hide_author_mention` adaptent l'apparence de Plumed à votre établissement. Ils ne verrouillent rien.
+Les champs `institution_name`, `icon` et `primary_color` adaptent l'apparence de Plumed à votre établissement. Ils ne verrouillent rien.
 
 - `institution_name` : affiché sous le logo, au-dessus de la mention de l'auteur.
 - `icon` : une image PNG, JPEG, WebP ou SVG (le type est déduit de l'extension), de 1 Mo au plus, qui doit appartenir à l'administrateur comme `policy.json`, par exemple `"C:\\ProgramData\\Plumed\\logo.png"` ou `"/etc/plumed/logo.svg"`. Une image refusée (absente, trop grosse, dont le contenu ne correspond pas à l'extension) laisse le logo de Plumed, et la raison est écrite dans le journal.
 - `primary_color` : par exemple `"#1e3a8a"`. Le texte posé sur cette couleur passe en noir ou en blanc, selon ce qui se lit le mieux.
 
-### À propos de `hide_author_mention`
-
-Sous le logo, deux lignes discrètes mentionnent l'auteur de Plumed et le soutien d'InterHop. `hide_author_mention: true` les masque.
-
-Une demande, si vous le permettez : gardez-les. Plumed est gratuit et développé par une seule personne, Olivier Cornelis, interne en psychiatrie, sur son temps libre, sans équipe marketing ni budget de communication. Ces deux lignes sont sa seule visibilité auprès des personnes qui utilisent Plumed chaque jour, et c'est souvent par elles que des collègues découvrent le projet. Si votre établissement a vraiment besoin de les masquer, le champ existe pour cela.
-
-La page « À propos » et les remerciements restent toujours accessibles : aucun champ ne les retire, car les licences des logiciels sur lesquels Plumed s'appuie l'exigent.
+Sous le logo, deux lignes discrètes mentionnent toujours l'auteur de Plumed et le soutien d'InterHop : aucun champ ne les masque. Plumed est gratuit et développé par une seule personne, Olivier Cornelis, interne en psychiatrie, sur son temps libre, sans équipe marketing ni budget de communication : ces deux lignes sont sa seule visibilité auprès des personnes qui utilisent Plumed chaque jour. La page « À propos » et les remerciements restent eux aussi toujours accessibles, car les licences des logiciels sur lesquels Plumed s'appuie l'exigent.
 
 ## Dictaphone Philips SpeechMike (Windows)
 
