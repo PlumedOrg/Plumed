@@ -306,23 +306,21 @@ pub fn parse(content: &str) -> Result<(Policy, Vec<String>), String> {
     if let Some(mirror) = &policy.update_mirror {
         policy.update_mirror = Some(mirror_base(mirror)?);
     }
-    for (key, folder) in [
+    for (key, path) in [
         ("model_folder", &policy.model_folder),
         ("rules_folder", &policy.rules_folder),
+        ("icon", &policy.icon),
     ] {
-        if let Some(folder) = folder {
-            if !std::path::Path::new(folder).is_absolute() {
-                return Err(format!("{key}: must be an absolute path"));
-            }
+        if let Some(path) = path {
+            check_absolute_path(key, path)?;
         }
     }
+    no_duplicates("hidden_pages", &policy.hidden_pages)?;
+    no_duplicates("hidden_settings_tabs", &policy.hidden_settings_tabs)?;
     if let Some(name) = &policy.institution_name {
         policy.institution_name = Some(institution_name(name)?);
     }
     if let Some(icon) = &policy.icon {
-        if !std::path::Path::new(icon).is_absolute() {
-            return Err("icon: must be an absolute path".to_owned());
-        }
         if icon_mime(icon).is_none() {
             return Err("icon: must be a .png, .jpg, .jpeg, .webp or .svg file".to_owned());
         }
@@ -333,7 +331,47 @@ pub fn parse(content: &str) -> Result<(Policy, Vec<String>), String> {
             return Err("primary_color: must be #rrggbb".to_owned());
         }
     }
+    warnings.extend(ineffective_keys(&policy));
     Ok((policy, warnings))
+}
+
+/// An absolute path, with no control or bidi character (which could make a
+/// logged or displayed path read as another one).
+fn check_absolute_path(key: &str, path: &str) -> Result<(), String> {
+    if crate::utils::user_text::has_unsafe_chars(path) {
+        return Err(format!("{key}: control or bidi characters are not allowed"));
+    }
+    match std::path::Path::new(path).is_absolute() {
+        true => Ok(()),
+        false => Err(format!("{key}: must be an absolute path")),
+    }
+}
+
+/// Refuses a list naming an entry twice: likely a typo for another entry.
+fn no_duplicates<T: PartialEq + std::fmt::Debug>(key: &str, items: &[T]) -> Result<(), String> {
+    for (i, item) in items.iter().enumerate() {
+        if items[..i].contains(item) {
+            return Err(format!("{key}: {item:?} listed twice"));
+        }
+    }
+    Ok(())
+}
+
+/// Warnings about valid keys another key makes useless, so an administrator
+/// learns the file does not do what they meant.
+fn ineffective_keys(policy: &Policy) -> Vec<String> {
+    let ignored = |key: &str, why: &str| format!("Administrator policy: {key} ignored ({why})");
+    let mut warnings = Vec::new();
+    if policy.allow_non_plumed_models && policy.model_folder.is_none() {
+        warnings.push(ignored("allow_non_plumed_models", "no model_folder"));
+    }
+    if policy.health_endpoint && !policy.allow_local_api {
+        warnings.push(ignored("health_endpoint", "allow_local_api is false"));
+    }
+    if policy.phone_mic_relay.is_some() && !policy.allow_phone_mic {
+        warnings.push(ignored("phone_mic_relay", "allow_phone_mic is false"));
+    }
+    warnings
 }
 
 /// The institution's name, trimmed: 1 to 80 characters, no control or bidi
@@ -689,6 +727,43 @@ mod tests {
         let json = serde_json::to_value(&policy).unwrap();
         assert!(json.get("hide_author_mention").is_none());
         assert_eq!(super::parse("{}").unwrap().1, Vec::<String>::new());
+    }
+
+    #[test]
+    fn paths_and_lists_are_strictly_checked() {
+        let err = parse(r#"{"model_folder": ""}"#).unwrap_err();
+        assert_eq!(err, "model_folder: must be an absolute path");
+        let err = parse(r#"{"rules_folder": "/srv/r\u202egles"}"#).unwrap_err();
+        assert_eq!(
+            err,
+            "rules_folder: control or bidi characters are not allowed"
+        );
+        let err = parse(r#"{"icon": "logo.png"}"#).unwrap_err();
+        assert_eq!(err, "icon: must be an absolute path");
+        let err = parse(r#"{"hidden_pages": ["meeting", "meeting"]}"#).unwrap_err();
+        assert_eq!(err, "hidden_pages: Meeting listed twice");
+        assert!(parse(r#"{"hidden_settings_tabs": ["logs", "audio", "logs"]}"#).is_err());
+        assert!(parse(r#"{"hidden_pages": "meeting"}"#).is_err());
+        assert!(parse(r#"{"health_endpoint": 1}"#).is_err());
+        assert!(parse(r#"{"model_folder": ["/srv/model"]}"#).is_err());
+    }
+
+    #[test]
+    fn keys_another_key_makes_useless_are_warned_about() {
+        let warnings = |content| super::parse(content).unwrap().1;
+        assert_eq!(
+            warnings(r#"{"allow_non_plumed_models": true}"#),
+            ["Administrator policy: allow_non_plumed_models ignored (no model_folder)"]
+        );
+        assert_eq!(
+            warnings(r#"{"health_endpoint": true, "allow_local_api": false}"#),
+            ["Administrator policy: health_endpoint ignored (allow_local_api is false)"]
+        );
+        assert_eq!(
+            warnings(r#"{"phone_mic_relay": "https://r.example.org", "allow_phone_mic": false}"#),
+            ["Administrator policy: phone_mic_relay ignored (allow_phone_mic is false)"]
+        );
+        assert!(warnings(r#"{"health_endpoint": true, "allow_phone_mic": false}"#).is_empty());
     }
 
     #[test]

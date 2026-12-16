@@ -154,7 +154,9 @@ Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublée
 | `icon` | chemin complet d'une image | aucun | Remplace le logo de Plumed en haut de la barre latérale. |
 | `primary_color` | couleur `#rrggbb` | aucune | Couleur principale de l'interface. |
 
-Un champ inconnu ou une valeur invalide (canal inconnu, adresse en `http://` hors localhost, chemin qui n'est pas complet, couleur mal écrite...) rend tout le fichier inutilisable, donc applique la politique la plus stricte (voir plus haut). Seule exception : l'ancien champ `hide_author_mention`, retiré, est ignoré avec un avertissement (la mention de l'auteur reste toujours affichée).
+Un champ inconnu ou une valeur invalide (mauvais type, comme `"false"` entre guillemets au lieu de `false`, canal inconnu, adresse en `http://` hors localhost, chemin vide, relatif ou contenant des caractères de contrôle, page ou onglet cité deux fois, couleur mal écrite...) rend tout le fichier inutilisable, donc applique la politique la plus stricte (voir plus haut). Seule exception : l'ancien champ `hide_author_mention`, retiré, est ignoré avec un avertissement (la mention de l'auteur reste toujours affichée).
+
+Un champ valide mais rendu inutile par un autre est accepté avec un avertissement : `allow_non_plumed_models` sans `model_folder`, `health_endpoint` avec `"allow_local_api": false`, `phone_mic_relay` avec `"allow_phone_mic": false`.
 
 ## Recettes
 
