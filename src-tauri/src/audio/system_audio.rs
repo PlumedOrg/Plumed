@@ -101,8 +101,10 @@ pub fn start(sample_rate: u32, mix: SystemMix) -> Result<SystemCapture> {
             partial.extend_from_slice(&bytes[..n]);
             let whole = partial.len() / 4 * 4;
             let samples: Vec<f32> = partial[..whole]
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
                 .collect();
             partial.drain(..whole);
             total += samples.len();

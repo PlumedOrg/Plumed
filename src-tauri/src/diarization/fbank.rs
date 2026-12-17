@@ -167,8 +167,10 @@ mod tests {
             .join("tests/fixtures/diarization/fbank-reference.bin");
         let expected: Vec<f32> = std::fs::read(path)
             .unwrap()
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect();
         let (feats, n_frames) = Fbank::new().raw(&signal());
         assert_eq!(n_frames, 98);
