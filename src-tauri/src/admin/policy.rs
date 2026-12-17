@@ -9,10 +9,12 @@
 //! installed (`rules_folder`).
 
 use super::admin::{check_trusted, machine_dir, problems, read_trusted, report, AdminFileError};
+use super::policy_keys;
 use crate::app_update::UpdateChannel;
 use crate::settings::{self, AppSettings, PasteMethod};
 use log::{warn, Level};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::sync::OnceLock;
 use tauri::AppHandle;
 
@@ -166,15 +168,6 @@ pub struct Policy {
     /// Branding: the interface's primary color, `#rrggbb`.
     #[serde(default)]
     pub primary_color: Option<String>,
-    /// Removed key (the author and InterHop lines of the sidebar header now
-    /// always stay): accepted so older files still parse, then dropped by
-    /// `parse` with a warning.
-    #[serde(default, rename = "hide_author_mention", skip_serializing)]
-    removed_hide_author_mention: Option<serde_json::Value>,
-    /// Deprecated key, replaced by `telemetry`: `false` still forbids the
-    /// statistics, with a warning (see `parse`).
-    #[serde(default, rename = "allow_telemetry", skip_serializing)]
-    deprecated_allow_telemetry: Option<bool>,
 }
 
 fn allowed() -> bool {
@@ -209,8 +202,6 @@ impl Default for Policy {
             institution_name: None,
             icon: None,
             primary_color: None,
-            removed_hide_author_mention: None,
-            deprecated_allow_telemetry: None,
         }
     }
 }
@@ -393,35 +384,13 @@ pub fn is_verbose_log_level(level: &str) -> bool {
 
 /// Parses the administrator's file, with the warnings about keys it
 /// ignores. Unknown keys and values are errors, so a typo never silently
-/// leaves a feature allowed.
+/// leaves a feature allowed; keys of older Plumed versions are migrated
+/// ([`policy_keys`]), so an update never breaks a file that worked.
 pub fn parse(content: &str) -> Result<(Policy, Vec<String>), String> {
-    let mut policy: Policy = serde_json::from_str(content).map_err(|e| e.to_string())?;
-    let mut warnings = Vec::new();
-    if policy.removed_hide_author_mention.take().is_some() {
-        warnings.push(
-            "Administrator policy: hide_author_mention ignored (removed: the author mention always stays)"
-                .to_owned(),
-        );
-    }
-    if let Some(allowed) = policy.deprecated_allow_telemetry.take() {
-        let refusal =
-            r#""telemetry": "no_i_really_dont_want_to_contribute_to_the_plumed_dev_statistics""#;
-        match (allowed, policy.telemetry) {
-            (true, _) => warnings.push(
-                "Administrator policy: allow_telemetry ignored (deprecated, see telemetry)"
-                    .to_owned(),
-            ),
-            (false, TelemetryFrequency::Daily) => {
-                policy.telemetry = TelemetryFrequency::Never;
-                warnings.push(format!(
-                    "Administrator policy: allow_telemetry is deprecated, write {refusal} instead"
-                ));
-            }
-            (false, _) => {
-                return Err("allow_telemetry: deprecated, contradicts telemetry".to_owned())
-            }
-        }
-    }
+    let mut keys: Map<String, Value> = serde_json::from_str(content).map_err(|e| e.to_string())?;
+    let mut warnings = policy_keys::migrate(&mut keys)?;
+    policy_keys::check_known(&keys)?;
+    let mut policy = typed(keys)?;
     if let Some(relay) = &policy.phone_mic_relay {
         let origin = crate::remote_mic::client::origin_of(relay)
             .map_err(|e| format!("phone_mic_relay: {e}"))?;
@@ -457,6 +426,24 @@ pub fn parse(content: &str) -> Result<(Policy, Vec<String>), String> {
     }
     warnings.extend(ineffective_keys(&policy));
     Ok((policy, warnings))
+}
+
+/// The policy of known keys, an error naming the key whose value is wrong.
+fn typed(keys: Map<String, Value>) -> Result<Policy, String> {
+    let error = |key: &str, e: serde_json::Error| {
+        let e = e.to_string();
+        match e.starts_with("unknown variant") {
+            true => format!("{key}: {e}: {}", policy_keys::newer_or_typo()),
+            false => format!("{key}: {e}"),
+        }
+    };
+    for (key, value) in &keys {
+        let alone = Map::from_iter([(key.clone(), value.clone())]);
+        if let Err(e) = serde_json::from_value::<Policy>(Value::Object(alone)) {
+            return Err(error(key, e));
+        }
+    }
+    serde_json::from_value(Value::Object(keys)).map_err(|e| e.to_string())
 }
 
 /// An absolute path, with no control or bidi character (which could make a
@@ -919,23 +906,6 @@ mod tests {
         assert!(parse(r#"{"telemetry": "never"}"#).is_err());
         assert!(parse(r#"{"telemetry": false}"#).is_err());
         assert_eq!(Policy::strictest().telemetry, TelemetryFrequency::Never);
-    }
-
-    #[test]
-    fn the_deprecated_allow_telemetry_still_forbids_with_a_warning() {
-        let (p, warnings) = super::parse(r#"{"allow_telemetry": false}"#).unwrap();
-        assert_eq!(p.telemetry, TelemetryFrequency::Never);
-        assert!(warnings[0].contains("allow_telemetry is deprecated"));
-        let (p, warnings) =
-            super::parse(r#"{"allow_telemetry": true, "telemetry": "weekly"}"#).unwrap();
-        assert_eq!(p.telemetry, TelemetryFrequency::Weekly);
-        assert!(warnings[0].contains("allow_telemetry ignored"));
-        assert!(parse(r#"{"allow_telemetry": false, "telemetry": "weekly"}"#).is_err());
-        // Never sent to the interface.
-        assert!(serde_json::to_value(&p)
-            .unwrap()
-            .get("allow_telemetry")
-            .is_none());
     }
 
     #[test]

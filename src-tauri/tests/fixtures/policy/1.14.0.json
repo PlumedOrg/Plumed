@@ -1,0 +1,21 @@
+{
+  "app_update_channel": "stable",
+  "allow_telemetry": false,
+  "allow_phone_mic": true,
+  "allow_local_api": true,
+  "allow_medical_data_updates": false,
+  "allow_cli_import": false,
+  "allow_speechmike": false,
+  "hidden_pages": ["tutorial", "meeting", "corrections"],
+  "hidden_settings_tabs": ["shortcuts", "audio", "online", "model", "overlay", "import-export", "advanced", "logs"],
+  "health_endpoint": true,
+  "phone_mic_relay": "https://relay.example.org",
+  "update_mirror": "https://mirror.example.org/plumed/",
+  "model_folder": "/etc/plumed/modele",
+  "allow_non_plumed_models": true,
+  "rules_folder": "/etc/plumed/regles",
+  "institution_name": "Centre hospitalier d'exemple",
+  "icon": "/etc/plumed/logo.png",
+  "primary_color": "#1a6b3c",
+  "hide_author_mention": true
+}
