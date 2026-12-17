@@ -47,3 +47,73 @@
 .dark.dark {
     --sidebar-primary: oklch(54.1% 0.281 293.009);
 }
+
+/* Upstream's highlight tokens are raw blue values, not the sky palette above:
+   violet equivalents (dark: violet-N for highlight-N, as upstream uses sky-N). */
+.dark.dark {
+    --highlight-200: oklch(89.4% 0.057 293.283);
+    --highlight-300: oklch(81.1% 0.111 293.571);
+    --highlight-400: oklch(70.2% 0.183 293.541);
+    --highlight-500: oklch(60.6% 0.25 292.717);
+    --highlight-600: oklch(54.1% 0.281 293.009);
+    --highlight-700: oklch(49.1% 0.27 292.581);
+    --highlight-800: oklch(43.2% 0.232 292.759);
+    --mode-standard: oklch(60.6% 0.25 292.717);
+}
+
+/* Light theme: violet highlights at upstream's light lightness, and the pale
+   text shades used by Plumed components (200 to 400, written for the dark
+   background) swapped for their 700/800 shades, which read on white. Amber,
+   yellow and green 500 too (warning note, offline row). Backgrounds using
+   these shades (progress bars, dots) only get darker, still fine on white. */
+.light.light {
+    --sidebar-primary: oklch(54.1% 0.281 293.009);
+    --mode-standard: oklch(49.1% 0.27 292.581);
+    --highlight-200: oklch(49.1% 0.27 292.581);
+    --highlight-300: oklch(49.1% 0.27 292.581);
+    --highlight-400: oklch(49.1% 0.27 292.581);
+    --highlight-500: oklch(54.1% 0.281 293.009);
+    --highlight-600: oklch(54.1% 0.281 293.009);
+    --highlight-700: oklch(49.1% 0.27 292.581);
+    --highlight-800: oklch(43.2% 0.232 292.759);
+
+    --color-sky-200: oklch(43.2% 0.232 292.759);
+    --color-sky-300: oklch(49.1% 0.27 292.581);
+    --color-sky-400: oklch(49.1% 0.27 292.581);
+    --color-blue-200: oklch(43.2% 0.232 292.759);
+    --color-blue-300: oklch(49.1% 0.27 292.581);
+    --color-blue-400: oklch(49.1% 0.27 292.581);
+    --color-violet-200: oklch(43.2% 0.232 292.759);
+    --color-violet-300: oklch(49.1% 0.27 292.581);
+    --color-violet-400: oklch(49.1% 0.27 292.581);
+    --color-cyan-200: oklch(43.8% 0.218 303.724);
+    --color-cyan-300: oklch(49.6% 0.265 301.924);
+    --color-cyan-400: oklch(49.6% 0.265 301.924);
+    --color-purple-200: oklch(43.8% 0.218 303.724);
+    --color-purple-300: oklch(49.6% 0.265 301.924);
+    --color-purple-400: oklch(49.6% 0.265 301.924);
+    --color-fuchsia-200: oklch(45.2% 0.211 324.591);
+    --color-fuchsia-300: oklch(51.8% 0.253 323.949);
+    --color-fuchsia-400: oklch(51.8% 0.253 323.949);
+    --color-red-200: oklch(44.4% 0.177 26.899);
+    --color-red-300: oklch(50.5% 0.213 27.518);
+    --color-red-400: oklch(50.5% 0.213 27.518);
+    --color-rose-200: oklch(45.5% 0.188 13.697);
+    --color-rose-300: oklch(51.4% 0.222 16.935);
+    --color-rose-400: oklch(51.4% 0.222 16.935);
+    --color-emerald-200: oklch(43.2% 0.095 166.913);
+    --color-emerald-300: oklch(50.8% 0.118 165.612);
+    --color-emerald-400: oklch(50.8% 0.118 165.612);
+    --color-green-200: oklch(44.8% 0.119 151.328);
+    --color-green-300: oklch(52.7% 0.154 150.069);
+    --color-green-400: oklch(52.7% 0.154 150.069);
+    --color-green-500: oklch(52.7% 0.154 150.069);
+    --color-amber-200: oklch(47.3% 0.137 46.201);
+    --color-amber-300: oklch(55.5% 0.163 48.998);
+    --color-amber-400: oklch(55.5% 0.163 48.998);
+    --color-amber-500: oklch(55.5% 0.163 48.998);
+    --color-yellow-200: oklch(47.6% 0.114 61.907);
+    --color-yellow-300: oklch(55.4% 0.135 66.442);
+    --color-yellow-400: oklch(55.4% 0.135 66.442);
+    --color-yellow-500: oklch(55.4% 0.135 66.442);
+}
