@@ -8,8 +8,8 @@ Plumed (https://github.com/PlumedOrg/Plumed, links in `src/utils/plumed-links.ts
 
 ## 2. Mandatory at the start of every session: check upstream
 
-**Last checked upstream commit:** `5f3ff05` (docs: move inner exe signing from backlog to roadmap).
-**Date of check:** 2026-11-27
+**Last checked upstream commit:** `f8832dd` (docs(release): add the 2.1.0 changelog and clear the roadmap).
+**Date of check:** 2026-12-17
 
 1. `git fetch upstream` (`https://github.com/Kieirra/murmure.git`; add the remote if missing), then `git log --oneline <last checked commit>..upstream/main`.
 2. Summarize the commits with a merge/skip recommendation each, flagging those touching files our feature branches modify.
@@ -50,9 +50,9 @@ Update when a branch is created, merged or proposed upstream. "fork only" = no u
 | Context for short dictations | `feat/branding` | merged, fork only |
 | PhoneMic (ids `remote_mic_*`) | `feat/branding` | alpha (real phone pending, Safari untested), fork only |
 | TDT beam search for final transcriptions | `feat/branding` | merged, fork only |
-| `malloc_trim` on Linux glibc (Kieirra/murmure#530) | `feat/malloc-trim` (from upstream `8ad2363`) | merged, not planned upstream (author's decision); meeting hook fork only |
+| `malloc_trim` on Linux glibc (Kieirra/murmure#530) | `feat/malloc-trim` (from upstream `8ad2363`) | merged; upstream adopted it in the same `utils/memory.rs`, meeting and PhoneMic hooks fork only |
 
-Removed upstream features (local-first security, exception to minimal diff; keep deleted on merges): local HTTP API, Command mode, Prompt mode (LLM Connect, Ollama, remote LLMs, keyring API key, SmartMic LLM/translation modes, LLM and command wake words), SmartMic (LAN phone mic, `build:smartmic`; replaced by PhoneMic), Voice mode (wake word, page, shortcut, `--voice-mode`, overlay flash), "Getting started" checklist (`onboarding` key), with their settings, export categories and telemetry flags. `src/features/onboarding/` startup prompts and Wayland cards stay. Old settings and `.murmure` files with `smartmic_*`, `wake_word_*`, `silence_timeout_ms`, `voice_mode_toggle_shortcut`, `onboarding` keys or `smartmic`/`voice_mode` categories still load (ignored). Network or text-leaving features are deleted, not hidden. Exception: the Plumed-owned local API `src-tauri/src/local_api/` (off by default, 127.0.0.1, bearer key, Origin/Host checks, `local_api_*` keys); never merge upstream's HTTP API code into it.
+Removed upstream features (local-first security, exception to minimal diff; keep deleted on merges): local HTTP API, Command mode, Prompt mode (LLM Connect, Ollama, remote LLMs, keyring API key, SmartMic LLM/translation modes, LLM and command wake words), SmartMic (LAN phone mic, `build:smartmic`; replaced by PhoneMic), Voice mode (wake word, page, shortcut, `--voice-mode`, overlay flash), "Getting started" checklist (`onboarding` key), with their settings, export categories and telemetry flags. `src/features/onboarding/` startup prompts and Wayland cards stay. Old settings and `.murmure` files with `smartmic_*`, `wake_word_*`, `silence_timeout_ms`, `voice_mode_toggle_shortcut`, `onboarding` keys or `smartmic`/`voice_mode` categories still load (ignored). Network or text-leaving features are deleted, not hidden. Also not taken (author's choice, deleted front and back): auto-send Enter after a dictation (`SubmitKey`), the check-for-updates-on-launch setting (Plumed has its own update channel), the de/es/it/pt/pl UI languages, upstream's inner exe signing. Exception: the Plumed-owned local API `src-tauri/src/local_api/` (off by default, 127.0.0.1, bearer key, Origin/Host checks, `local_api_*` keys); never merge upstream's HTTP API code into it.
 
 ## 5. Versioning
 
@@ -109,11 +109,13 @@ Frontend (React + TypeScript):
 - Styling: Tailwind and shadcn/ui only, icons from lucide-react, no other UI or CSS library, no component CSS files. Semantic HTML and ARIA labels on interactive elements.
 - `interface` for object shapes and props (no `I` prefix), `type` for unions and derived types. No `any`; narrow `unknown` with guards.
 - Explicit conditions: `if (items.length > 0)`, `if (value != null)`, never `if (items.length)`.
+- No `console.*` in new code: `logError`/`logWarn` (`src/components/lib/log.ts`) reach the log file through tauri-plugin-log. Colors: prefer theme tokens (`highlight-*`, `destructive`, `success`, `warning`) over palette shades (docs/ARCHITECTURE.md "Theme").
 - Tests: vitest (`pnpm test`, `vitest.config.ts`, node environment), `<name>.test.ts` next to the code for pure logic. Component tests `<name>.test.tsx` with `@testing-library/react`, `// @vitest-environment jsdom` on the first line; mock Tauri (`@tauri-apps/api/core`), `@/i18n` and backend hooks, assert what the user sees (text, roles, the classes a past bug was about). A component bug comes with one.
 
 Backend (Rust):
 - Rust API naming (snake_case, PascalCase types, UPPER_SNAKE_CASE constants).
 - One feature = one directory: `mod.rs` only re-exports, entry file named after the directory (`audio/audio.rs`), helpers in `helpers.rs`, types in `types.rs`. `main.rs` minimal, setup in `lib.rs`.
+- Logging (upstream rule): user data (transcripts, clipboard, dictionary, device names) only at `trace!`; `info!` for startup, servers and one line per dictation; never a secret, room id or phone link at any level.
 - Fallible functions return `Result<T, E>`; `panic!` only for bugs. Prefer `match` over `if let`/`else if` chains on enums.
 - `cargo fmt` and `cargo clippy` clean before committing; few new dependencies.
 
