@@ -8,7 +8,7 @@ Plumed (https://github.com/PlumedOrg/Plumed, links in `src/utils/plumed-links.ts
 
 ## 2. Mandatory at the start of every session: check upstream
 
-**Last checked upstream commit:** `f8832dd` (docs(release): add the 2.1.0 changelog and clear the roadmap).
+**Last checked upstream commit:** `544fd74f` (docs: add the CodeRabbit setup to the backlog).
 **Date of check:** 2026-12-17
 
 1. `git fetch upstream` (`https://github.com/Kieirra/murmure.git`; add the remote if missing), then `git log --oneline <last checked commit>..upstream/main`.
