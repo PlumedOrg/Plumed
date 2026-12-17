@@ -384,4 +384,6 @@ Cette prise en charge, reprise du fork de Murmure du Centre Hospitalier de Vaucl
 
 **Peut-on activer une fonctionnalité réseau pour tout le monde ?** Non : la politique ne fait que couper ou imposer un serveur, et les réglages prédéfinis ne peuvent pas toucher aux réglages réseau. Ce qui se connecte à internet reste un choix de l'utilisateur.
 
+**Peut-on mémoriser un téléphone pour PhoneMic, sans rescanner le QR code ?** Non, et c'est voulu. L'appairage est éphémère : les clés ne sont jamais écrites sur le disque du poste, elles restent en mémoire au plus 12 h. Fermer Plumed, redémarrer le poste ou cliquer sur « Déconnecter » oblige donc à scanner de nouveau le QR code. Mémoriser un téléphone imposerait de garder une clé durable sur le poste et sur le téléphone : un téléphone perdu ou volé pourrait alors dicter vers le poste des jours plus tard, sans validation sur l'ordinateur. Le détail technique est dans le [modèle de menace du protocole](https://github.com/PlumedOrg/Plumed/blob/medmain/PhoneMic_server/protocol_details.md#pas-dappairage-durable-choix-délibéré).
+
 **Où trouver le journal ?** Dans Paramètres > Logs (si l'onglet n'est pas masqué par la politique), qui permet aussi de l'exporter.
