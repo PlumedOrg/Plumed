@@ -77,7 +77,7 @@ Updater key one-time setup:
 3. GitHub Actions secrets: `TAURI_PRIVATE_KEY` = `base64 -w0 ~/.tauri/murmuremed.key` (workflows `base64 -d` it; raw content fails) and `TAURI_KEY_PASSWORD`.
 
 Each release:
-1. Bump the version (section 5).
+1. Bump the version (section 5). Policy keys or words added since the last release (`admin/policy_keys.rs`, `tests/fixtures/policy/`, the website's "Depuis" column) must carry this version.
 2. Notes in `changelog/<version>/CHANGELOG.md`, starting with `# Plumed <version> (YYYY-MM-DD)`. The root `CHANGELOG.md` is only an index: never add notes there.
 3. Run the `Release Plumed` workflow, create a GitHub release tagged with the version from its artifacts (betas marked pre-release).
 4. `python scripts/make-latest-json.py <artifacts folder>`, upload `latest.json` (needed for every release, beta included; workflows don't generate it). Its notes are this version's and older changelogs, newest first, up to the last 10 stable releases (`scripts/release_notes.py`). It refuses when this version's changelog or a platform's build is missing (`--allow-missing` publishes without it; a platform missing from `latest.json` just gets no update until added).
@@ -116,6 +116,7 @@ Backend (Rust):
 - Rust API naming (snake_case, PascalCase types, UPPER_SNAKE_CASE constants).
 - One feature = one directory: `mod.rs` only re-exports, entry file named after the directory (`audio/audio.rs`), helpers in `helpers.rs`, types in `types.rs`. `main.rs` minimal, setup in `lib.rs`.
 - Logging (upstream rule): user data (transcripts, clipboard, dictionary, device names) only at `trace!`; `info!` for startup, servers and one line per dictation; never a secret, room id or phone link at any level. The test `utils/log_privacy_tests.rs` fails on a non-trace log formatting a text-named variable (`text`, `transcript`, `replacement`...): name variables after what they hold, silence a false positive with `// log privacy: not user text` above the macro.
+- `policy.json` (docs/ARCHITECTURE.md "Administrator policy"): released keys and words never get renamed, removed or a new meaning; retire a key with a migration in `RETIRED`, rename a word with `#[serde(alias)]`, never narrow a value's validation. A new key or word goes in `KEYS` / `VALUES` (`admin/policy_keys.rs`) with the coming version, plus its fixture and the website's "Depuis" column (the tests say what is missing). `/api/health` and `get_admin_status` answers only gain fields.
 - Fallible functions return `Result<T, E>`; `panic!` only for bugs. Prefer `match` over `if let`/`else if` chains on enums.
 - `cargo fmt` and `cargo clippy` clean before committing; few new dependencies.
 
