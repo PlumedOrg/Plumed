@@ -40,7 +40,7 @@
 //! Written with Claude Code.
 
 use crate::utils::user_text::has_unsafe_chars;
-use log::warn;
+use log::{trace, warn};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -372,7 +372,9 @@ impl Rule {
             .get_or_init(|| match Self::compile(&self.core, self.before_vowel) {
                 Ok(re) => Some(re),
                 Err(e) => {
-                    warn!("Drug rule {:?} does not compile: {e}", self.replacement);
+                    // The regex error quotes the pattern, which may come from the user's edits.
+                    warn!("A drug rule does not compile (details at trace level)");
+                    trace!("Drug rule {:?} does not compile: {e}", self.replacement);
                     None
                 }
             })

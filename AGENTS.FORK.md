@@ -115,7 +115,7 @@ Frontend (React + TypeScript):
 Backend (Rust):
 - Rust API naming (snake_case, PascalCase types, UPPER_SNAKE_CASE constants).
 - One feature = one directory: `mod.rs` only re-exports, entry file named after the directory (`audio/audio.rs`), helpers in `helpers.rs`, types in `types.rs`. `main.rs` minimal, setup in `lib.rs`.
-- Logging (upstream rule): user data (transcripts, clipboard, dictionary, device names) only at `trace!`; `info!` for startup, servers and one line per dictation; never a secret, room id or phone link at any level.
+- Logging (upstream rule): user data (transcripts, clipboard, dictionary, device names) only at `trace!`; `info!` for startup, servers and one line per dictation; never a secret, room id or phone link at any level. The test `utils/log_privacy_tests.rs` fails on a non-trace log formatting a text-named variable (`text`, `transcript`, `replacement`...): name variables after what they hold, silence a false positive with `// log privacy: not user text` above the macro.
 - Fallible functions return `Result<T, E>`; `panic!` only for bugs. Prefer `match` over `if let`/`else if` chains on enums.
 - `cargo fmt` and `cargo clippy` clean before committing; few new dependencies.
 

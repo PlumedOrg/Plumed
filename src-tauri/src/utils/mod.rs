@@ -1,6 +1,8 @@
 pub mod atomic_file;
 pub mod enigo_session;
 pub mod http;
+#[cfg(test)]
+mod log_privacy_tests;
 pub mod log_watchdog;
 pub mod memory;
 pub mod panic_hook;
