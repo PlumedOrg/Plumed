@@ -23,7 +23,7 @@ Rappelons que Plumed n'est pas un projet commercial : il est produit dans un obj
 
 ## Plumed est-il un dispositif médical ?
 
-Non. Plumed est un outil de dictée : relisez toujours le texte transcrit avant de l'utiliser, en particulier les noms de médicaments, les doses et les chiffres.
+Non, d'après le guide européen sur la qualification des logiciels, [MDCG 2019-11 rév. 1](https://health.ec.europa.eu/document/download/b45335c5-1679-4c71-a91c-fc7a4d37f12b_en) (en anglais) : un logiciel de traitement de texte ou de reconnaissance vocale sans finalité médicale propre n'est pas un dispositif médical. Relisez toujours le texte transcrit avant de l'utiliser, en particulier les noms de médicaments, les doses et les chiffres.
 
 ## Faut-il une connexion internet ?
 
