@@ -78,7 +78,7 @@ where
     move |app| match setup(app) {
         Ok(()) => Ok(()),
         Err(e) => {
-            error!("Fatal: failed to start Murmure: {}", e);
+            error!("Fatal: failed to start Plumed: {}", e);
             std::process::exit(1);
         }
     }
@@ -300,7 +300,7 @@ pub fn run() {
             let session = crate::utils::platform::get_linux_session_type()
                 .map_or("n/a", |session| session.as_str());
             info!(
-                "Murmure {} started on {} {} (session: {})",
+                "Plumed {} started on {} {} (session: {})",
                 app.package_info().version,
                 std::env::consts::OS,
                 std::env::consts::ARCH,
@@ -682,8 +682,8 @@ pub fn run() {
     {
         Ok(app) => app,
         Err(e) => {
-            eprintln!("Fatal: failed to start Murmure: {}", e);
-            error!("Fatal: failed to start Murmure: {}", e);
+            eprintln!("Fatal: failed to start Plumed: {}", e);
+            error!("Fatal: failed to start Plumed: {}", e);
             std::process::exit(1);
         }
     };

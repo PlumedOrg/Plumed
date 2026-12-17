@@ -255,7 +255,7 @@ pub fn foreground_window_is_elevated() -> bool {
         let ours = unsafe { process_integrity_level(GetCurrentProcess()) }.ok();
         let foreground = foreground_integrity();
         log::debug!(
-            "Integrity levels: foreground {:?}, Murmure {:?}",
+            "Integrity levels: foreground {:?}, Plumed {:?}",
             foreground,
             ours
         );
