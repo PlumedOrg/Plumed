@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { HistoryEntry } from '@/features/home/history/hooks/use-history-state';
 import { checkLatestDictation, forgetSeenDictation } from '../tutorial-progress';
+import { logError } from '@/components/lib/log';
 
 /**
  * Plumed fork (written with Claude Code): while the tutorial page is open,
@@ -16,7 +17,7 @@ export const useTutorialDictations = () => {
         const check = () =>
             invoke<HistoryEntry[]>('get_recent_transcriptions')
                 .then(checkLatestDictation)
-                .catch((e: unknown) => console.error('Failed to check the tutorial examples:', e));
+                .catch((e: unknown) => logError('Failed to check the tutorial examples', e));
         void check();
         const unlisten = listen('history-updated', () => void check());
         return () => {

@@ -5,9 +5,10 @@ import { Button } from '@/components/button';
 import { ErrorLines } from '@/components/error-lines';
 import { useTranslation } from '@/i18n';
 import { linkFileName } from '../offline-update.helpers';
+import { logError } from '@/components/lib/log';
 
 const openLink = (url: string) => {
-    openUrl(url).catch((e: unknown) => console.error('Failed to open the download link:', e));
+    openUrl(url).catch((e: unknown) => logError('Failed to open the download link', e));
 };
 
 interface OfflineRowProps {

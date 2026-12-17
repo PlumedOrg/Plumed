@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { MedicalRuleEdit } from '../types';
+import { logError } from '@/components/lib/log';
 
 /** The user's edits to the bundled medical rules, saved on every change. */
 export const useMedicalRules = () => {
@@ -12,7 +13,7 @@ export const useMedicalRules = () => {
     const reload = useCallback(() => {
         invoke<MedicalRuleEdit[]>('get_medical_rule_edits')
             .then(setEdits)
-            .catch((error: unknown) => console.error('Failed to load medical rule edits:', error));
+            .catch((error: unknown) => logError('Failed to load medical rule edits', error));
     }, []);
 
     useEffect(reload, [reload]);

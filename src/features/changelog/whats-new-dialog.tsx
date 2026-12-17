@@ -9,6 +9,7 @@ import { changesBetween } from './changelog.data';
 import { ChangelogEntry } from './changelog.helpers';
 import { ChangelogEntries } from './changelog-entries';
 import { compareVersions } from './compare-versions';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): after an update, the release notes
 // of every version since the one last used, so changes made in betas that
@@ -43,7 +44,7 @@ export const WhatsNewDialog = () => {
     useEffect(() => {
         notesToShow()
             .then(setNotes)
-            .catch((e: unknown) => console.error('Failed to read the release notes:', e));
+            .catch((e: unknown) => logError('Failed to read the release notes', e));
     }, []);
 
     const close = () => setNotes([]);

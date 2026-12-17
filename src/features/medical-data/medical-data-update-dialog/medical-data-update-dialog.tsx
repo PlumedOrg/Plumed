@@ -14,6 +14,7 @@ import { RulesFailure } from '../rules-offline-actions/rules-offline-actions';
 import { UpdateChangesReview } from './update-changes-review';
 import { MedicalDataChange, MedicalDataOffer, MedicalDataProgress } from '../types';
 import { formatPercent } from '@/utils/format-percent';
+import { logError } from '@/components/lib/log';
 
 interface MedicalDataUpdateDialogProps {
     /** The update to offer; the dialog is open while it is not null. */
@@ -77,7 +78,7 @@ export const MedicalDataUpdateDialog = ({ offer, onClose, onInstalled }: Medical
         onClose();
         invoke('skip_medical_data_version', { sets: offer?.parts ?? [] }).catch((e) => {
             toast.error(t('Failed to save the medical rules update setting'));
-            console.error(e);
+            logError('Failed to save the medical rules update setting', e);
         });
     };
 

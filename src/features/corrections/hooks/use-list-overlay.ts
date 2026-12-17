@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { ListOverlay } from '../corrections.types';
+import { logError } from '@/components/lib/log';
 
 const EMPTY_OVERLAY = { disabled: [], added: [] };
 
@@ -17,7 +18,7 @@ export const useListOverlay = <T>(getCommand: string, setCommand: string) => {
     const reload = useCallback(() => {
         invoke<ListOverlay<T>>(getCommand)
             .then(setOverlay)
-            .catch((error: unknown) => console.error(`${getCommand} failed:`, error));
+            .catch((error: unknown) => logError(`${getCommand} failed`, error));
     }, [getCommand]);
 
     useEffect(reload, [reload]);

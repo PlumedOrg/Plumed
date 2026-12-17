@@ -10,6 +10,7 @@ import { useListOverlay } from '../hooks/use-list-overlay';
 import { ListHeader } from '../list-header/list-header';
 import { OverlayList } from '../overlay-list/overlay-list';
 import { countTemplateChanges, saveTemplateEdit } from './text-templates.helpers';
+import { logError } from '@/components/lib/log';
 
 const EMPTY_OVERLAY: ListOverlay<TextTemplate> = { disabled: [], added: [] };
 
@@ -37,7 +38,7 @@ export const TextTemplates = () => {
     useEffect(() => {
         invoke<ListOverlay<TextTemplate>>('get_initial_text_template_overlay')
             .then(setInitial)
-            .catch((error: unknown) => console.error('get_initial_text_template_overlay failed:', error));
+            .catch((error: unknown) => logError('get_initial_text_template_overlay failed', error));
     }, []);
 
     const clearForm = () => {

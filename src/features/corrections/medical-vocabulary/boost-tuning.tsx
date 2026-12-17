@@ -5,6 +5,7 @@ import { Input } from '@/components/input';
 import { SettingsUI } from '@/components/settings-ui';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
+import { logError } from '@/components/lib/log';
 
 interface BoostDefaults {
     weight: number;
@@ -69,7 +70,7 @@ export const BoostTuning = ({ weight, minp, onChange, onReset }: BoostTuningProp
     useEffect(() => {
         invoke<BoostDefaults>('get_phrase_boost_defaults')
             .then(setDefaults)
-            .catch((error) => console.error('Failed to load the phrase boost defaults:', error));
+            .catch((error) => logError('Failed to load the phrase boost defaults', error));
     }, []);
 
     return (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { logError } from '@/components/lib/log';
 
 interface Cached<T> {
     /** The command answered or failed (a failure counts as no value). */
@@ -28,7 +29,7 @@ export const cachedCommandHook = <T>(command: string, what: string) => {
                     answer = { value };
                 },
                 (e: unknown) => {
-                    console.error(`Failed to load the ${what}:`, e);
+                    logError(`Failed to load the ${what}`, e);
                     request = null;
                 }
             );

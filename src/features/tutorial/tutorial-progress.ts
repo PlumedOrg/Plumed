@@ -4,6 +4,7 @@ import type { HistoryEntry } from '@/features/home/history/hooks/use-history-sta
 import type { AppSettings } from '@/features/settings/settings.types';
 import { escapeRegExp } from '@/utils/escape-reg-exp';
 import { TUTORIAL_STEPS, TutorialStep } from './tutorial.data';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): the tutorial steps already done, in
 // order, plus whether the tutorial is finished, shared by the tutorial page
@@ -168,7 +169,7 @@ const loadCompleted = () => {
             completed = settings.tutorial_completed;
             notify();
         })
-        .catch((e: unknown) => console.error('Failed to load the tutorial state:', e));
+        .catch((e: unknown) => logError('Failed to load the tutorial state', e));
 };
 
 /**

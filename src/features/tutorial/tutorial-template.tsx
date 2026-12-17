@@ -6,6 +6,7 @@ import { useListOverlay } from '@/features/corrections/hooks/use-list-overlay';
 import { setEntryEnabled } from '@/features/corrections/overlay-list/overlay-list.helpers';
 import { useDebouncedInvoke } from '@/features/personalize/medical-rules/hooks/use-debounced-invoke';
 import { TEMPLATE_TRIGGER } from './tutorial.data';
+import { logError } from '@/components/lib/log';
 
 const EMPTY_PAGE: ListPage<TextTemplate> = { total: 0, entries: [] };
 
@@ -41,7 +42,7 @@ export const TutorialTemplate = ({ children }: { children: ReactNode }) => {
         invoke<ListOverlay<TextTemplate>>('get_text_template_overlay')
             .then((current) => saveOverlay(setEntryEnabled(current, bundled.key, true)))
             .then(setTurnedOn)
-            .catch((e: unknown) => console.error('Failed to turn on the tutorial template:', e));
+            .catch((e: unknown) => logError('Failed to turn on the tutorial template', e));
     }, [bundled, isOn, saveOverlay]);
 
     return (

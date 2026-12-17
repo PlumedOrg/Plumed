@@ -9,6 +9,7 @@ import type { AdminPolicy } from './admin-policy.helpers';
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (command: string) => invoke(command) }));
 vi.mock('@/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('@/components/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn() }));
 
 const POLICY = { hidden_pages: [], hidden_settings_tabs: [] } as unknown as AdminPolicy;
 
@@ -48,7 +49,6 @@ const renderGate = async () => {
 
 beforeEach(() => {
     vi.resetModules();
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
 afterEach(() => {

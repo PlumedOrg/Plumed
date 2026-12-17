@@ -3,9 +3,10 @@ import { Page } from '@/components/page';
 import { useTranslation } from '@/i18n';
 import { ModelDownloadProgress } from '../model-download-progress/model-download-progress';
 import { RunningModelDownload } from '../types';
+import { logError } from '@/components/lib/log';
 
 const cancel = (variant: string) => {
-    invoke('cancel_model_download', { variant }).catch((e) => console.error('Failed to cancel the download:', e));
+    invoke('cancel_model_download', { variant }).catch((e) => logError('Failed to cancel the download', e));
 };
 
 // Plumed fork (written with Claude Code): each running model download with its

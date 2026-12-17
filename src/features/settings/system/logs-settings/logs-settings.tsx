@@ -23,6 +23,7 @@ import { LogLevelWarning } from '@/features/log-level-warning/log-level-warning'
 import { revealLogFolder } from '@/utils/log-folder';
 import { useLogLines } from './hooks/use-log-lines';
 import { filterEntries, LEVEL_COLORS, LOG_LEVELS, LogLevel, shortTarget } from './logs.helpers';
+import { logError } from '@/components/lib/log';
 
 /** Distance from the bottom (px) under which the view keeps following new lines. */
 const FOLLOW_MARGIN = 40;
@@ -91,7 +92,7 @@ export const LogsSettings = () => {
         try {
             await revealLogFolder();
         } catch (e: unknown) {
-            console.error('Failed to open log folder:', e);
+            logError('Failed to open log folder', e);
             toast.error(t('Failed to open log folder'));
         }
     };

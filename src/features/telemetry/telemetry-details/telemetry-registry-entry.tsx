@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { useTranslation } from '@/i18n';
 import privacyPolicy from '../../../../PRIVACY_POLICY.md?raw';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): the usage statistics entry of the
 // "Registre des traitements", read from PRIVACY_POLICY.md (the only copy) so
@@ -38,7 +39,7 @@ const inline = (text: string): ReactNode[] =>
 const CONTROLLER = privacyPolicy.split('\n').find((line) => line.startsWith('Responsable du traitement'));
 const ITEMS = sectionItems(privacyPolicy, HEADING);
 if (ITEMS === null || ITEMS.length === 0) {
-    console.error(`PRIVACY_POLICY.md has no entry under "${HEADING}"`);
+    logError('PRIVACY_POLICY.md is missing a section', `no entry under "${HEADING}"`);
 }
 
 export const TelemetryRegistryEntry = () => {

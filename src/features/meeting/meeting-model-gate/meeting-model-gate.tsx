@@ -9,6 +9,7 @@ import { useModelDownloads } from '@/features/model/hooks/use-model-downloads';
 import { formatBytes } from '@/features/model/model.helpers';
 import { ModelDownloadFailure } from '@/features/model/model-download-failure/model-download-failure';
 import { ModelVariantStatus } from '@/features/model/types';
+import { logError } from '@/components/lib/log';
 
 const downloadMeetingModel = (variant: string) => invoke<ModelVariantStatus[]>('download_meeting_model', { variant });
 
@@ -26,7 +27,7 @@ export const MeetingModelGate = ({ children }: { children: ReactNode }) => {
     const readStatus = () => {
         invoke<ModelVariantStatus[]>('get_meeting_models_status')
             .then(setModels)
-            .catch((e) => console.error('Failed to read the meeting models:', e));
+            .catch((e) => logError('Failed to read the meeting models', e));
     };
 
     // read again whenever a download ends (the startup one included)

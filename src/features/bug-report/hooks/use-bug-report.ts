@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { BugReport } from '../bug-report.helpers';
+import { logError } from '@/components/lib/log';
 
 /**
  * Gathers the debug information each time `open` turns true (the connection
@@ -20,7 +21,7 @@ export const useBugReport = (open: boolean) => {
                 if (!cancelled) setReport(r);
             })
             .catch((e: unknown) => {
-                console.error('Failed to gather the debug information:', e);
+                logError('Failed to gather the debug information', e);
                 if (!cancelled) setFailed(true);
             });
         return () => {

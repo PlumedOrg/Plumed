@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Page } from '@/components/page';
 import { formatDuration } from '../meeting.helpers';
 import { MeetingBackup } from '../meeting.types';
+import { logError } from '@/components/lib/log';
 
 /** Asked once per launch, not each time Home is shown again. */
 let asked = false;
@@ -27,7 +28,7 @@ export const MeetingBackupPrompt = () => {
         asked = true;
         invoke<MeetingBackup | null>('meeting_backup_find')
             .then(setBackup)
-            .catch((e) => console.error('Failed to look for a meeting backup:', e));
+            .catch((e) => logError('Failed to look for a meeting backup', e));
     }, []);
 
     const resume = async () => {
@@ -44,7 +45,7 @@ export const MeetingBackupPrompt = () => {
     };
 
     const remove = async () => {
-        await invoke('meeting_backup_delete').catch((e) => console.error(e));
+        await invoke('meeting_backup_delete').catch((e) => logError('Failed to delete the meeting backup', e));
         setBackup(null);
     };
 

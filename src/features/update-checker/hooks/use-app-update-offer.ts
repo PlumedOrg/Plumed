@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): the update the last check found
 // (`app_update::pending_offer`), shared by the sidebar button, the version
@@ -32,7 +33,7 @@ const setOffer = (found: AppUpdateOffer | null) => {
 export const refreshAppUpdateOffer = () =>
     invoke<AppUpdateOffer | null>('get_app_update_offer')
         .then(setOffer)
-        .catch((e: unknown) => console.error('Failed to get the app update found:', e));
+        .catch((e: unknown) => logError('Failed to get the app update found', e));
 
 const subscribe = (listener: () => void) => {
     listeners.add(listener);

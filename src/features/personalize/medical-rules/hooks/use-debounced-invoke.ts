@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { logError } from '@/components/lib/log';
 
 const DEBOUNCE_MS = 250;
 
@@ -30,7 +31,7 @@ export const useDebouncedInvoke = <T>(
                         setResult(value);
                     }
                 })
-                .catch((error: unknown) => console.error(`${command} failed:`, error));
+                .catch((error: unknown) => logError(`${command} failed`, error));
         }, DEBOUNCE_MS);
         return () => {
             cancelled = true;

@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { Button } from '@/components/button';
 import { TelemetryRegistryEntry } from './telemetry-registry-entry';
+import { logError } from '@/components/lib/log';
 
 interface DetailsSectionProps {
     title: string;
@@ -35,7 +36,7 @@ export const TelemetryDetails = () => {
             setPreview(await invoke<string>('get_telemetry_preview'));
         } catch (e) {
             toast.error(t('Failed to build the usage statistics preview'));
-            console.error(e);
+            logError('Failed to build the usage statistics preview', e);
         }
     };
 

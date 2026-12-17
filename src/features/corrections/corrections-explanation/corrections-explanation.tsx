@@ -23,6 +23,7 @@ import {
 import { HistorySteps } from '@/features/home/history/history-steps/history-steps';
 import { EXAMPLE_STEPS } from './example-steps';
 import { PipelineStep, Step, StepAction, StepStatus } from './pipeline-step/pipeline-step';
+import { logError } from '@/components/lib/log';
 
 interface CorrectionsExplanationProps {
     onOpen: (target: CorrectionsTarget) => void;
@@ -45,10 +46,10 @@ export const CorrectionsExplanation = ({ onOpen }: CorrectionsExplanationProps) 
     useEffect(() => {
         invoke<string[]>('get_dictionary')
             .then((words) => setDictionaryCount(words.length))
-            .catch((error: unknown) => console.error('Failed to load the personal dictionary:', error));
+            .catch((error: unknown) => logError('Failed to load the personal dictionary', error));
         invoke<number>('get_enabled_text_template_count')
             .then(setTemplateCount)
-            .catch((error: unknown) => console.error('get_enabled_text_template_count failed:', error));
+            .catch((error: unknown) => logError('get_enabled_text_template_count failed', error));
     }, []);
 
     if (isLoading) {

@@ -11,6 +11,7 @@ import { useModelDownload } from '../hooks/use-model-download';
 import { ModelDownloadFailure } from '../model-download-failure/model-download-failure';
 import { formatBytes, sourceLabel } from '../model.helpers';
 import { ModelStatus, ModelVariantStatus } from '../types';
+import { logError } from '@/components/lib/log';
 
 interface ModelChooserProps {
     status: ModelStatus;
@@ -89,7 +90,7 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
         download.reset();
         invoke<ModelStatus>('get_model_status')
             .then(onStatus)
-            .catch((e) => console.error('Failed to read the model status:', e));
+            .catch((e) => logError('Failed to read the model status', e));
     };
 
     const stateLabel = (v: ModelVariantStatus): string => {

@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { RulesFailure } from '../rules-offline-actions/rules-offline-actions';
 import { medicalDataCheckErrorMessage } from '../medical-data.helpers';
+import { logError } from '@/components/lib/log';
 
 interface CheckFailureBodyProps {
     error: string;
@@ -38,7 +39,7 @@ export const MedicalDataCheckFailureNotice = () => {
                         });
                     }
                 })
-                .catch((e) => console.error('Failed to read the medical rules check result:', e));
+                .catch((e) => logError('Failed to read the medical rules check result', e));
         };
         show();
         const unlisten = listen('medical-data-check-failed', show);

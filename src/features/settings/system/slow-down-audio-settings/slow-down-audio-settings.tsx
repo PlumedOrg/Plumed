@@ -9,7 +9,7 @@ import { useTranslation } from '@/i18n';
 import { formatPercent } from '@/utils/format-percent';
 import { AppSettings } from '@/features/settings/settings.types';
 import { useSettingDefaults } from '@/features/settings/hooks/use-setting-defaults';
-
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): playback speed of the audio before
 // transcription, for fast speakers. 100% leaves it alone.
@@ -21,7 +21,7 @@ export const SlowDownAudioSettings = () => {
     useEffect(() => {
         invoke<AppSettings>('get_all_settings')
             .then((settings) => setPercent(settings.audio_speed_percent))
-            .catch((e: unknown) => console.error('Failed to load the audio speed:', e));
+            .catch((e: unknown) => logError('Failed to load the audio speed', e));
     }, []);
 
     const save = (value: number) => {

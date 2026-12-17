@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): whether a meeting recording runs or
 // is still being transcribed (`MeetingState::is_running`), shared by the
@@ -22,7 +23,7 @@ const subscribe = (listener: () => void) => {
         started = true;
         invoke<boolean>('meeting_is_running')
             .then(setMeetingRunning)
-            .catch((e: unknown) => console.error('Failed to read whether a meeting runs:', e));
+            .catch((e: unknown) => logError('Failed to read whether a meeting runs', e));
         void listen('meeting-running', () => setMeetingRunning(true));
         void listen('meeting-idle', () => setMeetingRunning(false));
     }

@@ -15,6 +15,7 @@ import { formatPercent } from '@/utils/format-percent';
 import { useAppUpdate } from '../hooks/use-app-update';
 import { useAppUpdateOffer } from '../hooks/use-app-update-offer';
 import { useIsPacmanManaged } from '../hooks/use-is-pacman-managed';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): offers an app update found by a
 // check (startup, daily, channel change) with the release notes of every
@@ -41,9 +42,9 @@ export const AppUpdateDialog = () => {
     useEffect(() => {
         getVersion()
             .then(setCurrentVersion)
-            .catch((e: unknown) => console.error('Failed to read the app version:', e));
+            .catch((e: unknown) => logError('Failed to read the app version', e));
         wizardDue ??= isStartupWizardDue().catch((e: unknown) => {
-            console.error('Failed to check the startup questions:', e);
+            logError('Failed to check the startup questions', e);
             return true;
         });
         void wizardDue.then((due) => setAllowed(!due));
@@ -63,7 +64,7 @@ export const AppUpdateDialog = () => {
         setClosed(offer.version);
         invoke('skip_app_update_version', { version: offer.version }).catch((e: unknown) => {
             toast.error(t('Failed to save the update setting'));
-            console.error(e);
+            logError('Failed to save the update setting', e);
         });
     };
 

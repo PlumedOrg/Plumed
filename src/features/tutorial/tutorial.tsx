@@ -19,6 +19,7 @@ import {
 } from './tutorial-progress';
 import { TutorialTemplate } from './tutorial-template';
 import { useTutorialDictations } from './hooks/use-tutorial-dictations';
+import { logError } from '@/components/lib/log';
 
 interface SectionProps {
     title: string;
@@ -301,7 +302,7 @@ export const Tutorial = () => {
     useTutorialDictations();
 
     useEffect(() => {
-        invoke('mark_tutorial_opened').catch((e) => console.error('Failed to mark the tutorial as opened:', e));
+        invoke('mark_tutorial_opened').catch((e) => logError('Failed to mark the tutorial as opened', e));
     }, []);
 
     const allDone = current === undefined;
@@ -309,7 +310,7 @@ export const Tutorial = () => {
         if (allDone && completed === false) {
             setTutorialCompleted(true).catch((e: unknown) => {
                 toast.error(t('Failed to save the tutorial state'));
-                console.error(e);
+                logError('Failed to save the tutorial state', e);
             });
         }
     }, [allDone, completed, t]);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ModelStatus } from '../types';
+import { logError } from '@/components/lib/log';
 
 /** The backend's "the installed or active model changed" event. */
 export const MODEL_STATUS_CHANGED_EVENT = 'model-status-changed';
@@ -14,7 +15,7 @@ export const useModelStatus = () => {
     const refresh = useCallback(() => {
         invoke<ModelStatus>('get_model_status')
             .then(setStatus)
-            .catch((e) => console.error('Failed to read the model status:', e));
+            .catch((e) => logError('Failed to read the model status', e));
     }, []);
 
     useEffect(() => {

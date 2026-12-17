@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { GrammarRules } from '../grammar-tab.types';
+import { logError } from '@/components/lib/log';
 
 const EMPTY: GrammarRules = { grammalecte_version: '', rules: [] };
 
@@ -14,7 +15,7 @@ export const useGrammarRules = () => {
     const reload = useCallback(() => {
         invoke<GrammarRules>('get_grammar_rules')
             .then(setData)
-            .catch((error: unknown) => console.error('get_grammar_rules failed:', error));
+            .catch((error: unknown) => logError('get_grammar_rules failed', error));
     }, []);
 
     useEffect(reload, [reload]);

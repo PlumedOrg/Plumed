@@ -21,6 +21,7 @@ import {
     medicalDataVersionLabel,
 } from '../medical-data.helpers';
 import { MedicalDataChange, MedicalDataOffer, MedicalDataSetKind } from '../types';
+import { logError } from '@/components/lib/log';
 
 const SET_KINDS: MedicalDataSetKind[] = ['medical', 'dictation'];
 
@@ -56,7 +57,7 @@ export const MedicalDataSettings = () => {
             await invoke('set_medical_data_update_check', { enabled });
         } catch (e) {
             toast.error(t('Failed to save the medical rules update setting'));
-            console.error(e);
+            logError('Failed to save the medical rules update setting', e);
         }
         refresh();
     };

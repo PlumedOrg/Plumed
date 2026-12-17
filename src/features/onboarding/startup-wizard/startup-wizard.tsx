@@ -18,6 +18,7 @@ import { MedicalDataStep } from './steps/medical-data-step';
 import { ModelStep } from './steps/model-step';
 import { TelemetryStep } from './steps/telemetry-step';
 import { UpdateChannelStep } from './steps/update-channel-step';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): every first launch question in one
 // dialog, one step per unanswered question, sliding sideways. A step shows only
@@ -51,7 +52,7 @@ export const StartupWizard = () => {
                     void navigate({ to: '/tutorial' });
                 }
             })
-            .catch((e) => console.error('Failed to check the tutorial:', e));
+            .catch((e) => logError('Failed to check the tutorial', e));
     }, [navigate]);
 
     useEffect(() => {
@@ -65,7 +66,7 @@ export const StartupWizard = () => {
                     openTutorialFirstTime();
                 }
             })
-            .catch((e) => console.error('Failed to check the startup questions:', e));
+            .catch((e) => logError('Failed to check the startup questions', e));
     }, [openTutorialFirstTime]);
 
     // Recording without a model reopens the wizard on the model step.
@@ -161,10 +162,7 @@ export const StartupWizard = () => {
                 downloads={downloads}
                 hidden={open}
                 failure={
-                    downloadOpen &&
-                    !download.running &&
-                    download.error != null &&
-                    downloadVariant.current !== null ? (
+                    downloadOpen && !download.running && download.error != null && downloadVariant.current !== null ? (
                         <DownloadFailure
                             error={download.error}
                             variant={downloadVariant.current}

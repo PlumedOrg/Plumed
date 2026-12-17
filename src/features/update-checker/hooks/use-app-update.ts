@@ -4,6 +4,7 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { toast } from 'react-toastify';
 import { AppUpdateFailure } from '../app-update-failure/app-update-failure';
 import { AppUpdateOffer, refreshAppUpdateOffer } from './use-app-update-offer';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): checking for and installing an app
 // update (the work runs in Rust, `src-tauri/src/app_update.rs`), shared by the
@@ -37,7 +38,7 @@ export const useAppUpdate = () => {
             }
             return found;
         } catch (e) {
-            console.error('Failed to check for updates:', e);
+            logError('Failed to check for updates', e);
             return false;
         } finally {
             setIsChecking(false);
@@ -54,10 +55,10 @@ export const useAppUpdate = () => {
             try {
                 await relaunch();
             } catch (e) {
-                console.error('Failed to relaunch after install:', e);
+                logError('Failed to relaunch after install', e);
             }
         } catch (e) {
-            console.error('Failed to install update:', e);
+            logError('Failed to install update', e);
             toast.error(createElement(AppUpdateFailure, { detail: String(e) }), { autoClose: false });
         } finally {
             setIsInstalling(false);

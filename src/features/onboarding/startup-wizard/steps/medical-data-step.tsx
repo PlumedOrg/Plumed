@@ -5,6 +5,7 @@ import { Page } from '@/components/page';
 import { useTranslation } from '@/i18n';
 import { WizardStep } from '../wizard-step/wizard-step';
 import { StepProps } from './step.types';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): asks once whether Plumed may look
 // for medical rules updates at each start, then daily. No check, so no network call, is
@@ -17,7 +18,7 @@ export const MedicalDataStep = ({ onNext }: StepProps) => {
             await invoke('set_medical_data_update_check', { enabled });
         } catch (e) {
             toast.error(t('Failed to save the medical rules update setting'));
-            console.error(e);
+            logError('Failed to save the medical rules update setting', e);
             return;
         }
         onNext();

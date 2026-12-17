@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { AppSettings, AppUpdateChannel } from '@/features/settings/settings.types';
 import { useTranslation } from '@/i18n';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): the app update channel, shared by
 // the sidebar update button and Settings > Online. The backend announces each
@@ -16,7 +17,7 @@ export const useAppUpdateChannel = () => {
     useEffect(() => {
         invoke<AppSettings>('get_all_settings')
             .then((settings) => setChannel(settings.app_update_channel))
-            .catch((e) => console.error('Failed to load the update channel:', e));
+            .catch((e) => logError('Failed to load the update channel', e));
         const unlisten = listen<AppUpdateChannel>('app-update-channel', (event) => setChannel(event.payload));
         return () => {
             void unlisten.then((fn) => fn());

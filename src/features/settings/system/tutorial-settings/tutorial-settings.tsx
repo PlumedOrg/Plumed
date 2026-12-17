@@ -5,6 +5,7 @@ import { Typography } from '@/components/typography';
 import { Switch } from '@/components/switch';
 import { useTranslation } from '@/i18n';
 import { setTutorialCompleted, useTutorialProgress } from '@/features/tutorial/tutorial-progress';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): the Tutorial leaves the sidebar once
 // finished; this switch brings it back (its progress is kept, "Start over" is
@@ -16,7 +17,7 @@ export const TutorialSettings = () => {
     const onChange = (shown: boolean) => {
         setTutorialCompleted(!shown).catch((e: unknown) => {
             toast.error(t('Failed to save the tutorial state'));
-            console.error(e);
+            logError('Failed to save the tutorial state', e);
         });
     };
 

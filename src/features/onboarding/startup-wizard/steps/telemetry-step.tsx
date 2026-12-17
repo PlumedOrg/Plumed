@@ -6,6 +6,7 @@ import { useTranslation } from '@/i18n';
 import { TelemetryDetails } from '@/features/telemetry/telemetry-details/telemetry-details';
 import { WizardStep } from '../wizard-step/wizard-step';
 import { StepProps } from './step.types';
+import { logError } from '@/components/lib/log';
 
 interface TelemetryStepProps extends StepProps {
     /** The third ask also offers "Never ask again". */
@@ -23,7 +24,7 @@ export const TelemetryStep = ({ onNext, offerNeverAgain }: TelemetryStepProps) =
             await invoke(command, args);
         } catch (e) {
             toast.error(t('Failed to save the usage statistics setting'));
-            console.error(e);
+            logError('Failed to save the usage statistics setting', e);
             return;
         }
         onNext();

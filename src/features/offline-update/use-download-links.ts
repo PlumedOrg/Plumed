@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { logError } from '@/components/lib/log';
 
 /** A backend command giving download links, for example `get_model_download_links` for one variant. */
 export interface LinksRequest {
@@ -23,7 +24,7 @@ export const useDownloadLinks = (requests: LinksRequest[]): string[] => {
                     setLinks(lists.flat());
                 }
             })
-            .catch((e: unknown) => console.error('Failed to get the download links:', e));
+            .catch((e: unknown) => logError('Failed to get the download links', e));
         return () => {
             live = false;
         };

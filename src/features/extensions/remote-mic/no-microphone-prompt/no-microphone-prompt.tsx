@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Page } from '@/components/page';
 import { WarningNote } from '@/components/warning-note';
 import { useTranslation } from '@/i18n';
+import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): when no microphone is found, the
 // Accueil and Réunion pages offer the phone as microphone, once per version
@@ -26,7 +27,7 @@ export const NoMicrophonePrompt = ({ onUsePhone }: { onUsePhone: () => void }) =
             await invoke('answer_remote_mic_prompt', { enable: false });
         } catch (e) {
             toast.error(t('Failed to save the PhoneMic setting'));
-            console.error(e);
+            logError('Failed to save the PhoneMic setting', e);
             return;
         }
         if (usePhone) {
