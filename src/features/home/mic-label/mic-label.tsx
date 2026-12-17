@@ -15,7 +15,7 @@ export const MicLabel = () => {
     return (
         <Typography.Paragraph className="text-xs absolute top-2 right-2 text-muted-foreground">
             {t('Recording with ')}
-            <span className="text-sky-400">{selectedMic.label}</span>
+            <span className="text-highlight-400">{selectedMic.label}</span>
         </Typography.Paragraph>
     );
 };

@@ -3,7 +3,7 @@ use tauri::{AppHandle, Manager};
 
 use super::helpers::{
     blank_cancel_inside_record, migrate_audio_speed_default, migrate_cancel_shortcut_default,
-    migrate_legacy_paste_method, normalize_result_panel_mode,
+    migrate_legacy_paste_method, normalize_result_panel_mode, normalize_theme,
 };
 use super::types::AppSettings;
 
@@ -26,6 +26,7 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
             let mut settings = parse_settings(&content);
             settings.result_panel_mode =
                 normalize_result_panel_mode(&settings.result_panel_mode).to_string();
+            settings.theme = normalize_theme(&settings.theme).to_string();
             // Plumed fork: the administrator's policy wins over the file.
             crate::admin::policy::current().enforce(&mut settings);
             settings
@@ -113,5 +114,29 @@ mod tests {
 
         assert_eq!(settings.paste_method, PasteMethod::Direct);
         assert!(settings.auto_insert);
+    }
+
+    #[test]
+    fn missing_theme_defaults_to_dark() {
+        let settings = parse_settings(r#"{"sound_volume":42}"#);
+
+        assert_eq!(settings.theme, "dark");
+        assert_eq!(settings.sound_volume, 42);
+    }
+
+    #[test]
+    fn unknown_theme_keeps_other_settings() {
+        let settings = parse_settings(r#"{"theme":"purple","sound_volume":42}"#);
+
+        assert_eq!(settings.sound_volume, 42);
+    }
+
+    #[test]
+    fn should_load_an_old_settings_file_when_it_has_the_removed_auto_enter_field() {
+        let content = r#"{"auto_enter_after_wake_word":true,"sound_volume":42}"#;
+
+        let settings = parse_settings(content);
+
+        assert_eq!(settings.sound_volume, 42);
     }
 }

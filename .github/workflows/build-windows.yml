@@ -97,6 +97,11 @@ jobs:
                   retention-days: 1
                   if-no-files-found: error
 
+            - name: Wait for the artifact to be published
+              if: ${{ inputs.dry == false && env.HAS_SIGNPATH == 'true' }}
+              run: Start-Sleep -Seconds 60
+              shell: pwsh
+
             - name: SignPath Sign
               if: ${{ inputs.dry == false && env.HAS_SIGNPATH == 'true' }}
               uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
@@ -107,6 +112,7 @@ jobs:
                   signing-policy-slug: '${{ secrets.SIGNPATH_POLICY_SLUG }}'
                   github-artifact-id: '${{ steps.upload-unsigned-artifact.outputs.artifact-id }}'
                   wait-for-completion: true
+                  wait-for-completion-timeout-in-seconds: 1800
                   output-artifact-directory: 'signed_artifacts'
 
             - name: Use unsigned installers (no SignPath)

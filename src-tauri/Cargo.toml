@@ -46,17 +46,17 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "multipart", "json"] }
 text2num = "2.6.2"
 uuid = { version = "1", features = ["v4", "v5"] }
-tauri-plugin-dialog = "~2.6"
+tauri-plugin-dialog = "~2.9"
 chrono = { version = "0.4", features = ["clock", "serde"] }
 tauri-plugin-store = "2"
 tauri-plugin-log = "2"
 unicode-normalization = "0.1"
 strsim = "0.11"
-qrcode = "0.14"
+qrcode = "0.15"
 # Default features: the aws-lc-rs provider with post-quantum X25519MLKEM768
 # preferred (see utils::http::install_tls_provider). No ring: it has no ML-KEM.
 rustls = "0.23"
-base64 = "0.22"
+base64 = "0.23"
 rubato = "3.0.0"
 # Plumed fork: remote microphone over the Plumed relay (HTTPS long-poll + E2E crypto).
 ring = "0.17"
@@ -90,7 +90,7 @@ tauri-plugin-updater = { version = "2", default-features = false, features = ["r
 tauri-plugin-process = "2"
 parking_lot = "0.12"
 
-# rdev (fufesou fork): keyboard capture on Linux X11, F13-F20 key support.
+# rdev (fufesou fork): keyboard capture on Linux X11, F13-F24 key support.
 [target.'cfg(target_os = "linux")'.dependencies]
 rdev = { git = "https://github.com/fufesou/rdev" }
 # Direct `/dev/uinput` virtual keyboard for Wayland keystroke injection.
@@ -102,17 +102,18 @@ input-linux = "0.7"
 # does not carry a hard DT_NEEDED. Lets the .deb install on systems
 # without libgtk-layer-shell0 (Ubuntu/GNOME) and falls back to the
 # native Tauri overlay positioning.
-libloading = "0.8"
+libloading = "0.9"
 # gtk + glib: needed to convert tauri::WebviewWindow::gtk_window() into
 # a raw *mut GtkWindow pointer passed to the dlopen'd symbols. These
 # crates are already transitively present via tauri.
-gtk = "0.18"
-glib = "0.18"
+gtk = "0.19"
+glib = "0.22"
 # Rust binding to libxkbcommon, used to compile a keymap for the active
 # layout and build a char -> (evdev_keycode, needs_shift) table for the
 # Direct paste mode. libxkbcommon is ubiquitous on Wayland systems so
 # no extra packaging dependency is required.
 xkbcommon = "0.9"
+webkit2gtk-sys = "3.0"
 
 # Core Foundation for macOS keyboard layout handling (AZERTY/QWERTY conversion)
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -131,13 +132,17 @@ objc2-foundation = "0.3"
 # SpeechMike buttons (src/speechmike/), Windows native HID backend only.
 hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
 # windows (not windows-sys): COM interface wrappers for the WASAPI endpoint
-# volume. Already resolved to 0.61.3 transitively through Tauri.
-windows = { version = "0.61", features = [
+# volume. Already resolved to 0.62.2 transitively through Tauri.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
+    "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
     "Win32_System_Variant",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 windows-sys = { version = "0.61", features = [
     "Win32_UI_Input_KeyboardAndMouse",

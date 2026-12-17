@@ -16,6 +16,7 @@ import {
     DialogTitle,
 } from '@/components/dialog';
 import { DictionaryCounter } from '../dictionary-counter/dictionary-counter';
+import { logError } from '@/components/lib/log';
 
 interface DictionaryPanelHeaderProps {
     wordCount: number;
@@ -54,6 +55,7 @@ export const DictionaryPanelHeader = ({ wordCount, onWordsChanged, onClear }: Di
                 autoClose: 2000,
             });
         } catch (error) {
+            logError('Failed to export dictionary', error);
             toast.error(t('Failed to export dictionary') + ' : ' + error);
         }
     };
@@ -126,7 +128,7 @@ export const DictionaryPanelHeader = ({ wordCount, onWordsChanged, onClear }: Di
                     size="sm"
                     disabled={wordCount === 0}
                     onClick={() => setClearDialogOpen(true)}
-                    className="text-red-400 hover:text-red-300"
+                    className="text-destructive"
                     data-testid="custom-dictionary-clear-button"
                 >
                     <Trash2 />

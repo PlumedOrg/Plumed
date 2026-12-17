@@ -39,7 +39,7 @@ use audio::preload_engine;
 use audio::types::AudioState;
 use commands::*;
 use dictionary::Dictionary;
-use log::{error, info, warn};
+use log::{debug, error, info, warn};
 use model::Model;
 use overlay::tray::setup_tray;
 use std::str::FromStr;
@@ -69,7 +69,24 @@ pub(crate) fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+fn exit_on_setup_error<F>(
+    setup: F,
+) -> impl FnOnce(&mut tauri::App) -> Result<(), Box<dyn std::error::Error>> + Send + 'static
+where
+    F: FnOnce(&mut tauri::App) -> Result<(), Box<dyn std::error::Error>> + Send + 'static,
+{
+    move |app| match setup(app) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            error!("Fatal: failed to start Murmure: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 pub fn run() {
+    crate::utils::panic_hook::install();
+
     if !utils::http::install_tls_provider() {
         log::warn!("Rustls crypto provider was already installed");
     }
@@ -111,6 +128,7 @@ pub fn run() {
                 .level_for("hyper_util", log::LevelFilter::Info)
                 .level_for("tauri_plugin_updater", log::LevelFilter::Info)
                 .level_for("arboard", log::LevelFilter::Info)
+                .filter(|metadata| metadata.level() <= log::max_level())
                 .build(),
         )
         .plugin(tauri_plugin_store::Builder::new().build())
@@ -125,7 +143,7 @@ pub fn run() {
                     strategy,
                 })) => match cli::import::execute_import(app, &file_path, &strategy) {
                     Ok(msg) => {
-                        info!("CLI import (hot-reload): {}", msg);
+                        debug!("CLI import (hot-reload): {}", msg);
                         cli::import::apply_hot_reload_side_effects(app);
                     }
                     Err(msg) => {
@@ -133,7 +151,7 @@ pub fn run() {
                     }
                 },
                 Ok(Some(cmd)) => {
-                    info!("CLI dispatch (hot): {:?}", cmd);
+                    debug!("CLI dispatch (hot): {:?}", cmd);
                     crate::shortcuts::cli_dispatch::dispatch(app, &cmd);
                 }
                 Ok(None) => {
@@ -152,7 +170,7 @@ pub fn run() {
         }));
     }
 
-    builder
+    let app = match builder
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .arg("--autostart")
@@ -162,7 +180,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_process::init())
         .device_event_filter(DeviceEventFilter::Never)
-        .setup(|app| {
+        .setup(exit_on_setup_error(|app| {
             // The folder's mode guards every file inside, whatever its own
             match app.path().app_data_dir() {
                 Ok(dir) => {
@@ -176,7 +194,7 @@ pub fn run() {
             let start_hidden =
                 std::env::args().any(|arg| arg == "--autostart" || arg == "--hidden");
             if start_hidden {
-                info!("Starting minimized to tray (--autostart or --hidden)");
+                debug!("Starting minimized to tray (--autostart or --hidden)");
                 if let Some(main_window) = app.get_webview_window("main") {
                     let _ = main_window.hide();
                 }
@@ -246,6 +264,7 @@ pub fn run() {
             }
 
             let mut s = settings::load_settings(app.handle());
+            crate::utils::window_theme::apply_main_window_theme(app.handle(), &s.theme);
 
             #[cfg(target_os = "macos")]
             {
@@ -277,6 +296,16 @@ pub fn run() {
             }
             // Plumed fork: the administrator may forbid debug logs, `-v` included.
             log::set_max_level(admin::policy::current().cap_log_level(log::max_level()));
+
+            let session = crate::utils::platform::get_linux_session_type()
+                .map_or("n/a", |session| session.as_str());
+            info!(
+                "Murmure {} started on {} {} (session: {})",
+                app.package_info().version,
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                session
+            );
 
             // `--no-dictionary` and `--dictionary-file` only apply to `transcribe`.
             // They leave the stored dictionary untouched, skipping the migration.
@@ -414,9 +443,9 @@ pub fn run() {
 
                 // Plumed fork: without a downloaded model the rest still runs.
                 match preload_engine(&startup_handle) {
-                    Ok(_) => info!("Transcription engine initialized and ready"),
+                    Ok(_) => debug!("Transcription engine initialized and ready"),
                     Err(e) => {
-                        info!("Transcription engine will be loaded on first use: {}", e);
+                        warn!("Transcription engine will be loaded on first use: {}", e);
                         crate::model::manager::check_after_load_failure(&startup_handle);
                     }
                 }
@@ -445,14 +474,14 @@ pub fn run() {
             }
 
             if !start_hidden {
-                info!("Showing main window (manual launch)");
+                debug!("Showing main window (manual launch)");
                 show_main_window(app.handle());
             }
 
             // Cold-start CLI dispatch: apply the command after init so
             // the audio pipeline is ready.
             if let Some(cmd) = pending_cli_action {
-                info!("CLI dispatch (cold start): {:?}", cmd);
+                debug!("CLI dispatch (cold start): {:?}", cmd);
                 let app_handle = app.handle().clone();
                 std::thread::spawn(move || {
                     crate::shortcuts::cli_dispatch::dispatch(&app_handle, &cmd);
@@ -460,7 +489,7 @@ pub fn run() {
             }
 
             Ok(())
-        })
+        }))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
@@ -599,6 +628,7 @@ pub fn run() {
             install_medical_data_files,
             get_rules_download_links,
             set_log_level,
+            set_theme,
             set_keep_recordings,
             set_remove_hesitations,
             set_block_cli_import,
@@ -649,27 +679,35 @@ pub fn run() {
             hide_overlay_if_idle
         ])
         .build(tauri::generate_context!())
-        .expect("error while building tauri application")
-        .run(|app_handle, event| {
-            // macOS: closing the window only hides it (see the
-            // CloseRequested handler above). AppKit asks the delegate what
-            // to do when the Dock icon is clicked with no visible window;
-            // without this the click is a no-op and the only way back to
-            // the UI is the tray menu or a full restart.
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = event {
-                show_main_window(app_handle);
-            }
+    {
+        Ok(app) => app,
+        Err(e) => {
+            eprintln!("Fatal: failed to start Murmure: {}", e);
+            error!("Fatal: failed to start Murmure: {}", e);
+            std::process::exit(1);
+        }
+    };
 
-            // Explicit UI_DEV_DESTROY on exit, otherwise the device
-            // lingers under /proc/bus/input/devices until the kernel
-            // reaps us.
-            if matches!(event, tauri::RunEvent::Exit) {
-                #[cfg(target_os = "linux")]
-                crate::utils::wayland_inject::shutdown();
-                crate::utils::enigo_session::shutdown(app_handle);
-                audio::output_volume::restore_pending(app_handle);
-                retention::on_exit(app_handle);
-            }
-        });
+    app.run(|app_handle, event| {
+        // macOS: closing the window only hides it (see the
+        // CloseRequested handler above). AppKit asks the delegate what
+        // to do when the Dock icon is clicked with no visible window;
+        // without this the click is a no-op and the only way back to
+        // the UI is the tray menu or a full restart.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event {
+            show_main_window(app_handle);
+        }
+
+        // Explicit UI_DEV_DESTROY on exit, otherwise the device
+        // lingers under /proc/bus/input/devices until the kernel
+        // reaps us.
+        if matches!(event, tauri::RunEvent::Exit) {
+            #[cfg(target_os = "linux")]
+            crate::utils::wayland_inject::shutdown();
+            crate::utils::enigo_session::shutdown(app_handle);
+            audio::output_volume::restore_pending(app_handle);
+            retention::on_exit(app_handle);
+        }
+    });
 }

@@ -1,5 +1,7 @@
 import { motion } from 'framer-motion';
-import { Heart, Github, Star, ExternalLink as ExternalLinkIcon } from 'lucide-react';
+import { Heart, Star, ExternalLink as ExternalLinkIcon } from 'lucide-react';
+import { GithubIcon } from '@/components/github-icon';
+
 import { ExternalLink } from '@/components/external-link';
 import { useTranslation } from '@/i18n';
 import appIcon from '@/assets/app-icon.png';
@@ -73,7 +75,7 @@ const SUPPORT_LINKS = [
         descriptionKey: 'Sponsor the development directly on GitHub.',
         href: 'https://github.com/sponsors/Kieirra',
         ariaLabel: 'Sponsor Murmure on GitHub',
-        icon: Github,
+        icon: GithubIcon,
         ctaIcon: Heart,
         ctaKey: 'Support',
         gradient: 'from-purple-500 via-violet-500 to-indigo-500',

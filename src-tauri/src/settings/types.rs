@@ -19,10 +19,10 @@ pub struct AppSettings {
     pub last_transcript_shortcut: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dictionary: Vec<String>,
-    pub record_mode: String,      // "push_to_talk" | "toggle_to_talk"
-    pub overlay_mode: String,     // "hidden" | "recording" | "always"
+    pub record_mode: String, // "hold_or_toggle" | "push_to_talk" | "toggle_to_talk"
+    pub overlay_mode: String, // "hidden" | "recording" | "always"
     pub overlay_position: String, // "top" | "bottom"
-    pub copy_to_clipboard: bool,  // Keeps transcription in clipboard after recording finishes
+    pub copy_to_clipboard: bool, // Keeps transcription in clipboard after recording finishes
     pub paste_method: PasteMethod,
     pub auto_insert: bool,
     pub persist_history: bool, // Persists last 5 transcriptions to disk
@@ -137,6 +137,7 @@ pub struct AppSettings {
     pub local_api_enabled: bool,
     pub local_api_port: u16,
     pub local_api_token: String,
+    pub theme: String,
 }
 
 /// Plumed: new installs type the text (Direct), which needs no clipboard and
@@ -161,19 +162,19 @@ impl Default for AppSettings {
             record_shortcut: "ctrl+space".to_string(),
             last_transcript_shortcut: "ctrl+shift+space".to_string(),
             dictionary: Vec::new(),
-            // Wayland CLI mode binds shortcuts at the OS level, so Murmure receives no key-release events. Push-to-talk is impossible.
+            // Wayland CLI mode binds shortcuts at the OS level, so Murmure receives no key-release events. Push-to-talk and the hybrid mode are impossible.
             record_mode: {
                 #[cfg(target_os = "linux")]
                 {
                     if crate::utils::platform::is_wayland_session() {
                         "toggle_to_talk".to_string()
                     } else {
-                        "push_to_talk".to_string()
+                        "hold_or_toggle".to_string()
                     }
                 }
                 #[cfg(not(target_os = "linux"))]
                 {
-                    "push_to_talk".to_string()
+                    "hold_or_toggle".to_string()
                 }
             },
             // gtk-layer-shell handles focus/positioning only on wlr-layer-shell
@@ -183,7 +184,8 @@ impl Default for AppSettings {
                 #[cfg(target_os = "linux")]
                 {
                     if crate::utils::platform::is_wayland_session()
-                        && !crate::utils::platform::is_portal_reliable_desktop()
+                        && (!crate::utils::platform::is_portal_reliable_desktop()
+                            || !crate::overlay::layer_shell::is_available())
                     {
                         "hidden".to_string()
                     } else {
@@ -262,6 +264,7 @@ impl Default for AppSettings {
             local_api_enabled: false,
             local_api_port: 4800,
             local_api_token: String::new(),
+            theme: "dark".to_string(),
         }
     }
 }
@@ -286,8 +289,10 @@ mod tests {
 
     #[test]
     fn empty_shortcut_survives_serde_round_trip() {
-        let mut settings = AppSettings::default();
-        settings.record_shortcut = String::new();
+        let settings = AppSettings {
+            record_shortcut: String::new(),
+            ..Default::default()
+        };
 
         let json = serde_json::to_string(&settings).unwrap();
         let parsed: AppSettings = serde_json::from_str(&json).unwrap();

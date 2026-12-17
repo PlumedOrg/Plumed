@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use log::info;
+use log::debug;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::types::{ImportStrategy, MurmureExportData};
@@ -112,6 +112,9 @@ pub fn import_content(
             current.result_panel_mode =
                 crate::settings::normalize_result_panel_mode(&s.result_panel_mode).to_string();
             current.result_panel_duration_secs = s.result_panel_duration_secs;
+            if let Some(ref theme) = s.theme {
+                current.theme = crate::settings::normalize_theme(theme).to_string();
+            }
             imported_categories.push("settings");
         }
 
@@ -269,6 +272,8 @@ pub fn apply_hot_reload_side_effects(app: &AppHandle) {
         log::set_max_level(level);
     }
 
+    crate::utils::window_theme::apply_main_window_theme(app, &settings.theme);
+
     match crate::dictionary::store::load(app) {
         Ok(dict) => {
             let dictionary_state = app.state::<Dictionary>();
@@ -276,13 +281,13 @@ pub fn apply_hot_reload_side_effects(app: &AppHandle) {
             let _ = app.emit("dictionary:updated", ());
         }
         Err(e) => {
-            log::error!("Failed to reload dictionary after CLI import: {}", e);
+            log::warn!("Failed to reload dictionary after CLI import: {}", e);
         }
     }
 
     let _ = app.emit("config-imported", ());
 
-    info!("Hot-reload side effects applied after CLI import");
+    debug!("Hot-reload side effects applied after CLI import");
 }
 
 #[cfg(test)]

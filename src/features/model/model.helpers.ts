@@ -3,8 +3,7 @@ import { formatData } from '@/features/home/statistics/statistics.helpers';
 import { ModelDownloadError, ModelDownloadProgress, ModelSource, ModelStatus, OfflineInstallError } from './types';
 import { formatPercent } from '@/utils/format-percent';
 import { isKindError } from '@/utils/is-kind-error';
-
-type Translate = (key: string, options?: Record<string, string>) => string;
+import type { Translate } from '@/i18n/translate';
 
 /** No model to transcribe with: the download dialog must open. */
 export const isModelMissing = (status: ModelStatus): boolean => status.active == null && !status.dev && !status.admin;

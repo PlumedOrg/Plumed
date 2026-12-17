@@ -1,6 +1,5 @@
 import { GrammarRule } from './grammar-tab.types';
-
-type Translate = (key: string, options?: Record<string, string | number>) => string;
+import type { Translate } from '@/i18n/translate';
 
 /** Rules whose state differs from the default: the user's changes. */
 export const changeCount = (rules: GrammarRule[]): number =>

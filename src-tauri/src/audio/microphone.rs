@@ -1,5 +1,5 @@
 use cpal::traits::{DeviceTrait, HostTrait};
-use log::{debug, info, warn};
+use log::{debug, trace, warn};
 use std::collections::{HashMap, HashSet};
 
 use super::types::MicInfo;
@@ -51,11 +51,9 @@ pub fn resolve_device_for_recording(
         // Verify PipeWire actually applied the change
         if let Some(current) = get_pulse_default_source() {
             if current != mic_id {
-                warn!(
-                    "PulseAudio source mismatch: expected {:?}, got {:?}",
-                    mic_id, current
-                );
-                return Err(anyhow::anyhow!("Selected microphone is unavailable"));
+                return Err(anyhow::anyhow!(
+                    "Selected microphone is unavailable, PulseAudio kept another default source"
+                ));
             }
         }
 
@@ -120,7 +118,7 @@ fn list_sources_pactl() -> Option<Vec<MicInfo>> {
 
         if seen_ids.insert(name.to_string()) {
             let label = description.to_string();
-            debug!("Mic accepted (pactl): {} (source: {})", label, name);
+            trace!("Mic accepted (pactl): {} (source: {})", label, name);
             mics.push(MicInfo {
                 id: name.to_string(),
                 label,
@@ -205,7 +203,7 @@ fn set_pulse_default_source(source_name: &str) {
         .output()
     {
         Ok(output) if output.status.success() => {
-            debug!("Set PulseAudio default source: {}", source_name);
+            debug!("PulseAudio default source set");
         }
         Ok(output) => {
             warn!(
@@ -223,7 +221,7 @@ pub fn restore_default_source_after_recording(_previous_source: Option<String>) 
     #[cfg(target_os = "linux")]
     if let Some(source_name) = _previous_source {
         set_pulse_default_source(&source_name);
-        info!("Restored PulseAudio default source: {}", source_name);
+        debug!("PulseAudio default source restored");
     }
 }
 
@@ -247,16 +245,18 @@ fn get_mic_list_cpal() -> Vec<MicInfo> {
                     .and_then(|d| d.driver().map(|s| s.to_string()));
 
                 if !is_valid_input_device(&device) {
-                    debug!(
+                    trace!(
                         "Mic filtered (invalid input): {:?} (driver: {:?})",
-                        name, driver
+                        name,
+                        driver
                     );
                     continue;
                 }
                 if !is_relevant_device(&device) {
-                    debug!(
+                    trace!(
                         "Mic filtered (not relevant): {:?} (driver: {:?})",
-                        name, driver
+                        name,
+                        driver
                     );
                     continue;
                 }
@@ -264,7 +264,7 @@ fn get_mic_list_cpal() -> Vec<MicInfo> {
                 if let Some(id) = device_id {
                     if seen_ids.insert(id.clone()) {
                         let label = get_device_label(&device, &id);
-                        debug!("Mic accepted: {} (id: {}, driver: {:?})", label, id, driver);
+                        trace!("Mic accepted: {} (id: {}, driver: {:?})", label, id, driver);
                         mics.push(MicInfo { id, label });
                     }
                 }
@@ -514,10 +514,7 @@ pub fn migrate_mic_id_if_needed(app: &tauri::AppHandle, mic_id: Option<String>) 
                             if let Err(e) = crate::settings::save_settings(&app_handle, &s) {
                                 warn!("Failed to migrate mic_id: {}", e);
                             } else {
-                                info!(
-                                    "Migrated mic_id from display name to device ID: {}",
-                                    device_id
-                                );
+                                debug!("Migrated mic_id from display name to device ID");
                             }
                         }
                     }
@@ -528,7 +525,8 @@ pub fn migrate_mic_id_if_needed(app: &tauri::AppHandle, mic_id: Option<String>) 
         #[cfg(target_os = "linux")]
         {
             let _ = app;
-            info!("Microphone configured: {}", id);
+            let _ = id;
+            debug!("Microphone configured");
         }
     }
 }

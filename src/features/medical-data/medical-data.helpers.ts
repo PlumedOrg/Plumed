@@ -5,8 +5,7 @@ import {
     MedicalDataSetVersion,
     MedicalDataStatus,
 } from './types';
-
-type Translate = (key: string, options?: Record<string, string>) => string;
+import type { Translate } from '@/i18n/translate';
 
 /** What a set holds, as shown to the user. */
 export const medicalDataSetName = (kind: MedicalDataSetKind, t: Translate): string =>

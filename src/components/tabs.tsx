@@ -98,7 +98,7 @@ export const Tabs = <T extends string>({
                                 isActive={isActive}
                                 className={clsx(
                                     'shrink-0 cursor-pointer whitespace-nowrap py-3',
-                                    isActive && activeColor == null && 'text-sky-400'
+                                    isActive && activeColor == null && 'text-highlight-400'
                                 )}
                                 style={isActive ? { color: activeColor } : undefined}
                             >
@@ -109,7 +109,7 @@ export const Tabs = <T extends string>({
                                     <span
                                         className={clsx(
                                             'min-w-5 rounded-full px-1.5 py-0.5 text-center text-xs leading-none tabular-nums',
-                                            isActive ? 'bg-sky-500/15 text-sky-300' : 'bg-muted text-muted-foreground'
+                                            isActive ? 'bg-highlight-500/15 text-highlight-300' : 'bg-muted text-muted-foreground'
                                         )}
                                     >
                                         {tab.count}

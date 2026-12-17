@@ -68,7 +68,7 @@ pub fn get_current_language(app: AppHandle) -> Result<String, String> {
 
 #[command]
 pub fn set_current_language(app: AppHandle, lang: String) -> Result<(), String> {
-    const SUPPORTED_LANGUAGES: &[&str] = &["default", "en", "fr"];
+    const SUPPORTED_LANGUAGES: &[&str] = &["default", "en", "fr", "de", "es", "it", "pt", "pl"];
 
     if !SUPPORTED_LANGUAGES.contains(&lang.as_str()) {
         return Err(format!("Unsupported language code: {}", lang));
@@ -295,6 +295,22 @@ pub fn set_log_level(app: AppHandle, level: String) -> Result<(), String> {
         log::set_max_level(level_filter);
     }
 
+    Ok(())
+}
+
+#[command]
+pub fn set_theme(app: AppHandle, theme: String) -> Result<(), String> {
+    const SUPPORTED_THEMES: &[&str] = &["system", "dark", "light"];
+
+    if !SUPPORTED_THEMES.contains(&theme.as_str()) {
+        return Err(format!("Unsupported theme: {}", theme));
+    }
+
+    let mut s = crate::settings::load_settings(&app);
+    s.theme = theme;
+    crate::settings::save_settings(&app, &s)?;
+    crate::utils::window_theme::apply_main_window_theme(&app, &s.theme);
+    let _ = app.emit("theme-changed", &s.theme);
     Ok(())
 }
 

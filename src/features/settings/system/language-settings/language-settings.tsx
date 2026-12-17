@@ -29,9 +29,10 @@ export const LanguageSettings = () => {
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                    <SelectItem value="default">{t('Default')}</SelectItem>
                     {SUPPORTED_LANGUAGES.map((lang) => (
                         <SelectItem key={lang.code} value={lang.code}>
-                            {t(lang.label)}
+                            {lang.label}
                         </SelectItem>
                     ))}
                 </SelectContent>

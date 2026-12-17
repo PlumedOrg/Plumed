@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { appUpdateOfflineErrorParts, fileName } from './app-update.helpers';
 
-const t = (key: string, options?: Record<string, string>) => `fr:${key}${options?.expected ?? ''}`;
+const t = (key: string, options?: Record<string, string | number>) => `fr:${key}${options?.expected ?? ''}`;
 
 describe('the refusal of an installer picked for an offline update', () => {
     it('says which installer this computer needs', () => {

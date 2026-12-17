@@ -5,11 +5,7 @@ use std::sync::atomic::Ordering;
 
 impl ShortcutRegistry {
     pub fn from_settings(settings: &crate::settings::types::AppSettings) -> Self {
-        let activation_mode = if settings.record_mode == "toggle_to_talk" {
-            ActivationMode::ToggleToTalk
-        } else {
-            ActivationMode::PushToTalk
-        };
+        let activation_mode = ActivationMode::from_setting(&settings.record_mode);
 
         let mut bindings: Vec<ShortcutBinding> = Vec::new();
 
@@ -42,7 +38,7 @@ impl ShortcutRegistry {
 
         // Sort bindings by key count descending so that more specific shortcuts
         // (e.g. Ctrl+A+Space) are matched before less specific ones (e.g. Ctrl+Space)
-        bindings.sort_by(|a, b| b.keys.len().cmp(&a.keys.len()));
+        bindings.sort_by_key(|binding| std::cmp::Reverse(binding.keys.len()));
 
         Self { bindings }
     }
@@ -91,7 +87,7 @@ impl ShortcutRegistryState {
         }
         registry
             .bindings
-            .sort_by(|a, b| b.keys.len().cmp(&a.keys.len()));
+            .sort_by_key(|binding| std::cmp::Reverse(binding.keys.len()));
     }
 
     pub fn set_activation_mode(&self, mode: ActivationMode) {
@@ -139,6 +135,10 @@ impl crate::shortcuts::types::ShortcutState {
         self.capture_available.store(value, Ordering::SeqCst)
     }
 
+    pub fn is_toggled(&self) -> bool {
+        self.is_toggled.load(Ordering::SeqCst)
+    }
+
     pub fn set_toggled(&self, value: bool) {
         self.is_toggled.store(value, Ordering::SeqCst)
     }
@@ -159,9 +159,11 @@ mod tests {
 
     #[test]
     fn from_settings_skips_empty_shortcut() {
-        let mut settings = AppSettings::default();
-        settings.cancel_shortcut = String::new();
-        settings.record_shortcut = String::new();
+        let settings = AppSettings {
+            cancel_shortcut: String::new(),
+            record_shortcut: String::new(),
+            ..Default::default()
+        };
 
         let registry = ShortcutRegistry::from_settings(&settings);
 
@@ -183,8 +185,10 @@ mod tests {
 
     #[test]
     fn update_binding_inserts_when_action_absent() {
-        let mut settings = AppSettings::default();
-        settings.cancel_shortcut = String::new();
+        let settings = AppSettings {
+            cancel_shortcut: String::new(),
+            ..Default::default()
+        };
         let state = ShortcutRegistryState::new(ShortcutRegistry::from_settings(&settings));
         assert!(find(&state.0.read(), &ShortcutAction::CancelRecording).is_none());
 

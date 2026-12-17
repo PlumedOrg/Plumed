@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { AppSettings } from '@/features/settings/settings.types';
+import { logError } from '@/components/lib/log';
 
 type ResultPanelMode = 'off' | 'all';
 
@@ -17,7 +18,10 @@ export const useOverlayState = () => {
     const [resultPanelMode, setResultPanelMode] = useState<ResultPanelMode>('off');
     const [resultPanelDuration, setResultPanelDuration] = useState(2);
     const { t } = useTranslation();
-    const showSaveError = () => toast.error(t('Failed to save overlay settings'));
+    const showSaveError = (error: unknown) => {
+        logError('Failed to save overlay settings', error);
+        toast.error(t('Failed to save overlay settings'));
+    };
 
     useEffect(() => {
         invoke<AppSettings>('get_all_settings').then((settings) => {

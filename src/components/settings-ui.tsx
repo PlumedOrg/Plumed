@@ -73,12 +73,12 @@ export const SettingsUI = {
                 >
                     {Icon && (
                         <Icon
-                            className={clsx('w-5 h-5', iconColor == null && 'text-sky-400')}
+                            className={clsx('w-5 h-5', iconColor == null && 'text-highlight-400')}
                             style={{ color: iconColor }}
                         />
                     )}
                     {onToggle == null ? (
-                        <span data-testid={titleTestId} className="font-medium text-base text-sky-400">
+                        <span data-testid={titleTestId} className="font-medium text-base text-highlight-400">
                             {title}
                         </span>
                     ) : (
@@ -87,7 +87,7 @@ export const SettingsUI = {
                             onClick={onToggle}
                             aria-expanded={!collapsed}
                             data-testid={titleTestId}
-                            className="flex cursor-pointer items-center gap-1 font-medium text-base text-sky-400"
+                            className="flex cursor-pointer items-center gap-1 font-medium text-base text-highlight-400"
                         >
                             <Chevron className="w-4 h-4" />
                             {title}

@@ -34,7 +34,7 @@ export const WordTag = (props: WordTagProps) => {
                     onClick={onClick}
                     disabled={disabled}
                     aria-label={t('Remove {{word}}', { word })}
-                    className="inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-red-400 cursor-pointer transition-colors"
+                    className="inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-destructive cursor-pointer transition-colors"
                     data-testid={props['data-testid']}
                 >
                     <X className="size-3.5" />

@@ -8,6 +8,7 @@ import {
     findConflict,
     ExistingShortcut,
 } from '../shortcuts-regular/shortcut-button/hooks/use-shortcut-interactions.helpers';
+import { logWarn } from '@/components/lib/log';
 
 // Plumed fork: the factory default comes from the Rust settings, never a copy.
 type ShortcutSettingKey = 'record_shortcut' | 'last_transcript_shortcut' | 'cancel_shortcut';
@@ -29,7 +30,7 @@ export const useShortcut = ({ settingKey, getCommand, setCommand, changedEvent }
         const load = () =>
             invoke<string>(getCommand)
                 .then((val) => val != null && setShortcut(val))
-                .catch((err) => console.error(`Failed to load shortcut (${getCommand}):`, err));
+                .catch((err) => logWarn(`Failed to load shortcut (${getCommand})`, err));
         void load();
         if (changedEvent == null) return;
         const unlisten = listen(changedEvent, () => {

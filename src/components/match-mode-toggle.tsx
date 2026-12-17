@@ -19,7 +19,7 @@ const modeLabels: Record<MatchMode, string> = {
 };
 
 const modeDescriptions: Record<MatchMode, string> = {
-    smart: 'Handles surrounding punctuation and case-insensitive.',
+    smart: 'Matches whole words, handles surrounding punctuation and case-insensitive.',
     exact: 'Matches the exact text, case-sensitive.',
     regex: 'Use a regular expression pattern. Case-sensitive by default, add (?i) for case-insensitive.',
 };
@@ -39,8 +39,8 @@ export const MatchModeToggle: React.FC<MatchModeToggleProps> = ({ value, onChang
                         className={clsx(
                             'rounded-none first:rounded-l-md last:rounded-r-md border-0',
                             value === mode
-                                ? 'bg-sky-700 text-white hover:bg-sky-700 hover:text-white dark:hover:bg-sky-700'
-                                : 'text-muted-foreground hover:bg-sky-500/15 hover:text-sky-200 dark:hover:bg-sky-500/15'
+                                ? 'bg-highlight-700 text-fill-foreground hover:bg-highlight-700 hover:text-fill-foreground dark:hover:bg-highlight-700'
+                                : 'text-muted-foreground hover:bg-highlight-500/15 hover:text-highlight-200 dark:hover:bg-highlight-500/15'
                         )}
                         aria-pressed={value === mode}
                         onClick={() => onChange(mode)}

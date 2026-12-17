@@ -13,11 +13,13 @@ import { StartupWizard } from '@/features/onboarding/startup-wizard/startup-wiza
 import { WhatsNewDialog } from '@/features/changelog/whats-new-dialog';
 import { AdminPolicyRedirect } from '@/features/admin-policy/admin-policy-redirect';
 import { AdminBrandColor } from '@/features/admin-policy/admin-brand-color';
+import { useTheme } from './hooks/use-theme';
 
 export const Layout = () => {
     const { pathname } = useLocation();
+    const resolvedTheme = useTheme();
     return (
-        <SidebarProvider open={true} onOpenChange={() => {}} className="bg-background dark">
+        <SidebarProvider open={true} onOpenChange={() => {}} className="bg-background">
             <AccessibilityListener />
             <RecordingErrorListener />
             <ConfigImportedListener />
@@ -30,15 +32,12 @@ export const Layout = () => {
             <AdminBrandColor />
             <AppSidebar />
             <SidebarInset
-                className={clsx('bg-background', 'text-white', 'pr-8', 'pt-8', 'flex', 'items-center', 'pl-[17.2rem]')}
+                className={clsx('bg-background', 'text-strong', 'pr-8', 'pt-8', 'flex', 'items-center', 'pl-[17.2rem]')}
             >
                 {pathname === '/' && (
                     <div
                         aria-hidden="true"
-                        className={clsx(
-                            'pointer-events-none fixed inset-0',
-                            'bg-[linear-gradient(to_bottom,#243f54_0%,#191b20_52%,#18191c_57%,var(--background)_62%)]'
-                        )}
+                        className={clsx('pointer-events-none fixed inset-0', '[background-image:var(--home-glow)]')}
                     />
                 )}
                 <div className="relative max-w-[800px] w-full min-w-0 pb-12" data-testid="murmure-content">
@@ -55,7 +54,7 @@ export const Layout = () => {
                 pauseOnFocusLoss
                 draggable
                 pauseOnHover
-                theme="dark"
+                theme={resolvedTheme}
                 transition={Bounce}
             />
         </SidebarProvider>

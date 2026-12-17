@@ -1,16 +1,18 @@
+use crate::audio::types::AudioState;
 use crate::shortcuts::modifiers::wait_for_modifiers_released;
 use crate::shortcuts::registry::ShortcutRegistryState;
 use crate::shortcuts::types::{
-    recording_state, ActivationMode, KeyEventType, RecordingSource, ShortcutAction,
-    ShortcutRegistry, ShortcutState,
+    recording_state, ActivationMode, HoldOrToggleStep, KeyEventType, RecordingSource,
+    ShortcutAction, ShortcutRegistry, ShortcutState,
 };
-use log::{debug, info, warn};
+use log::debug;
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 const SHORTCUT_COOLDOWN: Duration = Duration::from_millis(250);
+const HOLD_THRESHOLD: Duration = Duration::from_millis(300);
 
 /// Covers what the modifier wait cannot: the binding's own letter may still be
 /// held, and X11 auto-repeat would then turn the injected paste into several.
@@ -38,12 +40,17 @@ pub(crate) fn is_recording_idle() -> bool {
     *recording_state().source.lock() == RecordingSource::None
 }
 
+pub(crate) fn has_cancellable_work(app: &AppHandle) -> bool {
+    !is_recording_idle() || app.state::<AudioState>().is_session_active()
+}
+
 pub fn handle_shortcut_event(
     app: &AppHandle,
     action: &ShortcutAction,
     mode: &ActivationMode,
     event_type: KeyEventType,
 ) {
+    let event_at = Instant::now();
     let shortcut_state = app.state::<ShortcutState>();
 
     match action {
@@ -54,6 +61,7 @@ pub fn handle_shortcut_event(
                 RecordingSource::Standard,
                 mode,
                 event_type,
+                event_at,
                 &shortcut_state,
                 move || crate::audio::record_audio(&app_for_fn),
             );
@@ -64,7 +72,7 @@ pub fn handle_shortcut_event(
             }
         }
         ShortcutAction::CancelRecording => {
-            if event_type == KeyEventType::Pressed && !is_recording_idle() {
+            if event_type == KeyEventType::Pressed && has_cancellable_work(app) {
                 force_cancel_recording(app);
             }
         }
@@ -79,7 +87,7 @@ pub(crate) fn spawn_paste_last_transcript(app: &AppHandle) {
     let transcript = match crate::history::get_last_transcription(app) {
         Ok(transcript) => transcript,
         Err(e) => {
-            warn!("Paste last transcript: no transcript available ({})", e);
+            debug!("Paste last transcript: no transcript available ({})", e);
             return;
         }
     };
@@ -107,6 +115,7 @@ fn handle_recording_event<F>(
     target: RecordingSource,
     mode: &ActivationMode,
     event_type: KeyEventType,
+    event_at: Instant,
     shortcut_state: &ShortcutState,
     start_fn: F,
 ) where
@@ -123,6 +132,14 @@ fn handle_recording_event<F>(
                 toggle_recording_action(app, target, shortcut_state, start_fn);
             }
         }
+        ActivationMode::HoldOrToggle => hold_or_toggle_recording_action(
+            app,
+            target,
+            event_type,
+            event_at,
+            shortcut_state,
+            start_fn,
+        ),
     }
 }
 
@@ -162,6 +179,77 @@ fn pushtotalk_recording_action<F>(
     }
 }
 
+fn hold_or_toggle_recording_action<F>(
+    app: &AppHandle,
+    target: RecordingSource,
+    event_type: KeyEventType,
+    event_at: Instant,
+    shortcut_state: &ShortcutState,
+    start_fn: F,
+) where
+    F: FnOnce() + Send + 'static,
+{
+    let mut recording_source = recording_state().source.lock();
+    let held_for = event_at.saturating_duration_since(*recording_state().last_press.lock());
+
+    match hold_or_toggle_step(
+        event_type,
+        *recording_source,
+        target,
+        shortcut_state.is_toggled(),
+        held_for,
+    ) {
+        HoldOrToggleStep::Start => {
+            if within_cooldown(&recording_state().last_toggle_stop) {
+                debug!("HoldOrToggle start ignored (cooldown after stop)");
+                return;
+            }
+            shortcut_state.set_toggled(false);
+            *recording_state().last_press.lock() = event_at;
+            start_recording(
+                &mut recording_source,
+                target,
+                || meeting_busy(app),
+                start_fn,
+            );
+        }
+        HoldOrToggleStep::StopToggled => {
+            if within_cooldown(&recording_state().last_toggle_start) {
+                return;
+            }
+            shortcut_state.set_toggled(false);
+            pre_stop(app, &mut recording_source);
+            *recording_state().last_toggle_stop.lock() = Instant::now();
+            drop(recording_source);
+            finish_stop(app);
+        }
+        HoldOrToggleStep::StopHeld => {
+            pre_stop(app, &mut recording_source);
+            drop(recording_source);
+            finish_stop(app);
+        }
+        HoldOrToggleStep::Latch => shortcut_state.set_toggled(true),
+        HoldOrToggleStep::Ignore => {}
+    }
+}
+
+fn hold_or_toggle_step(
+    event_type: KeyEventType,
+    source: RecordingSource,
+    target: RecordingSource,
+    toggled: bool,
+    held_for: Duration,
+) -> HoldOrToggleStep {
+    match event_type {
+        KeyEventType::Pressed if source == RecordingSource::None => HoldOrToggleStep::Start,
+        KeyEventType::Pressed if source == target && toggled => HoldOrToggleStep::StopToggled,
+        KeyEventType::Pressed => HoldOrToggleStep::Ignore,
+        KeyEventType::Released if source != target || toggled => HoldOrToggleStep::Ignore,
+        KeyEventType::Released if held_for >= HOLD_THRESHOLD => HoldOrToggleStep::StopHeld,
+        KeyEventType::Released => HoldOrToggleStep::Latch,
+    }
+}
+
 pub(crate) fn toggle_recording_action<F>(
     app: &AppHandle,
     target: RecordingSource,
@@ -183,7 +271,7 @@ pub(crate) fn toggle_recording_action<F>(
         finish_stop(app);
     } else if *recording_source == RecordingSource::None {
         if within_cooldown(&recording_state().last_toggle_stop) {
-            info!("ToggleToTalk start ignored (cooldown after stop)");
+            debug!("ToggleToTalk start ignored (cooldown after stop)");
             return;
         }
         if start_recording(
@@ -226,7 +314,7 @@ where
     // ~100ms CPAL init and doesn't queue up auto-repeat events.
     std::thread::spawn(move || {
         start_fn();
-        info!("Started {:?} recording", target);
+        debug!("Started {:?} recording", target);
     });
     true
 }
@@ -241,7 +329,7 @@ fn finish_stop(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let _ = crate::audio::stop_recording(&app);
-        info!("Stopped recording");
+        debug!("Stopped recording");
     });
 }
 
@@ -290,10 +378,86 @@ pub fn init_shortcuts(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{repeated_release, start_recording, within_cooldown, SHORTCUT_COOLDOWN};
-    use crate::shortcuts::types::RecordingSource;
+    use super::{
+        hold_or_toggle_step, repeated_release, start_recording, within_cooldown, HoldOrToggleStep,
+        HOLD_THRESHOLD, SHORTCUT_COOLDOWN,
+    };
+    use crate::shortcuts::types::{KeyEventType, RecordingSource};
     use parking_lot::Mutex;
     use std::time::{Duration, Instant};
+
+    const SHORT: Duration = Duration::from_millis(120);
+
+    #[test]
+    fn hold_or_toggle_press_starts_when_idle() {
+        let step = hold_or_toggle_step(
+            KeyEventType::Pressed,
+            RecordingSource::None,
+            RecordingSource::Standard,
+            false,
+            Duration::ZERO,
+        );
+        assert_eq!(step, HoldOrToggleStep::Start);
+    }
+
+    #[test]
+    fn hold_or_toggle_short_release_keeps_recording_until_next_press() {
+        let release = hold_or_toggle_step(
+            KeyEventType::Released,
+            RecordingSource::Standard,
+            RecordingSource::Standard,
+            false,
+            SHORT,
+        );
+        assert_eq!(release, HoldOrToggleStep::Latch);
+
+        let next_press = hold_or_toggle_step(
+            KeyEventType::Pressed,
+            RecordingSource::Standard,
+            RecordingSource::Standard,
+            true,
+            Duration::from_secs(5),
+        );
+        assert_eq!(next_press, HoldOrToggleStep::StopToggled);
+    }
+
+    #[test]
+    fn hold_or_toggle_release_after_threshold_stops() {
+        for held_for in [HOLD_THRESHOLD, Duration::from_secs(4)] {
+            let step = hold_or_toggle_step(
+                KeyEventType::Released,
+                RecordingSource::Standard,
+                RecordingSource::Standard,
+                false,
+                held_for,
+            );
+            assert_eq!(step, HoldOrToggleStep::StopHeld);
+        }
+    }
+
+    #[test]
+    fn hold_or_toggle_release_is_ignored_once_toggled() {
+        let step = hold_or_toggle_step(
+            KeyEventType::Released,
+            RecordingSource::Standard,
+            RecordingSource::Standard,
+            true,
+            Duration::from_secs(4),
+        );
+        assert_eq!(step, HoldOrToggleStep::Ignore);
+    }
+
+    #[test]
+    fn hold_or_toggle_press_on_untoggled_recording_is_ignored() {
+        let step = hold_or_toggle_step(
+            KeyEventType::Pressed,
+            RecordingSource::Standard,
+            RecordingSource::Standard,
+            false,
+            Duration::ZERO,
+        );
+        assert_eq!(step, HoldOrToggleStep::Ignore);
+    }
 
     #[test]
     fn cooldown_active_for_recent_instant() {

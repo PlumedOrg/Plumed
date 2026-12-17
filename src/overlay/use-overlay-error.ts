@@ -18,10 +18,10 @@ export const useOverlayError = () => {
 
     useEffect(() => {
         const unlistenRecordingError = listen<string>('recording-error', () => {
-            setError(failure('Mic error'));
+            setError(failure(i18n.t('Mic error')));
         });
         const unlistenChunkError = listen<string>('transcription-chunk-error', () => {
-            setError(failure('Transcription partial'));
+            setError(failure(i18n.t('Transcription partial')));
         });
         // Plumed fork (written with Claude Code): dictation is refused while
         // the Réunion page transcribes a meeting.
@@ -33,12 +33,20 @@ export const useOverlayError = () => {
         });
         // a new dictation replaces whatever message is still showing
         const unlistenSessionStart = listen('overlay-session-start', () => setError(null));
+        const unlistenMicSilent = listen('mic-silent', () => {
+            setError(failure(i18n.t('Mic muted or blocked')));
+        });
+        const unlistenPasteBlockedElevated = listen('paste-blocked-elevated', () => {
+            setError(failure(i18n.t('Admin app, press Ctrl+V')));
+        });
         return () => {
             unlistenNoSpeech.then((u) => u());
             unlistenSessionStart.then((u) => u());
             unlistenMeetingBusy.then((u) => u());
             unlistenRecordingError.then((u) => u());
             unlistenChunkError.then((u) => u());
+            unlistenMicSilent.then((u) => u());
+            unlistenPasteBlockedElevated.then((u) => u());
         };
     }, []);
 

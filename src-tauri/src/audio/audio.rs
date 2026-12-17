@@ -1,9 +1,11 @@
+use crate::audio::clean_recording::has_speech;
 use crate::audio::helpers::{cleanup_recordings, ensure_recordings_dir, generate_unique_wav_name};
 use crate::audio::pipeline::DictationAudio;
 use crate::audio::recorder::AudioRecorder;
 use crate::audio::types::{AudioState, RecorderStartError};
 use crate::audio::ChunkPipeline;
 use crate::clipboard;
+use crate::clipboard::PasteOutcome;
 use crate::engine::ParakeetEngine;
 use crate::model::Model;
 use crate::overlay::overlay;
@@ -11,6 +13,8 @@ use anyhow::Result;
 use log::{debug, error, info, warn};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
+
+const ERROR_DISPLAY_MS: u64 = 3000;
 
 pub fn record_audio(app: &AppHandle) {
     record_audio_with(app, false);
@@ -36,6 +40,10 @@ pub fn record_audio_with(app: &AppHandle, copy_only: bool) {
         return;
     }
     let state = app.state::<AudioState>();
+    if state.recorder.lock().is_some() {
+        debug!("Recorder still in use by the previous dictation; start ignored");
+        return;
+    }
     let my_gen = state.begin_session();
     state.set_session_active(true);
     state
@@ -109,7 +117,7 @@ fn start_new_recorder(
         return Err(RecorderStartError::Superseded);
     }
     if recorder_guard.is_some() {
-        warn!("Already recording");
+        debug!("Already recording");
         return Err(RecorderStartError::Busy);
     }
 
@@ -172,27 +180,45 @@ pub fn stop_recording(app: &AppHandle) -> Option<std::path::PathBuf> {
     state.invalidate_session();
     let my_gen = state.current_session();
     let copy_only = state.copy_only.load(std::sync::atomic::Ordering::SeqCst);
+    let my_cancel = state.current_cancel();
 
     crate::audio::sound::prewarm(app);
 
-    {
-        let mut recorder_guard = state.recorder.lock();
-        if let Some(recorder) = recorder_guard.as_mut() {
-            recorder.close_input();
-        }
+    let post_roll = state
+        .recorder
+        .lock()
+        .as_ref()
+        .map(AudioRecorder::stop_post_roll);
+    if let Some(post_roll) = post_roll {
+        std::thread::sleep(post_roll);
     }
 
-    crate::audio::sound::play_sound(app, crate::audio::sound::Sound::StopRecording);
+    let input_closed = {
+        let mut recorder_guard = state.recorder.lock();
+        match recorder_guard.as_mut() {
+            Some(recorder) => {
+                recorder.close_input();
+                true
+            }
+            None => false,
+        }
+    };
+
+    if input_closed {
+        crate::audio::sound::play_sound(app, crate::audio::sound::Sound::StopRecording);
+    }
     crate::audio::streaming::stop_streaming(&state);
 
     // Stopping the recorder drains the writer thread, so every chunk (including
     // the final remainder it flushes) is queued before the pipeline finalizes.
+    let mut digital_silence = false;
     {
         let mut recorder_guard = state.recorder.lock();
         if let Some(recorder) = recorder_guard.as_mut() {
             if let Err(e) = recorder.stop(false) {
                 error!("Failed to stop recorder: {}", e);
             }
+            digital_silence = recorder.digital_silence();
         }
         *recorder_guard = None;
     }
@@ -207,11 +233,23 @@ pub fn stop_recording(app: &AppHandle) -> Option<std::path::PathBuf> {
 
     match (path.as_ref(), pipeline) {
         (Some(p), Some(pipeline)) => {
-            info!(
+            debug!(
                 "Audio recording stopped; file written to temporary path: {}",
                 p.display()
             );
-            finalize_chunked_session(app, &state, pipeline, p, my_gen, copy_only);
+            let cancelled = finalize_chunked_session(
+                app,
+                &state,
+                pipeline,
+                p,
+                my_gen,
+                copy_only,
+                my_cancel,
+                digital_silence,
+            );
+            if cancelled {
+                return None;
+            }
         }
         _ => {
             debug!("Recording stopped (no active file or pipeline)");
@@ -225,6 +263,7 @@ pub fn stop_recording(app: &AppHandle) -> Option<std::path::PathBuf> {
     path
 }
 
+#[allow(clippy::too_many_arguments)]
 fn finalize_chunked_session(
     app: &AppHandle,
     state: &AudioState,
@@ -232,7 +271,9 @@ fn finalize_chunked_session(
     path: &std::path::Path,
     my_gen: u64,
     copy_only: bool,
-) {
+    my_cancel: u64,
+    digital_silence: bool,
+) -> bool {
     let _ = app.emit("transcription-processing-start", ());
     let processing_started = std::time::Instant::now();
     let chunks = pipeline.finalize();
@@ -242,24 +283,39 @@ fn finalize_chunked_session(
     // Plumed fork (written with Claude Code): the overlay spinner lasts until
     // the corrected text is ready, not only the speech recognition.
     let _ = app.emit("transcription-processing-end", ());
+    if state.current_cancel() != my_cancel {
+        debug!("Processing cancelled, result discarded");
+        if let Err(e) = std::fs::remove_file(path) {
+            warn!("Failed to remove cancelled recording file: {}", e);
+        }
+        return true;
+    }
+    let audio = DictationAudio::from_wav(path);
+    let audio_secs = audio.seconds;
     crate::audio::pipeline::record_dictation(
         app,
         &text,
         trace.into_steps(),
-        DictationAudio::from_wav(path),
+        audio,
         processing_started.elapsed(),
     );
-    if let Err(e) = write_transcription(app, &text, copy_only) {
-        error!("Failed to use clipboard: {}", e);
-    }
+    let paste_outcome = write_transcription(app, &text, copy_only);
+    let has_text = has_speech(&text);
+    crate::audio::helpers::log_dictation_done(
+        "standard",
+        "keyboard",
+        audio_secs,
+        processing_started,
+        if has_text { "ok" } else { "empty" },
+    );
     let is_current = state.current_session() == my_gen;
-    if is_current && text.trim().is_empty() {
+    if is_current && !has_text && !digital_silence {
         show_no_speech_heard(app);
     } else {
         if is_current {
             overlay::show_result_panel_if_allowed(app, &text);
         }
-        reset_recording_ui(app);
+        finish_recording_ui(app, paste_outcome, digital_silence && !has_text);
     }
 
     // A newer session took ownership while this one was post-processing: it now
@@ -267,12 +323,30 @@ fn finalize_chunked_session(
     if state.current_session() == my_gen {
         state.set_session_active(false);
     }
+    false
+}
+
+/// Upstream Murmure's end of dictation messages, without its LLM error.
+fn finish_recording_ui(app: &AppHandle, paste_outcome: Option<PasteOutcome>, mic_silent: bool) {
+    match (paste_outcome, mic_silent) {
+        (Some(PasteOutcome::Blocked), _) => {
+            let _ = app.emit("paste-blocked-elevated", ());
+            reset_recording_ui_delayed(app, ERROR_DISPLAY_MS);
+        }
+        (_, true) => {
+            warn!("Recording contained only digital silence");
+            let _ = app.emit("mic-silent", ());
+            reset_recording_ui_delayed(app, ERROR_DISPLAY_MS);
+        }
+        _ => reset_recording_ui(app),
+    }
 }
 
 pub fn cancel_recording(app: &AppHandle) {
-    info!("Cancelling audio recording...");
+    debug!("Cancelling audio recording...");
     let state = app.state::<AudioState>();
     state.invalidate_session();
+    state.cancel_session();
 
     crate::audio::sound::prewarm(app);
     crate::audio::streaming::stop_streaming(&state);
@@ -282,7 +356,7 @@ pub fn cancel_recording(app: &AppHandle) {
         let mut recorder_guard = state.recorder.lock();
         if let Some(recorder) = recorder_guard.as_mut() {
             if let Err(e) = recorder.stop(true) {
-                error!("Failed to stop recorder on cancel: {}", e);
+                warn!("Failed to stop recorder on cancel: {}", e);
             }
         }
         *recorder_guard = None;
@@ -300,12 +374,13 @@ pub fn cancel_recording(app: &AppHandle) {
         if let Ok(dir) = ensure_recordings_dir(app) {
             let path = dir.join(&file_name);
             if let Err(e) = std::fs::remove_file(&path) {
-                error!("Failed to remove cancelled recording file: {}", e);
+                warn!("Failed to remove cancelled recording file: {}", e);
             }
         }
     }
 
     state.set_session_active(false);
+    let _ = app.emit("transcription-processing-end", ());
     reset_recording_ui(app);
     info!("Recording cancelled by user");
 }
@@ -344,13 +419,29 @@ fn reset_recording_ui(app: &AppHandle) {
     }
 }
 
-pub fn write_transcription(app: &AppHandle, transcription: &str, copy_only: bool) -> Result<()> {
-    if transcription.trim().is_empty() {
+fn reset_recording_ui_delayed(app: &AppHandle, delay_ms: u64) {
+    reset_recording_indicators(app);
+    let app_clone = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        let s = crate::settings::load_settings(&app_clone);
+        if s.overlay_mode.as_str() == "recording" && !overlay::has_pending_result() {
+            overlay::hide_recording_overlay(&app_clone);
+        }
+    });
+}
+
+pub fn write_transcription(
+    app: &AppHandle,
+    transcription: &str,
+    copy_only: bool,
+) -> Option<PasteOutcome> {
+    if !has_speech(transcription) {
         debug!("Empty transcription, skipping paste");
         if let Err(e) = cleanup_recordings(app) {
-            error!("Failed to cleanup recordings: {}", e);
+            warn!("Failed to cleanup recordings: {}", e);
         }
-        return Ok(());
+        return None;
     }
 
     if copy_only {
@@ -363,7 +454,7 @@ pub fn write_transcription(app: &AppHandle, transcription: &str, copy_only: bool
         if let Err(e) = cleanup_recordings(app) {
             error!("Failed to cleanup recordings: {}", e);
         }
-        return Ok(());
+        return None;
     }
 
     // Wayland: hide before paste so KWin/Mutter returns focus before Ctrl+V.
@@ -378,25 +469,37 @@ pub fn write_transcription(app: &AppHandle, transcription: &str, copy_only: bool
         }
     }
 
-    if let Err(e) = clipboard::paste(transcription, app) {
-        error!("Failed to paste text: {}", e);
-        crate::telemetry::count_error(app, crate::telemetry::ErrorKind::Paste);
-    }
+    let paste_outcome = clipboard::paste(transcription, app)
+        .inspect_err(|e| {
+            error!("Failed to paste text: {}", e);
+            crate::telemetry::count_error(app, crate::telemetry::ErrorKind::Paste);
+        })
+        .ok();
 
     if let Err(e) = cleanup_recordings(app) {
-        error!("Failed to cleanup recordings: {}", e);
+        warn!("Failed to cleanup recordings: {}", e);
     }
 
-    debug!("Transcription written ({} bytes)", transcription.len());
-    Ok(())
+    debug!(
+        "Transcription written ({} chars)",
+        transcription.chars().count()
+    );
+    paste_outcome
 }
 
 pub fn write_last_transcription(app: &AppHandle, transcription: &str) -> Result<()> {
-    if let Err(e) = clipboard::paste_last_transcript(transcription, app) {
-        error!("Failed to paste last transcription: {}", e);
+    match clipboard::paste_last_transcript(transcription, app) {
+        Ok(PasteOutcome::Pasted) => {}
+        Ok(PasteOutcome::Blocked) => {
+            show_recording_notification(app, "paste-blocked-elevated", String::new())
+        }
+        Err(e) => error!("Failed to paste last transcription: {}", e),
     }
 
-    debug!("Last transcription written ({} bytes)", transcription.len());
+    debug!(
+        "Last transcription written ({} chars)",
+        transcription.chars().count()
+    );
     Ok(())
 }
 

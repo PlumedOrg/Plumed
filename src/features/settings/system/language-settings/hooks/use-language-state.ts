@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useTranslation, applyUiLanguage } from '@/i18n';
+import { logError } from '@/components/lib/log';
 
 export const useLanguageState = () => {
     const [currentLang, setCurrentLang] = useState<string>('default');
@@ -18,7 +19,7 @@ export const useLanguageState = () => {
                 const savedLang = await invoke<string>('get_current_language');
                 applyLanguage(savedLang || 'default');
             } catch (error) {
-                console.error('Failed to load language:', error);
+                logError('Failed to load language', error);
                 toast.error(t('Failed to load language'));
             }
         };
@@ -30,7 +31,7 @@ export const useLanguageState = () => {
             await invoke('set_current_language', { lang });
             applyLanguage(lang);
         } catch (error) {
-            console.error('Failed to save language:', error);
+            logError('Failed to save language', error);
             toast.error(t('Failed to save language'));
         }
     };

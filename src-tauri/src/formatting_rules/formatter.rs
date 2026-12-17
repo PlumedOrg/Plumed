@@ -3,6 +3,7 @@ use super::types::{FormattingSettings, MatchMode};
 use crate::history::{PipelineStep, StepTrace};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
+use text2num::lang::Portuguese;
 use text2num::{replace_numbers_in_text, Language};
 
 /// Apply short text correction: for transcriptions with word count <= max_words,
@@ -129,7 +130,7 @@ fn convert_text_numbers(text: &str, language: &str, threshold: f64) -> String {
         "it" => Language::italian(),
         "es" => Language::spanish(),
         "nl" => Language::dutch(),
-        "pt" => Language::portuguese(),
+        "pt" => Language::Portuguese(Portuguese::default()),
         _ => Language::english(),
     };
     replace_numbers_in_text(text, &lang, threshold)
@@ -214,8 +215,10 @@ pub(crate) fn apply_custom_rule(
         MatchMode::Smart => {
             let escaped_trigger = regex::escape(trigger);
             let pattern = format!(
-                r"(?i)(?P<pre>(?:[,\.]\s|\s)?){escaped}[,\.]?",
-                escaped = escaped_trigger
+                r"(?i)(?P<pre>(?:[,\.]\s|\s)?){start}{escaped}{end}[,\.]?",
+                start = word_boundary_if(trigger.chars().next()),
+                escaped = escaped_trigger,
+                end = word_boundary_if(trigger.chars().last()),
             );
             match cached_regex(&pattern) {
                 Some(re) if replacement.is_empty() => re.replace_all(text, "").into_owned(),
@@ -231,6 +234,13 @@ pub(crate) fn apply_custom_rule(
             Some(re) => re.replace_all(text, replacement).into_owned(),
             None => text.to_string(),
         },
+    }
+}
+
+fn word_boundary_if(edge: Option<char>) -> &'static str {
+    match edge {
+        Some(c) if c.is_alphanumeric() || c == '_' => r"\b",
+        _ => "",
     }
 }
 
@@ -547,5 +557,33 @@ mod tests {
         );
         settings.built_in.medical_fixes = false;
         assert_eq!(apply_formatting(text.to_string(), &settings), text);
+    }
+
+    #[test]
+    fn should_keep_longer_words_when_smart_trigger_is_inside_them() {
+        let result = apply_custom_rule(
+            "The story of the repository history",
+            "tory",
+            "tauri",
+            &MatchMode::Smart,
+        );
+        assert_eq!(result, "The story of the repository history");
+    }
+
+    #[test]
+    fn should_replace_the_whole_word_when_smart_trigger_matches_it() {
+        let result = apply_custom_rule("I use tory, daily", "tory", "tauri", &MatchMode::Smart);
+        assert_eq!(result, "I use tauri daily");
+    }
+
+    #[test]
+    fn should_match_anywhere_when_smart_trigger_edges_are_symbols() {
+        let result = apply_custom_rule("a**b", "**", "", &MatchMode::Smart);
+        assert_eq!(result, "ab");
+    }
+
+    #[test]
+    fn should_convert_number_words_to_digits_when_language_is_portuguese() {
+        assert_eq!(convert_text_numbers("vinte e um", "pt", 0.0), "21");
     }
 }

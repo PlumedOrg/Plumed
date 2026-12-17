@@ -4,10 +4,11 @@ import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { Button } from '@/components/button';
 import uinputRulesFile from '../../../../packaging/linux/60-plumed-uinput.rules?raw';
+import { logError, logWarn } from '@/components/lib/log';
 
 const unsubscribeAll = (promises: Promise<UnlistenFn>[]) => {
     promises.forEach((p) => {
-        p.then((fn) => fn()).catch((e) => console.error('Failed to unlisten Wayland event:', e));
+        p.then((fn) => fn()).catch((e) => logWarn('Failed to unlisten Wayland event', e));
     });
 };
 
@@ -33,7 +34,7 @@ const InjectUnavailableBody = () => {
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
         } catch (e) {
-            console.error('Failed to copy fix command:', e);
+            logError('Failed to copy fix command', e);
         }
     };
 
@@ -45,7 +46,7 @@ const InjectUnavailableBody = () => {
                 )}
             </p>
             <p className="text-xs text-muted-foreground">{t('Run this in a terminal, then log out and back in:')}</p>
-            <pre className="text-[10px] bg-black/40 rounded p-2 overflow-x-auto whitespace-pre-wrap break-all">
+            <pre className="text-[10px] bg-muted rounded p-2 overflow-x-auto whitespace-pre-wrap break-all">
                 {UINPUT_FIX_COMMAND}
             </pre>
             <Button

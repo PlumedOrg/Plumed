@@ -10,6 +10,14 @@ pub fn normalize_result_panel_mode(mode: &str) -> &'static str {
     }
 }
 
+pub fn normalize_theme(theme: &str) -> &'static str {
+    match theme {
+        "system" => "system",
+        "light" => "light",
+        _ => "dark",
+    }
+}
+
 pub fn migrate_legacy_paste_method(settings: &mut serde_json::Value) {
     let Some(object) = settings.as_object_mut() else {
         return;
@@ -181,6 +189,20 @@ mod tests {
     fn legacy_and_unknown_result_panel_modes_fall_back_to_off() {
         for mode in ["command", "command_llm", "commands", "", "All"] {
             assert_eq!(normalize_result_panel_mode(mode), "off");
+        }
+    }
+
+    #[test]
+    fn valid_themes_are_kept() {
+        for theme in ["system", "dark", "light"] {
+            assert_eq!(normalize_theme(theme), theme);
+        }
+    }
+
+    #[test]
+    fn unknown_themes_fall_back_to_dark() {
+        for theme in ["purple", "", "Dark"] {
+            assert_eq!(normalize_theme(theme), "dark");
         }
     }
 }

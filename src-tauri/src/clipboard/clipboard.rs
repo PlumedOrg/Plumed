@@ -1,11 +1,10 @@
 use super::snapshot::ClipboardSnapshot;
 use super::transcript::{finish_paste, write_transcript};
+use super::types::PasteOutcome;
 use crate::settings;
 use crate::settings::PasteMethod;
 use enigo::{Key, Keyboard};
-#[cfg(target_os = "linux")]
-use log::warn;
-use log::{debug, info};
+use log::{debug, warn};
 #[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -26,20 +25,23 @@ fn one_at_a_time<T>(clipboard_use: impl FnOnce() -> T) -> T {
     clipboard_use()
 }
 
-pub fn paste(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {
+pub fn paste(text: &str, app_handle: &tauri::AppHandle) -> Result<PasteOutcome, String> {
     let app_settings = settings::load_settings(app_handle);
     one_at_a_time(|| {
         if !app_settings.auto_insert {
             if app_settings.copy_to_clipboard {
                 write_transcript(text, app_handle)?;
             }
-            return Ok(());
+            return Ok(PasteOutcome::Pasted);
         }
         paste_with_delay(text, app_handle, &app_settings, 100)
     })
 }
 
-pub fn paste_last_transcript(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {
+pub fn paste_last_transcript(
+    text: &str,
+    app_handle: &tauri::AppHandle,
+) -> Result<PasteOutcome, String> {
     let app_settings = settings::load_settings(app_handle);
     one_at_a_time(|| paste_with_delay(text, app_handle, &app_settings, 400))
 }
@@ -54,9 +56,15 @@ fn paste_with_delay(
     app_handle: &tauri::AppHandle,
     app_settings: &settings::AppSettings,
     macos_delay_ms: u64,
-) -> Result<(), String> {
+) -> Result<PasteOutcome, String> {
+    if crate::utils::platform::foreground_window_is_elevated() {
+        write_transcript(text, app_handle)?;
+        warn!("Foreground window runs as administrator, the text was left in the clipboard");
+        return Ok(PasteOutcome::Blocked);
+    }
+
     if app_settings.paste_method == PasteMethod::Direct {
-        return paste_direct(text, app_handle);
+        return paste_direct(text, app_handle).map(|()| PasteOutcome::Pasted);
     }
 
     let snapshot = ClipboardSnapshot::capture(app_handle);
@@ -103,6 +111,7 @@ fn paste_with_delay(
             .restore(app_handle)
             .map_err(|e| format!("Failed to restore clipboard: {}", e))
     })
+    .map(|()| PasteOutcome::Pasted)
 }
 
 pub(crate) fn write_clipboard(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {
@@ -112,7 +121,7 @@ pub(crate) fn write_clipboard(text: &str, app_handle: &tauri::AppHandle) -> Resu
             if is_wl_copy_available() {
                 match wl_copy_bytes(text.as_bytes(), None) {
                     Ok(()) => {
-                        info!("Clipboard written via wl-copy ({} bytes)", text.len());
+                        debug!("Clipboard written via wl-copy ({} bytes)", text.len());
                         return Ok(());
                     }
                     Err(e) => {
@@ -240,11 +249,7 @@ pub(crate) fn wl_paste_bytes(mime: &str) -> Result<Vec<u8>, String> {
 
     match output.status.success() {
         true => Ok(output.stdout),
-        false => {
-            let error = format!("exited with status {:?}", output.status.code());
-            warn!("wl-paste failed for {}: {}", mime, error);
-            Err(error)
-        }
+        false => Err(format!("exited with status {:?}", output.status.code())),
     }
 }
 
@@ -259,6 +264,11 @@ fn typable_text(text: &str) -> String {
         .collect()
 }
 
+#[cfg(target_os = "macos")]
+const MACOS_TEXT_CHUNK_CHARS: usize = 20;
+#[cfg(target_os = "macos")]
+const MACOS_TEXT_CHUNK_PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
+
 #[allow(unused_variables)]
 fn paste_direct(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {
     let text = &typable_text(text);
@@ -270,11 +280,46 @@ fn paste_direct(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String>
     }
 
     log::debug!("paste_direct: enigo path (len={})", text.len());
-    crate::utils::enigo_session::with_enigo(app_handle, |enigo| {
+    crate::utils::enigo_session::with_enigo(app_handle, |enigo| type_text(enigo, text))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn type_text(enigo: &mut enigo::Enigo, text: &str) -> Result<(), String> {
+    enigo
+        .text(text)
+        .map_err(|e| format!("Failed to type text: {}", e))
+}
+
+#[cfg(target_os = "macos")]
+fn type_text(enigo: &mut enigo::Enigo, text: &str) -> Result<(), String> {
+    for (index, chunk) in split_into_chunks(text, MACOS_TEXT_CHUNK_CHARS)
+        .into_iter()
+        .enumerate()
+    {
+        if index > 0 {
+            std::thread::sleep(MACOS_TEXT_CHUNK_PAUSE);
+        }
         enigo
-            .text(text)
-            .map_err(|e| format!("Failed to type text: {}", e))
-    })
+            .text(chunk)
+            .map_err(|e| format!("Failed to type text: {}", e))?;
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn split_into_chunks(text: &str, max_chars: usize) -> Vec<&str> {
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    for (count, (index, _)) in text.char_indices().enumerate() {
+        if count > 0 && count % max_chars == 0 {
+            chunks.push(&text[start..index]);
+            start = index;
+        }
+    }
+    if start < text.len() {
+        chunks.push(&text[start..]);
+    }
+    chunks
 }
 
 // Resolve against the active layout first, so accented text is typed
@@ -321,7 +366,7 @@ fn send_paste(paste_method: &PasteMethod, app_handle: &tauri::AppHandle) -> Resu
     log::debug!("send_paste: enigo path ({:?})", paste_method);
 
     #[cfg(target_os = "macos")]
-    let (modifier_key, key_code) = (Key::Meta, Key::Other(9));
+    let (modifier_key, key_code) = (Key::Meta, command_key(app_handle, 'v', ANSI_V_KEYCODE));
     #[cfg(target_os = "windows")]
     let (modifier_key, key_code) = (Key::Control, Key::Other(0x56));
     #[cfg(target_os = "linux")]
@@ -364,9 +409,44 @@ fn send_paste(paste_method: &PasteMethod, app_handle: &tauri::AppHandle) -> Resu
     })
 }
 
+#[cfg(target_os = "macos")]
+const ANSI_V_KEYCODE: u16 = 9;
+#[cfg(target_os = "macos")]
+const KEYCODE_RESOLVE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(200);
+
+#[cfg(target_os = "macos")]
+fn command_key(app_handle: &tauri::AppHandle, target: char, ansi_keycode: u16) -> Key {
+    match resolve_command_keycode(app_handle, target) {
+        Ok(keycode) => {
+            debug!("Cmd+{} resolved to keycode {}", target, keycode);
+            Key::Other(u32::from(keycode))
+        }
+        Err(e) => {
+            warn!(
+                "Could not resolve Cmd+{} for the active keyboard layout ({}), using ANSI keycode {}",
+                target, e, ansi_keycode
+            );
+            Key::Other(u32::from(ansi_keycode))
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn resolve_command_keycode(app_handle: &tauri::AppHandle, target: char) -> Result<u16, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app_handle
+        .run_on_main_thread(move || {
+            let _ = tx.send(crate::shortcuts::command_keycode_for_char(target));
+        })
+        .map_err(|e| format!("main thread unavailable: {}", e))?;
+    rx.recv_timeout(KEYCODE_RESOLVE_TIMEOUT)
+        .map_err(|e| format!("no answer from the main thread: {}", e))?
+        .ok_or_else(|| "no key produces it".to_string())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{one_at_a_time, typable_text};
+    use super::{one_at_a_time, split_into_chunks, typable_text};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
@@ -398,5 +478,41 @@ mod tests {
             typable_text("a\u{8}\u{8}b\u{1b}\u{16}\r\nc\td\u{7f}\u{85}é\u{200b}\u{202e}\u{202f}:"),
             "ab\nc\tdé\u{202f}:"
         );
+    }
+
+    #[test]
+    fn should_keep_order_and_accents_when_text_spans_several_chunks() {
+        let text = "C'est peut-être même en tant qu'adhérent que j'utilise le plus Apiglio. ";
+
+        let chunks = split_into_chunks(text, 20);
+
+        assert_eq!(
+            chunks,
+            vec![
+                "C'est peut-être même",
+                " en tant qu'adhérent",
+                " que j'utilise le pl",
+                "us Apiglio. ",
+            ]
+        );
+    }
+
+    #[test]
+    fn should_return_a_single_chunk_when_text_fits_in_one_chunk() {
+        let text = "Bonjour";
+
+        let chunks = split_into_chunks(text, 20);
+
+        assert_eq!(chunks, vec!["Bonjour"]);
+    }
+
+    #[test]
+    fn should_not_add_an_empty_chunk_when_length_is_a_multiple_of_chunk_size() {
+        let chunk = "a".repeat(20);
+        let text = chunk.repeat(2);
+
+        let chunks = split_into_chunks(&text, 20);
+
+        assert_eq!(chunks, vec![chunk.as_str(), chunk.as_str()]);
     }
 }

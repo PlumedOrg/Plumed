@@ -51,6 +51,7 @@ export interface SystemSettings {
     speechmike_enabled: boolean;
     tutorial_opened: boolean;
     tutorial_completed: boolean;
+    theme: string;
 }
 
 export interface ShortcutSettings {

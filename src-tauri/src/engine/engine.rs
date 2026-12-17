@@ -3,7 +3,7 @@ use once_cell::sync::Lazy;
 use ort::environment::Environment;
 use ort::ep::CPU;
 use ort::inputs;
-use ort::session::builder::GraphOptimizationLevel;
+use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel};
 use ort::session::Session;
 use ort::value::TensorRef;
 use regex::Regex;
@@ -200,6 +200,7 @@ pub(crate) fn build_session(
     let mut builder = Session::builder(ort_environment()?)?
         .with_config_entry("session.log_severity_level", "3")?
         .with_optimization_level(GraphOptimizationLevel::Level3)?
+        .with_auto_device(AutoDevicePolicy::PreferCPU)?
         .with_execution_providers(providers)?
         .with_memory_pattern(false)?
         .with_parallel_execution(false)?;
@@ -289,7 +290,7 @@ impl ParakeetModel {
                     tokenized.push((variant, ids));
                 }
             }
-            if log::log_enabled!(log::Level::Debug) {
+            if log::log_enabled!(log::Level::Trace) {
                 let detail: Vec<(&str, Vec<&str>)> = tokenized
                     .iter()
                     .map(|(v, ids)| {
@@ -299,7 +300,7 @@ impl ParakeetModel {
                         )
                     })
                     .collect();
-                log::debug!("Boost word {:?} -> variants {:?}", word, detail);
+                log::trace!("Boost word {:?} -> variants {:?}", word, detail);
             }
             phrases.extend(tokenized.into_iter().map(|(_, ids)| ids));
         }

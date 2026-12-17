@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useState, useEffect } from 'react';
 import { HistoryStep } from '../history-steps/history-steps.helpers';
+import { logWarn } from '@/components/lib/log';
 
 export interface HistoryEntry {
     id: number;
@@ -20,7 +21,7 @@ export const useHistoryState = () => {
                 const entries = await invoke<HistoryEntry[]>('get_recent_transcriptions');
                 setHistory(entries);
             } catch (e) {
-                console.error('Failed to load history:', e);
+                logWarn('Failed to load history', e);
             }
         };
 

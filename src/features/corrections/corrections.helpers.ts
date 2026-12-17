@@ -1,4 +1,5 @@
 import { pickTabFromHash } from '@/components/tabs.helpers';
+import type { Translate } from '@/i18n/translate';
 
 export const CORRECTIONS_PATH = '/corrections';
 
@@ -117,8 +118,6 @@ export const CORRECTIONS_TAB_LABELS: Record<CorrectionsTab, string> = {
     grammar: 'Grammar',
     templates: 'Text templates',
 };
-
-type Translate = (key: string, options?: Record<string, string | number>) => string;
 
 /** Title of a step or Clean-up option, shared by the Explanation tab, the Clean-up tab and the history details. */
 export const pipelineStepTitle = (id: TextStepId, t: Translate): string => {

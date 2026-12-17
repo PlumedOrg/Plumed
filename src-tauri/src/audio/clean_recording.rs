@@ -19,6 +19,10 @@ fn is_drawn_out_ah(lower: &str) -> bool {
     rest.len() < lower.len() && !rest.is_empty() && rest.chars().all(|c| c == 'h')
 }
 
+pub(crate) fn has_speech(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
+}
+
 pub(super) fn clean_transcription(text: &str, remove_hesitations: bool) -> String {
     let words: Vec<&str> = text
         .split_whitespace()
@@ -57,6 +61,20 @@ pub(super) fn clean_transcription(text: &str, remove_hesitations: bool) -> Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn punctuation_only_text_has_no_speech() {
+        for text in [".", " ? ", "…", "", "   "] {
+            assert!(!has_speech(text), "{:?}", text);
+        }
+    }
+
+    #[test]
+    fn text_with_a_letter_or_digit_has_speech() {
+        for text in ["42", "é", "ok."] {
+            assert!(has_speech(text), "{:?}", text);
+        }
+    }
 
     #[test]
     fn drawn_out_ah_is_a_hesitation() {

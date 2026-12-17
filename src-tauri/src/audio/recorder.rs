@@ -1,5 +1,5 @@
 use crate::audio::chunking::{ChunkJob, Chunker, PreviewLink};
-use crate::audio::helpers::create_wav_writer;
+use crate::audio::helpers::{create_wav_writer, CAPTURE_BUFFER_FRAMES};
 use crate::audio::output_volume::LoweredState;
 use crate::audio::sound;
 use crate::audio::system_audio::{SystemCapture, SystemMix};
@@ -20,6 +20,8 @@ use tauri::{AppHandle, Emitter, Manager};
 type WavWriterType = WavWriter<BufWriter<File>>;
 type SharedWriter = Arc<Mutex<Option<WavWriterType>>>;
 
+const DIGITAL_SILENCE_MIN_SECS: usize = 2;
+
 // The audible part of start_record.mp3 ends at 190 ms. Capture starts after it so the
 // beep is neither picked up by the microphone nor lowered by the output ducking. The
 // output warmup sent before the microphone opened delays the beep only by its remainder.
@@ -27,6 +29,16 @@ const START_BEEP_AUDIBLE_DURATION: std::time::Duration = std::time::Duration::fr
 
 fn start_beep_wait(since_prewarm: std::time::Duration) -> std::time::Duration {
     START_BEEP_AUDIBLE_DURATION + sound::STREAM_WARMUP_DURATION.saturating_sub(since_prewarm)
+}
+
+const STOP_POST_ROLL_MIN: std::time::Duration = std::time::Duration::from_millis(200);
+const STOP_POST_ROLL_MAX: std::time::Duration = std::time::Duration::from_millis(300);
+
+fn stop_post_roll(sample_rate: u32) -> std::time::Duration {
+    std::time::Duration::from_secs(u64::from(CAPTURE_BUFFER_FRAMES))
+        .checked_div(sample_rate)
+        .unwrap_or(STOP_POST_ROLL_MAX)
+        .clamp(STOP_POST_ROLL_MIN, STOP_POST_ROLL_MAX)
 }
 
 // Wrapper to safely store Stream. Stream on macOS doesn't implement Send.
@@ -39,7 +51,8 @@ pub struct AudioRecorder {
     stream: SendStream,
     /// The computer's sound mixed into the microphone (Réunion page).
     system_capture: Option<SystemCapture>,
-    writer_thread: Option<JoinHandle<()>>,
+    writer_thread: Option<JoinHandle<bool>>,
+    digital_silence: bool,
     app_handle: AppHandle,
     start_time: Option<std::time::Instant>,
     previous_default_source: Option<String>,
@@ -123,6 +136,7 @@ impl AudioRecorder {
             stream: SendStream(Some(stream)),
             system_capture,
             writer_thread: Some(writer_thread),
+            digital_silence: false,
             app_handle: app,
             start_time: None,
             previous_default_source: None,
@@ -135,7 +149,7 @@ impl AudioRecorder {
         let settings = crate::settings::load_settings(&app);
 
         if let Some(ref mic_id) = settings.mic_id {
-            debug!("Resolving manually selected microphone: {}", mic_id);
+            debug!("Resolving the manually selected microphone");
             return crate::audio::microphone::resolve_device_for_recording(mic_id);
         }
 
@@ -144,14 +158,20 @@ impl AudioRecorder {
         let default_device = host
             .default_input_device()
             .context("No default input device available")?;
-        if let Ok(desc) = default_device.description() {
-            debug!("Selected microphone: default ({})", desc.name());
-        }
+        debug!("Selected microphone: system default");
         Ok((default_device, None))
     }
 
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
+    }
+
+    pub fn digital_silence(&self) -> bool {
+        self.digital_silence
+    }
+
+    pub fn stop_post_roll(&self) -> std::time::Duration {
+        stop_post_roll(self.sample_rate)
     }
 
     pub fn start(
@@ -183,7 +203,7 @@ impl AudioRecorder {
 
     fn restore_output_volume(&mut self) {
         if let Some(state) = self.lowered_output.take() {
-            crate::audio::output_volume::restore_and_clear(&self.app_handle, &state);
+            crate::audio::output_volume::restore_and_save_pending(&self.app_handle, &state);
         }
     }
 
@@ -200,7 +220,7 @@ impl AudioRecorder {
 
         if let Some(handle) = self.writer_thread.take() {
             let drain_start = std::time::Instant::now();
-            let _ = handle.join();
+            self.digital_silence = handle.join().unwrap_or(false);
             debug!("Writer thread drained in {:?}", drain_start.elapsed());
         }
 
@@ -247,7 +267,7 @@ fn build_stream(
     config: &cpal::SupportedStreamConfig,
     writer: SharedWriter,
     ctx: WriterThreadCtx,
-) -> Result<(cpal::Stream, JoinHandle<()>)> {
+) -> Result<(cpal::Stream, JoinHandle<bool>)> {
     let (tx, rx) = mpsc::channel::<Vec<f32>>();
     let stream = build_mono_input_stream(device, config, tx)?;
     let writer_thread = spawn_writer_thread(rx, writer, ctx);
@@ -318,7 +338,7 @@ fn spawn_writer_thread(
     rx: Receiver<Vec<f32>>,
     writer: SharedWriter,
     ctx: WriterThreadCtx,
-) -> JoinHandle<()> {
+) -> JoinHandle<bool> {
     let WriterThreadCtx {
         app,
         chunk_cfg,
@@ -338,8 +358,12 @@ fn spawn_writer_thread(
 
         let mut chunker = chunk_cfg.map(|tx| Chunker::new(tx, sample_rate, preview_link.clone()));
         let mut last_keepalive = std::time::Instant::now();
+        let mut heard_signal = false;
+        let mut received_samples: usize = 0;
 
         while let Ok(mut mono) = rx.recv() {
+            heard_signal = heard_signal || mono.iter().any(|s| *s != 0.0);
+            received_samples += mono.len();
             if let Some(mix) = &system_mix {
                 mix.mix_into(&mut mono);
             }
@@ -410,6 +434,8 @@ fn spawn_writer_thread(
         if let Some(chunker) = chunker {
             chunker.flush_remaining();
         }
+
+        !heard_signal && received_samples >= sample_rate as usize * DIGITAL_SILENCE_MIN_SECS
     })
 }
 
@@ -441,5 +467,20 @@ mod tests {
             start_beep_wait(Duration::from_millis(800)),
             Duration::from_millis(190)
         );
+    }
+
+    #[test]
+    fn should_wait_the_minimum_post_roll_when_one_capture_period_is_shorter() {
+        assert_eq!(stop_post_roll(48_000), Duration::from_millis(200));
+    }
+
+    #[test]
+    fn should_wait_one_whole_capture_period_when_it_exceeds_the_minimum() {
+        assert_eq!(stop_post_roll(16_000), Duration::from_millis(256));
+    }
+
+    #[test]
+    fn should_cap_the_post_roll_when_the_capture_period_is_too_long() {
+        assert_eq!(stop_post_roll(8_000), Duration::from_millis(300));
     }
 }

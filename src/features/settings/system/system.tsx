@@ -12,6 +12,7 @@ import { HistorySettings } from './history-settings/history-settings';
 import { LanguageSettings } from './language-settings/language-settings';
 import { TutorialSettings } from './tutorial-settings/tutorial-settings';
 import { InstitutionModeCard } from '@/features/admin-policy/institution-mode-card/institution-mode-card';
+import { ThemeSettings } from './theme-settings/theme-settings';
 import { SoundSettings } from './sound-settings/sound-settings';
 import { MicSettings } from './mic-settings/mic-settings';
 import { LowerOutputSettings } from './lower-output-settings/lower-output-settings';
@@ -146,6 +147,8 @@ const useSystemTabs = (): SearchableTab<SystemTab>[] => {
                 <TutorialSettings />
                 <SettingsUI.Separator />
                 <LanguageSettings />
+                <SettingsUI.Separator />
+                <ThemeSettings />
                 <SettingsUI.Separator />
                 <MicSettings />
                 <SettingsUI.Separator />

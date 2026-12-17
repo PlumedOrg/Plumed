@@ -1,5 +1,5 @@
 use crate::audio::chunking::{chunk_all, ChunkPipeline, ChunkText};
-use crate::audio::clean_recording::clean_transcription;
+use crate::audio::clean_recording::{clean_transcription, has_speech};
 use crate::audio::hallucination_filter::is_hallucination;
 use crate::audio::helpers::{read_wav_mono_native, resample};
 use crate::audio::model_exclamation::soften_exclamations;
@@ -13,7 +13,7 @@ use crate::formatting_rules;
 use crate::history::{self, PipelineStep, StepText, StepTrace};
 use crate::stats;
 use anyhow::Result;
-use log::{debug, error, warn};
+use log::{debug, error, trace, warn};
 use std::path::Path;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -91,14 +91,14 @@ pub fn process_chunk(
                 // 4. Dictionary correction
                 let corrected =
                     correct_transcription(trimmed, &dictionary, &result.word_confidences);
-                if log::log_enabled!(log::Level::Debug) {
+                if log::log_enabled!(log::Level::Trace) {
                     let confidences = crate::dictionary::confidence_map(&result.word_confidences);
                     for candidate in crate::dictionary::fuzzy_correction_candidates(
                         trimmed,
                         &dictionary,
                         &confidences,
                     ) {
-                        debug!("FZCAND {}", candidate);
+                        trace!("FZCAND {}", candidate);
                     }
                 }
                 ChunkOutcome::Text {
@@ -151,8 +151,8 @@ fn with_short_context(
 /// Keep the step order described in the website page website/src/content/docs/docs/fonctionnalites/corrections.md in sync.
 pub fn post_process_chunks(app: &AppHandle, chunks: ChunkText, trace: &mut StepTrace) -> String {
     let accumulated = chunks.corrected;
-    if accumulated.trim().is_empty() {
-        return accumulated;
+    if !has_speech(&accumulated) {
+        return String::new();
     }
     trace.record(PipelineStep::Recognition, &chunks.recognized);
     trace.record(PipelineStep::Dictionary, &accumulated);
@@ -276,22 +276,9 @@ pub struct DictationAudio {
 impl DictationAudio {
     /// Duration and size of a WAV file, zeros when unreadable.
     pub fn from_wav(file_path: &Path) -> Self {
-        match hound::WavReader::open(file_path) {
-            Ok(reader) => {
-                let spec = reader.spec();
-                let total_samples = reader.duration() as f64;
-                let seconds = if spec.sample_rate > 0 {
-                    total_samples / (spec.sample_rate as f64)
-                } else {
-                    0.0
-                };
-                let bytes = std::fs::metadata(file_path).map(|m| m.len()).unwrap_or(0);
-                Self { seconds, bytes }
-            }
-            Err(_) => Self {
-                seconds: 0.0,
-                bytes: 0,
-            },
+        Self {
+            seconds: crate::audio::helpers::wav_duration_secs(file_path),
+            bytes: std::fs::metadata(file_path).map(|m| m.len()).unwrap_or(0),
         }
     }
 
@@ -357,8 +344,8 @@ pub fn process_recording_from_samples(
     let raw_text = result.text;
     crate::utils::memory::release_freed_memory();
 
-    if raw_text.trim().is_empty() {
-        return Ok(raw_text);
+    if !has_speech(&raw_text) {
+        return Ok(String::new());
     }
     trace.record(PipelineStep::Recognition, &raw_text);
 

@@ -19,6 +19,17 @@ pub enum ShortcutAction {
 pub enum ActivationMode {
     PushToTalk,
     ToggleToTalk,
+    HoldOrToggle,
+}
+
+impl ActivationMode {
+    pub fn from_setting(record_mode: &str) -> Self {
+        match record_mode {
+            "toggle_to_talk" => ActivationMode::ToggleToTalk,
+            "hold_or_toggle" => ActivationMode::HoldOrToggle,
+            _ => ActivationMode::PushToTalk,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -51,6 +62,15 @@ pub enum RecordingSource {
     Standard,
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) enum HoldOrToggleStep {
+    Start,
+    StopToggled,
+    StopHeld,
+    Latch,
+    Ignore,
+}
+
 pub struct RecordingState {
     pub(crate) source: Mutex<RecordingSource>,
     pub(crate) last_toggle_stop: Mutex<Instant>,
@@ -58,6 +78,7 @@ pub struct RecordingState {
     /// Plumed fork: last release of a recording shortcut, so auto-repeat
     /// releases that slip through while the key is held do not restart it.
     pub(crate) last_release: Mutex<Instant>,
+    pub(crate) last_press: Mutex<Instant>,
 }
 
 impl RecordingState {
@@ -68,6 +89,7 @@ impl RecordingState {
             last_toggle_stop: Mutex::new(past),
             last_toggle_start: Mutex::new(past),
             last_release: Mutex::new(past),
+            last_press: Mutex::new(past),
         }
     }
 }
@@ -77,4 +99,29 @@ static RECORDING_STATE: once_cell::sync::Lazy<RecordingState> =
 
 pub fn recording_state() -> &'static RecordingState {
     &RECORDING_STATE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_map_each_record_mode_when_setting_is_known() {
+        let cases = [
+            ("push_to_talk", ActivationMode::PushToTalk),
+            ("toggle_to_talk", ActivationMode::ToggleToTalk),
+            ("hold_or_toggle", ActivationMode::HoldOrToggle),
+        ];
+
+        for (setting, expected) in cases {
+            assert_eq!(ActivationMode::from_setting(setting), expected);
+        }
+    }
+
+    #[test]
+    fn should_fall_back_to_push_to_talk_when_setting_is_unknown() {
+        let mode = ActivationMode::from_setting("hold");
+
+        assert_eq!(mode, ActivationMode::PushToTalk);
+    }
 }

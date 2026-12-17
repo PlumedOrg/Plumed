@@ -129,6 +129,7 @@ permissions = [
     "allow-install-medical-data-files",
     "allow-get-rules-download-links",
     "allow-set-log-level",
+    "allow-set-theme",
     "allow-set-keep-recordings",
     "allow-set-remove-hesitations",
     "allow-set-block-cli-import",

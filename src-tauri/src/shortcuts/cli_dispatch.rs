@@ -1,10 +1,11 @@
-use log::warn;
+use log::{error, warn};
 use tauri::{AppHandle, Manager};
 
 use crate::audio::record_audio;
 use crate::cli::types::CliCommand;
 use crate::shortcuts::shortcuts::{
-    force_cancel_recording, is_recording_idle, spawn_paste_last_transcript, toggle_recording_action,
+    force_cancel_recording, has_cancellable_work, spawn_paste_last_transcript,
+    toggle_recording_action,
 };
 use crate::shortcuts::types::{RecordingSource, ShortcutState};
 
@@ -19,10 +20,10 @@ pub fn dispatch(app: &AppHandle, cmd: &CliCommand) {
         CliCommand::Cancel => cancel(app),
         CliCommand::Quit => app.exit(0),
         CliCommand::Import { .. } => {
-            warn!("cli_dispatch::dispatch called with Import; handled separately");
+            error!("cli_dispatch::dispatch called with Import; handled separately");
         }
         CliCommand::Transcribe { .. } => {
-            warn!("cli_dispatch::dispatch called with Transcribe; handled separately");
+            error!("cli_dispatch::dispatch called with Transcribe; handled separately");
         }
         CliCommand::Serve { .. } => {
             warn!("cli_dispatch::dispatch called with Serve; handled separately");
@@ -44,7 +45,7 @@ fn cli_toggle_recording(app: &AppHandle) {
 }
 
 fn cancel(app: &AppHandle) {
-    if !is_recording_idle() {
+    if has_cancellable_work(app) {
         force_cancel_recording(app);
     }
 }

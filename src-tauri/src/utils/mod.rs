@@ -3,6 +3,7 @@ pub mod enigo_session;
 pub mod http;
 pub mod log_watchdog;
 pub mod memory;
+pub mod panic_hook;
 pub mod platform;
 pub mod private_dir;
 pub mod resources;
@@ -15,4 +16,5 @@ pub mod verified_gzip;
 pub mod wayland_inject;
 #[cfg(target_os = "linux")]
 pub mod wayland_xkb;
+pub mod window_theme;
 pub mod winhttp;

@@ -11,6 +11,7 @@ import { useTranslation } from '@/i18n';
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
 import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
 import { forbids } from '@/features/admin-policy/admin-policy.helpers';
+import { logError } from '@/components/lib/log';
 
 export const KeepRecordingsSettings = () => {
     const { keepRecordings, setKeepRecordings } = useKeepRecordingsState();
@@ -23,7 +24,7 @@ export const KeepRecordingsSettings = () => {
             const recordingsDir = await invoke<string>('get_recordings_dir');
             await revealItemInDir(recordingsDir);
         } catch (error) {
-            console.error('Failed to open recordings folder:', error);
+            logError('Failed to open recordings folder', error);
             toast.error(t('Failed to open recordings folder'));
         }
     };

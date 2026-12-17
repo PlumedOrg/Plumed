@@ -97,12 +97,13 @@ pub struct SystemSettings {
     pub streaming_max_lines: u32,
     pub result_panel_mode: String,
     pub result_panel_duration_secs: u64,
+    pub theme: Option<String>,
 }
 
 impl Default for SystemSettings {
     fn default() -> Self {
         Self {
-            record_mode: "push_to_talk".to_string(),
+            record_mode: "hold_or_toggle".to_string(),
             overlay_mode: "recording".to_string(),
             overlay_position: "bottom".to_string(),
             copy_to_clipboard: false,
@@ -123,6 +124,7 @@ impl Default for SystemSettings {
             streaming_max_lines: 5,
             result_panel_mode: "all".to_string(),
             result_panel_duration_secs: 2,
+            theme: None,
         }
     }
 }

@@ -1,7 +1,6 @@
 // Plumed fork (written with Claude Code): what the app update screens show.
 import { isKindError } from '@/utils/is-kind-error';
-
-type Translate = (key: string, options?: Record<string, string>) => string;
+import type { Translate } from '@/i18n/translate';
 
 /** Mirrors `app_update::OfflineInstallError`. */
 export type AppUpdateOfflineError =
