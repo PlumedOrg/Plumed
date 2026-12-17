@@ -50,15 +50,6 @@
     border-radius: 1rem;
 }
 
-.card-grid > .plumed-wide {
-    grid-column: 1 / -1;
-    display: flex;
-}
-
-.card-grid > .plumed-wide > .card {
-    flex: 1;
-}
-
 /* The home page screenshot, in place of the hero image: framed like a
    window and captioned, so it reads as a picture of the app and not as part
    of the site. */

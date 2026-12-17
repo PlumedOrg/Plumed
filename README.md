@@ -6,8 +6,6 @@ Dictée vocale médicale en français, gratuite, sans compte et hors ligne, dans
 
 **Présentation et documentation : [plumed.fr](https://plumed.fr)**
 
-Plumed n'est cependant pas (encore ?) un dispositif médical certifié : n'y utilisez pas d'information identifiante (noms de patients, ...).
-
 <p align="center"><img src="docs/screenshots/accueil.png" alt="Écran d'accueil de Plumed : statistiques, visualisation du micro et dernière dictée" width="420"></p>
 
 ## Installation
