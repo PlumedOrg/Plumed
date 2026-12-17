@@ -5,7 +5,7 @@ import { Terminal, TriangleAlert, FolderOpen } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/select';
 import { useTranslation } from '@/i18n';
 import { useLogLevelState } from './hooks/use-log-level-state';
-import { isSensitiveLogLevel } from './log-level.helpers';
+import { isDebugOrTraceLevel } from './log-level.helpers';
 import { revealLogFolder } from '@/utils/log-folder';
 import { toast } from 'react-toastify';
 import { logError } from '@/components/lib/log';
@@ -30,7 +30,7 @@ export const LogLevelSettings = () => {
     // Plumed fork: an administrator's policy.json can forbid debug and trace (the backend refuses them).
     const locked = forbids(useAdminPolicy(), 'allow_debug_logs');
 
-    const isSensitiveLevel = isSensitiveLogLevel(logLevel);
+    const isSensitiveLevel = logLevel === 'trace';
     const isLoggingDisabled = logLevel === OFF_LEVEL.value;
 
     const handleOpenLogFolder = async () => {
@@ -79,7 +79,7 @@ export const LogLevelSettings = () => {
                             <SelectItem
                                 key={level.value}
                                 value={level.value}
-                                disabled={locked && isSensitiveLogLevel(level.value)}
+                                disabled={locked && isDebugOrTraceLevel(level.value)}
                             >
                                 {t(level.label)}
                             </SelectItem>

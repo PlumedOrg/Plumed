@@ -41,5 +41,5 @@ Cliquez sur **Signaler un bug** en bas de la barre latérale. La fenêtre qui s'
 Vous pouvez aussi ouvrir un ticket directement sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose), ou écrire à l'adresse de contact : `contact` suivi de l'arobase (@) puis `plumed.fr`. Joignez si possible les journaux de l'application : **Paramètres > Avancé > Niveau de log**, puis le bouton qui ouvre le dossier des logs.
 
 :::caution
-Aux niveaux **Debug** et **Trace**, les journaux peuvent contenir le texte de vos dictées. Relisez-les avant de les partager, et revenez ensuite au niveau par défaut.
+Au niveau **Trace**, les journaux contiennent le texte de vos dictées, le presse-papiers et votre dictionnaire. Relisez-les avant de les partager, et revenez ensuite au niveau par défaut.
 :::

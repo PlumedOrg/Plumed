@@ -152,7 +152,7 @@ Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublée
 | `allow_medical_data_updates` | booléen | `true` | `true`, ou `false` avec `rules_folder` sans internet | `false` : vérification en ligne des mises à jour des règles médicales coupée, question jamais posée. L'installation hors ligne de fichiers de règles reste possible. |
 | `allow_cli_import` | booléen | `true` | `false` | `false` : la commande `plumed import` reste refusée, l'utilisateur ne peut pas l'autoriser. |
 | `allow_speechmike` | booléen | `true` | `true`, `false` si Dragon ou SpeechExec gère déjà ses boutons | `false` : boutons du Philips SpeechMike ignorés et interrupteur masqué (Windows). |
-| `allow_debug_logs` | booléen | `true` | `false` | `false` : niveaux de journal Debug et Trace interdits, car ils peuvent recopier le texte dicté dans le fichier de journal. Un niveau plus détaillé est ramené à Info, y compris l'option `-v` de la ligne de commande. |
+| `allow_debug_logs` | booléen | `true` | `false` | `false` : niveaux de journal Debug et Trace interdits. Trace recopie le texte dicté dans le fichier de journal ; Debug ne le fait pas, mais il est interdit aussi par prudence. Un niveau plus détaillé est ramené à Info, y compris l'option `-v` de la ligne de commande. |
 | `allow_saved_history` | booléen | `true` | `false` | `false` : l'historique des cinq dernières transcriptions reste en mémoire, jamais sur le disque. |
 | `allow_kept_recordings` | booléen | `true` | `false` | `false` : les enregistrements audio sont supprimés après la transcription. |
 | `allow_meeting_backup` | booléen | `true` | `false` | `false` : sauvegarde de secours des réunions coupée ; une sauvegarde existante est supprimée au démarrage. |

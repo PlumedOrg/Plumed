@@ -1,4 +1,6 @@
-/** Levels whose logs may hold dictated words (debug and trace lines quote them). */
-const SENSITIVE_LEVELS = new Set(['debug', 'trace']);
+/** The level whose logs quote dictated words, the clipboard and the dictionary: the backend logs user text only at
+ * trace (guarded by `utils/log_privacy_tests.rs`). */
+export const logsUserText = (level: string): boolean => level.toLowerCase() === 'trace';
 
-export const isSensitiveLogLevel = (level: string): boolean => SENSITIVE_LEVELS.has(level.toLowerCase());
+/** Levels an administrator's `allow_debug_logs: false` forbids: trace, and debug out of caution (most detailed after it). */
+export const isDebugOrTraceLevel = (level: string): boolean => ['debug', 'trace'].includes(level.toLowerCase());
