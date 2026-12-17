@@ -11,6 +11,7 @@ export const OPEN_POLICY: AdminPolicy = {
     allow_local_api: true,
     allow_medical_data_updates: true,
     allow_cli_import: true,
+    allow_command_line: true,
     allow_speechmike: true,
     allow_debug_logs: true,
     allow_saved_history: true,

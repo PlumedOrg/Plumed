@@ -100,7 +100,7 @@ icacls "C:\ProgramData\Plumed" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F"
 ### Fichier refusé ou inutilisable
 
 - **Fichier qui n'appartient pas à l'administrateur** (mauvais propriétaire, modifiable par un utilisateur) : il est ignoré, comme s'il n'existait pas, et un avertissement est écrit dans le journal. Ainsi, un utilisateur qui crée lui-même le dossier ne peut ni imposer sa politique, ni bloquer les autres.
-- **Fichier de confiance mais inutilisable** (JSON invalide, champ inconnu, valeur invalide, fichier trop gros) : Plumed applique la politique la plus stricte, qui coupe toutes les fonctionnalités verrouillables (statistiques d'utilisation, PhoneMic, API locale, mises à jour des règles médicales, import en ligne de commande, boutons du SpeechMike, journaux Debug et Trace, historique sur le disque, enregistrements conservés, sauvegarde des réunions, transcription laissée dans le presse-papiers), et écrit une erreur dans le journal. Une faute de frappe ne peut donc jamais ouvrir ce que vous vouliez fermer.
+- **Fichier de confiance mais inutilisable** (JSON invalide, champ inconnu, valeur invalide, fichier trop gros) : Plumed applique la politique la plus stricte, qui coupe toutes les fonctionnalités verrouillables (statistiques d'utilisation, PhoneMic, API locale, mises à jour des règles médicales, ligne de commande `plumed`, boutons du SpeechMike, journaux Debug et Trace, historique sur le disque, enregistrements conservés, sauvegarde des réunions, transcription laissée dans le presse-papiers), et écrit une erreur dans le journal. Une faute de frappe ne peut donc jamais ouvrir ce que vous vouliez fermer.
 
 Dans les deux cas, la carte de Paramètres > Général le signale. Elle liste aussi, comme `/api/health` (voir les recettes), chaque problème rencontré avec les fichiers de l'administrateur : champ ignoré, image refusée, dossier de modèle ou de règles refusé, réglages prédéfinis non appliqués.
 
@@ -118,6 +118,7 @@ Valeurs recommandées pour un établissement (colonne « Recommandé » du table
   "allow_local_api": false,
   "allow_medical_data_updates": true,
   "allow_cli_import": false,
+  "allow_command_line": true,
   "allow_speechmike": true,
   "allow_debug_logs": false,
   "allow_saved_history": false,
@@ -151,6 +152,7 @@ Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublée
 | `allow_local_api` | 1.14.0 | booléen | `true` | `false`, sauf logiciel qui s'en sert | `false` : API de transcription locale coupée. |
 | `allow_medical_data_updates` | 1.14.0 | booléen | `true` | `true`, ou `false` avec `rules_folder` sans internet | `false` : vérification en ligne des mises à jour des règles médicales coupée, question jamais posée. L'installation hors ligne de fichiers de règles reste possible. |
 | `allow_cli_import` | 1.14.0 | booléen | `true` | `false` | `false` : la commande `plumed import` reste refusée, l'utilisateur ne peut pas l'autoriser. |
+| `allow_command_line` | 1.16.0 | booléen | `true` | `true`, `false` si aucun raccourci ni script n'utilise la commande `plumed` | `false` : toutes les commandes `plumed` sont refusées (`--transcription`, `--paste-last`, `--cancel`, `--quit`, `import`, `transcribe`, `serve`, voir [Ligne de commande](/docs/fonctionnalites/ligne-de-commande/)) ; `--help`, `--version` et le lancement normal de Plumed restent possibles. Implique `allow_cli_import: false`. |
 | `allow_speechmike` | 1.14.0 | booléen | `true` | `true`, `false` si Dragon ou SpeechExec gère déjà ses boutons | `false` : boutons du Philips SpeechMike ignorés et interrupteur masqué (Windows). |
 | `allow_debug_logs` | 1.15.0 | booléen | `true` | `false` | `false` : niveaux de journal Debug et Trace interdits. Trace recopie le texte dicté dans le fichier de journal ; Debug ne le fait pas, mais il est interdit aussi par prudence. Un niveau plus détaillé est ramené à Info, y compris l'option `-v` de la ligne de commande. |
 | `allow_saved_history` | 1.15.0 | booléen | `true` | `false` | `false` : l'historique des cinq dernières transcriptions reste en mémoire, jamais sur le disque. |

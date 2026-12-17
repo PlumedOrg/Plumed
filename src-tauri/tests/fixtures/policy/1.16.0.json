@@ -5,6 +5,7 @@
   "allow_local_api": true,
   "allow_medical_data_updates": false,
   "allow_cli_import": false,
+  "allow_command_line": false,
   "allow_speechmike": false,
   "allow_debug_logs": false,
   "allow_saved_history": false,

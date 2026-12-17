@@ -19,6 +19,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("allow_local_api", "1.14.0"),
     ("allow_medical_data_updates", "1.14.0"),
     ("allow_cli_import", "1.14.0"),
+    ("allow_command_line", "1.16.0"),
     ("allow_speechmike", "1.14.0"),
     ("allow_debug_logs", "1.15.0"),
     ("allow_saved_history", "1.15.0"),

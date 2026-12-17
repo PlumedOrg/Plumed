@@ -960,6 +960,7 @@
     "Speech model set by the administrator:": "Modèle de reconnaissance vocale fixé par l'administrateur :",
     "The local transcription API is turned off.": "L'API de transcription locale est désactivée.",
     "Importing settings from the command line is turned off.": "L'import de réglages en ligne de commande est désactivé.",
+    "The plumed command line is turned off.": "La ligne de commande plumed est désactivée.",
     "Institution:": "Établissement :",
     "Branding:": "Personnalisation :",
     "custom icon": "icône personnalisée",

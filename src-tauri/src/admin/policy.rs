@@ -99,6 +99,10 @@ pub struct Policy {
     pub allow_medical_data_updates: bool,
     #[serde(default = "allowed")]
     pub allow_cli_import: bool,
+    /// Every `plumed` command (control flags, import, transcribe, serve);
+    /// `--help`, `--version` and `--hidden` are not commands.
+    #[serde(default = "allowed")]
+    pub allow_command_line: bool,
     /// Watch for a Philips SpeechMike (Windows). Off when another dictation
     /// program (Dragon, SpeechExec) already handles its buttons.
     #[serde(default = "allowed")]
@@ -184,6 +188,7 @@ impl Default for Policy {
             allow_local_api: true,
             allow_medical_data_updates: true,
             allow_cli_import: true,
+            allow_command_line: true,
             allow_speechmike: true,
             allow_debug_logs: true,
             allow_saved_history: true,
@@ -214,6 +219,7 @@ pub enum Feature {
     LocalApi,
     MedicalDataUpdates,
     CliImport,
+    CommandLine,
     SpeechMike,
     DebugLogs,
     SavedHistory,
@@ -232,6 +238,7 @@ impl Policy {
             allow_local_api: false,
             allow_medical_data_updates: false,
             allow_cli_import: false,
+            allow_command_line: false,
             allow_speechmike: false,
             allow_debug_logs: false,
             allow_saved_history: false,
@@ -251,7 +258,8 @@ impl Policy {
             Feature::MedicalDataUpdates => {
                 self.allow_medical_data_updates && self.rules_folder.is_none()
             }
-            Feature::CliImport => self.allow_cli_import,
+            Feature::CliImport => self.allow_cli_import && self.allow_command_line,
+            Feature::CommandLine => self.allow_command_line,
             Feature::SpeechMike => self.allow_speechmike,
             Feature::DebugLogs => self.allow_debug_logs,
             Feature::SavedHistory => self.allow_saved_history,
@@ -270,6 +278,17 @@ impl Policy {
         match turning_on && !self.allows(feature) {
             true => Err(LOCKED.to_string()),
             false => Ok(()),
+        }
+    }
+
+    /// Refuses a parsed `plumed` command when `allow_command_line` is false
+    /// (no command, such as a plain launch or `--hidden`, always passes).
+    pub fn check_command<T>(&self, parsed: Result<Option<T>, String>) -> Result<Option<T>, String> {
+        match parsed {
+            Ok(Some(_)) if !self.allows(Feature::CommandLine) => Err(format!(
+                "{LOCKED}: the plumed command line is turned off (allow_command_line)"
+            )),
+            other => other,
         }
     }
 
@@ -338,7 +357,7 @@ impl Policy {
             settings.medical_data_update_check = false;
             settings.medical_data_update_asked = true;
         }
-        if !self.allow_cli_import {
+        if !self.allows(Feature::CliImport) {
             settings.block_cli_import = true;
         }
         if !self.allow_speechmike {
@@ -778,7 +797,7 @@ mod tests {
         assert_eq!(keys["telemetry"], "daily");
         assert!(!keys.contains_key("hide_author_mention"));
         assert!(!keys.contains_key("allow_telemetry"));
-        assert_eq!(keys.len(), 24);
+        assert_eq!(keys.len(), super::policy_keys::KEYS.len());
     }
 
     /// Personal mode (no policy file): every setting the policy can touch is
@@ -806,6 +825,7 @@ mod tests {
             Feature::LocalApi,
             Feature::MedicalDataUpdates,
             Feature::CliImport,
+            Feature::CommandLine,
             Feature::SpeechMike,
             Feature::DebugLogs,
             Feature::SavedHistory,
@@ -1194,6 +1214,22 @@ mod tests {
     }
 
     #[test]
+    fn a_forbidden_command_line_refuses_commands_but_not_plain_launches() {
+        let forbidding = parse(r#"{"allow_command_line": false}"#).unwrap();
+        assert!(forbidding
+            .check_command(Ok(Some("--transcription")))
+            .is_err());
+        assert_eq!(forbidding.check_command::<&str>(Ok(None)), Ok(None));
+        assert_eq!(
+            forbidding.check_command::<&str>(Err("typo".into())),
+            Err("typo".into())
+        );
+        assert!(!forbidding.allows(Feature::CliImport));
+        let default = Policy::default();
+        assert_eq!(default.check_command(Ok(Some("x"))), Ok(Some("x")));
+    }
+
+    #[test]
     fn the_strictest_policy_hides_nothing_and_pins_nothing() {
         let p = Policy::strictest();
         assert!(p.hidden_pages.is_empty() && p.hidden_settings_tabs.is_empty());
@@ -1206,6 +1242,7 @@ mod tests {
             Feature::LocalApi,
             Feature::MedicalDataUpdates,
             Feature::CliImport,
+            Feature::CommandLine,
             Feature::SpeechMike,
             Feature::DebugLogs,
             Feature::SavedHistory,

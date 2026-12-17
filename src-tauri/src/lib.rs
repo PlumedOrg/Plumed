@@ -137,7 +137,7 @@ pub fn run() {
 
     if !is_headless {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            match cli::parse_raw_args(&args) {
+            match admin::policy::current().check_command(cli::parse_raw_args(&args)) {
                 Ok(Some(cli::CliCommand::Import {
                     file_path,
                     strategy,
@@ -207,7 +207,9 @@ pub fn run() {
 
             // Early CLI detection, before heavy initialization.
             let raw_args: Vec<String> = std::env::args().collect();
-            let pending_cli_action = match cli::parse_raw_args(&raw_args) {
+            // Plumed fork: the administrator may forbid the command line.
+            let parsed = admin::policy::current().check_command(cli::parse_raw_args(&raw_args));
+            let pending_cli_action = match parsed {
                 Ok(Some(cli::CliCommand::Import {
                     file_path,
                     strategy,

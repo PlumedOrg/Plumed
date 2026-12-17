@@ -16,7 +16,7 @@ export const BlockCliImportSettings = () => {
             description={t(
                 'Refuse "plumed import" from the command line, so another program cannot silently replace your settings. Importing from this window still works.'
             )}
-            locked={policy != null && !policy.allow_cli_import}
+            locked={policy != null && (!policy.allow_cli_import || !policy.allow_command_line)}
         />
     );
 };

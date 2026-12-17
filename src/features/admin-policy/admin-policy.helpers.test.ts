@@ -128,6 +128,11 @@ describe('policyRestrictions', () => {
         ]);
     });
 
+    it('names only the command line lock when it also covers import', () => {
+        const policy: AdminPolicy = { ...OPEN, allow_cli_import: false, allow_command_line: false };
+        expect(policyRestrictions(policy)).toEqual([{ text: 'The plumed command line is turned off.' }]);
+    });
+
     it('lists the privacy locks after the SpeechMike', () => {
         const policy: AdminPolicy = {
             ...OPEN,

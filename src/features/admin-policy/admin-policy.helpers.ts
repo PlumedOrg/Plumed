@@ -31,6 +31,8 @@ export interface AdminPolicy {
     allow_local_api: boolean;
     allow_medical_data_updates: boolean;
     allow_cli_import: boolean;
+    /** Every `plumed` command (control flags, import, transcribe, serve). */
+    allow_command_line: boolean;
     allow_speechmike: boolean;
     /** Debug and trace logs (forbidden: the log level is capped at info). */
     allow_debug_logs: boolean;
@@ -183,7 +185,8 @@ export const policyRestrictions = (policy: AdminPolicy): Restriction[] => {
     add(policy.phone_mic_relay != null, 'PhoneMic relay set by the administrator:', policy.phone_mic_relay);
     add(policy.model_folder != null, 'Speech model set by the administrator:', policy.model_folder);
     add(!policy.allow_local_api, 'The local transcription API is turned off.');
-    add(!policy.allow_cli_import, 'Importing settings from the command line is turned off.');
+    add(!policy.allow_command_line, 'The plumed command line is turned off.');
+    add(policy.allow_command_line && !policy.allow_cli_import, 'Importing settings from the command line is turned off.');
     return restrictions;
 };
 
