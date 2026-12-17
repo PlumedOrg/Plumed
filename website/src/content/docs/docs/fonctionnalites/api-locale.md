@@ -47,4 +47,4 @@ Ces réglages, la clé comprise, ne font jamais partie de l'export des paramètr
 
 ## Sans fenêtre
 
-`plumed serve [--port 4800]` sert la même API sans ouvrir l'application, jusqu'à Ctrl-C. Il refuse de démarrer tant que le réglage est désactivé, et lit la clé au démarrage (le relancer après avoir régénéré la clé). L'application et `plumed serve` ne peuvent pas utiliser le même port en même temps.
+`plumed serve [--port 4800]` sert la même API sans ouvrir l'application, jusqu'à Ctrl-C. Il refuse de démarrer tant que le réglage est désactivé, et lit la clé au démarrage (le relancer après avoir régénéré la clé). L'application et `plumed serve` ne peuvent pas utiliser le même port en même temps. Voir aussi [Ligne de commande](/docs/fonctionnalites/ligne-de-commande/).

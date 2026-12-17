@@ -44,6 +44,8 @@ plumed --paste-last      # colle la dernière transcription
 plumed --cancel          # annule l'enregistrement en cours
 ```
 
+Toutes les commandes : [Ligne de commande](/docs/fonctionnalites/ligne-de-commande/).
+
 La saisie directe du texte demande l'accès à `/dev/uinput`, par une règle udev que Plumed propose d'installer.
 
 ## Longues pauses
