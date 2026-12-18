@@ -16,9 +16,9 @@ Le raccourci **Coller la dernière transcription** (`Ctrl+Maj+Espace`) recolle l
 
 Vérifiez le micro choisi dans **Paramètres > Général > Microphone** et qu'il est bien branché. Sous macOS, autorisez Plumed dans **Réglages Système > Confidentialité et sécurité > Microphone**.
 
-## Windows ou macOS bloque l'installation
+## Windows bloque l'installation
 
-Plumed n'est pas signé par un certificat payant. Voir les instructions de [l'installation](/docs/installation/) pour Windows (SmartScreen) et macOS (Gatekeeper).
+L'installateur Windows n'est pas encore signé. Voir les instructions de [l'installation](/docs/installation/) pour passer l'avertissement de SmartScreen.
 
 ## La reconnaissance se trompe
 

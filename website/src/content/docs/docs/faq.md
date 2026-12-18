@@ -106,6 +106,6 @@ Plumed est un fork de [Murmure](https://github.com/Kieirra/murmure), adapté à 
 
 Je développe Plumed : je suis [Olivier Cornelis](https://olicorne.org/fr), interne en psychiatrie et développeur, et je fais aussi partie d'[InterHop.org](https://interhop.org/).
 
-Plumed est au départ une initiative personnelle, qui devient progressivement un commun numérique d'InterHop. Grâce à son statut d'association loi 1901, InterHop soutient Plumed, notamment en menant en son nom les démarches de notarisation Apple et de signature de l'application Windows, pour faciliter l'installation.
+Plumed est au départ une initiative personnelle, qui devient progressivement un commun numérique d'InterHop. Grâce à son statut d'association loi 1901, InterHop soutient Plumed, notamment en menant en son nom les démarches de signature de l'application : Plumed est notarisé par Apple grâce à InterHop, et la signature Windows suivra, pour faciliter l'installation.
 
 À terme, nous envisageons aussi d'héberger le relais [PhoneMic](/docs/fonctionnalites/phonemic/) ou le serveur de statistiques d'usage sur les serveurs HDS (hébergement de données de santé) d'InterHop, et peut-être d'intégrer leurs LLM hébergés sur ces serveurs HDS pour la correction des dictées.
