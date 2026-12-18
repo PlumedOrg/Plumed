@@ -45,19 +45,19 @@ Si vous pensez qu'une version pour téléphone serait utile et pouvez expliquer 
 
 ## Puis-je utiliser Plumed dans une autre langue que le français ?
 
-En partie. Le modèle d'origine est [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA, qui reconnaît 25 langues européennes. Je l'ai ré-entraîné sur le jeu de données [UltiMed](https://github.com/UltiMed-Org) pour améliorer le français médical, puis Plumed a reçu de nombreuses optimisations pour le français médical, dont des règles de correction écrites en dur.
+En partie. Le modèle d'origine est [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA, qui reconnaît 25 langues européennes. Je l'ai ré-entraîné sur mon jeu de données [UltiMed](https://github.com/UltiMed-Org) pour améliorer le français médical, puis Plumed a reçu de nombreuses optimisations pour le français médical, dont des règles de correction écrites en dur.
 
-Pendant ce ré-entraînement, des enregistrements non médicaux en français et en anglais étaient mélangés aux données médicales pour que le modèle n'oublie pas le français et l'anglais courants. Cela a plutôt bien marché : taux d'erreur sur les mots (WER) mesuré sur le jeu public FLEURS, avant et après ré-entraînement (modèle UltiMed v1, celui par défaut) :
+Pendant ce ré-entraînement, des enregistrements non médicaux en français et en anglais étaient mélangés aux données médicales pour que le modèle n'oublie pas le français et l'anglais courants. Cela a plutôt bien marché, mais le résultat dépend de la version du modèle choisie dans Paramètres > Modèle : la v1 (par défaut) garde un meilleur français courant, la v2.1 un meilleur anglais. Taux d'erreur sur les mots (WER) mesuré sur le jeu public FLEURS, avant et après ré-entraînement :
 
-| Langue | Parakeet v3 d'origine | UltiMed v1 |
-| --- | --- | --- |
-| Français | 4,5 % | 4,9 % |
-| Anglais | 5,4 % | 7,3 % |
-| Allemand | 4,7 % | 6,9 % |
-| Italien | 2,1 % | 2,8 % |
-| Espagnol | 3,1 % | 3,6 % |
+| Langue | Parakeet v3 d'origine | UltiMed v1 | UltiMed v2.1 |
+| --- | --- | --- | --- |
+| Français | 4,5 % | 4,9 % | 5,6 % |
+| Anglais | 5,4 % | 7,3 % | 5,5 % |
+| Allemand | 4,7 % | 6,9 % | 5,6 % |
+| Italien | 2,1 % | 2,8 % | 2,6 % |
+| Espagnol | 3,1 % | 3,6 % | 3,2 % |
 
-Plumed sait donc écrire de l'anglais courant et reste fiable dans quelques autres langues. En revanche, les règles ajoutées pour améliorer l'écriture médicale française peuvent gêner dans une autre langue, et Plumed ne sait pas encore écrire, par exemple, de l'anglais médical.
+Plumed sait donc écrire de l'anglais courant (surtout avec la v2.1) et reste fiable dans quelques autres langues. En revanche, les règles ajoutées pour améliorer l'écriture médicale française peuvent gêner dans une autre langue, et Plumed ne sait pas encore écrire, par exemple, de l'anglais médical.
 
 ## Que faire si je n'ai pas de micro ?
 
