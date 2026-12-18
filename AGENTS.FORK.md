@@ -8,12 +8,12 @@ Plumed (https://github.com/PlumedOrg/Plumed, links in `src/utils/plumed-links.ts
 
 ## 2. Mandatory at the start of every session: check upstream
 
-**Last checked upstream commit:** `544fd74f` (docs: add the CodeRabbit setup to the backlog).
-**Date of check:** 2026-12-17
+**Last checked upstream commit:** `c46daea0` (docs: add the statistics, policy updates and Visual C++ items to the backlog).
+**Date of check:** 2026-12-18
 
 1. `git fetch upstream` (`https://github.com/Kieirra/murmure.git`; add the remote if missing), then `git log --oneline <last checked commit>..upstream/main`.
 2. Summarize the commits with a merge/skip recommendation each, flagging those touching files our feature branches modify.
-3. After approval, merge (section 4). Default: merge everything; to skip a commit, merge then `git revert` it, so history stays mergeable.
+3. After approval, take only what Plumed should have: `git merge upstream/main` when every commit is worth it (section 4), else cherry-pick or port the useful ones and skip the rest. Diverging from upstream is fine: no re-merge with Murmure is planned.
 4. Update hash, subject and date above, even when nothing is new, and commit (`docs(fork): update last checked upstream commit`).
 
 ## 3. Minimal-diff rules (keep upstream merges painless)
@@ -31,7 +31,7 @@ Branches only with the user's approval. **Never open a pull request upstream** (
 
 - `medmain`: default, released branch = upstream + fork meta files + finished features.
 - `feat/<name>`: **one feature per branch**, from the last synced upstream commit (not `medmain`), so `git diff upstream/main...feat/<name>` shows only it; merged into `medmain` with `git merge --no-ff`. A dependent feature branches from its parent (note it in the table).
-- Sync: `git merge upstream/main` into `medmain` (never rebase it, it is published); rebase unmerged feature branches onto `upstream/main` (merge if shared). `rerere` is enabled locally.
+- Sync (when merging, see section 2): `git merge upstream/main` into `medmain` (never rebase it, it is published); rebase unmerged feature branches onto `upstream/main` (merge if shared). `rerere` is enabled locally.
 - Recurring conflicts: `README.md` and version fields (section 5): keep ours.
 
 ### Feature tracking
