@@ -36,12 +36,6 @@ pub const ULTIMED_V2_1_ULTRA: ModelRepo = ModelRepo {
     revision: "ee5e90c4632812b53fadf8ec89e6e89dcc30c236",
 };
 
-/// UltiMed v2, "redux" family (experimental, w2a8 encoder).
-pub const ULTIMED_V2_REDUX: ModelRepo = ModelRepo {
-    repo: "Olicorne/parakeet-tdt-0.6b-v3-redux-UltiMed-v2-experimental-onnx",
-    revision: "fa44bccba301fed3d8ed14f27ac7cf51db7b6d4e",
-};
-
 /// NVIDIA's Nemotron-3-Diarization (Streaming Sortformer) exported to ONNX:
 /// who speaks when, for the Réunion page.
 pub const NEMOTRON_DIARIZATION: ModelRepo = ModelRepo {
@@ -64,7 +58,6 @@ pub const MODEL_REPOS: &[ModelRepo] = &[
     ULTIMED_V1_ULTRA,
     ULTIMED_V2_1_ULTRA,
     ULTIMED_V2_ULTRA,
-    ULTIMED_V2_REDUX,
     NEMOTRON_DIARIZATION,
     CAMPPLUS_VOICES,
 ];

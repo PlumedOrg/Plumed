@@ -11,7 +11,7 @@ interface ExperimentalModelDialogProps {
 }
 
 // Plumed fork (written with Claude Code): the warning shown when an
-// experimental model (a redux build, none available for now) is picked in the
+// experimental model (none in the catalog for now) is picked in the
 // model chooser.
 export const ExperimentalModelDialog = ({ name, onKeep, onChooseAnyway }: ExperimentalModelDialogProps) => {
     const { t } = useTranslation();

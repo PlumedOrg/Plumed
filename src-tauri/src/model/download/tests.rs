@@ -357,9 +357,19 @@ async fn cancelling_stops_a_stalled_download() {
 
 #[tokio::test]
 async fn a_variant_that_cannot_run_is_refused() {
-    let redux = crate::model::catalog::find("redux-w2a8").unwrap();
+    let unavailable: &'static Variant = Box::leak(Box::new(Variant {
+        available: false,
+        ..*tiny_variant()
+    }));
     let (endpoints, log) = serve(|_, _| Reply::File).await;
-    let result = download(&temp_root(), redux, &endpoints, not_cancelled(), |_| {}).await;
+    let result = download(
+        &temp_root(),
+        unavailable,
+        &endpoints,
+        not_cancelled(),
+        |_| {},
+    )
+    .await;
     assert_eq!(result, Err(DownloadError::Unavailable));
     assert!(log.lock().unwrap().is_empty());
 }

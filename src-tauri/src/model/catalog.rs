@@ -11,7 +11,6 @@
 
 use plumed_relay_protocol::models::{
     ModelRepo, CAMPPLUS_VOICES, NEMOTRON_DIARIZATION, ULTIMED_V1_ULTRA, ULTIMED_V2_1_ULTRA,
-    ULTIMED_V2_REDUX,
 };
 use serde::Serialize;
 
@@ -68,12 +67,6 @@ pub const ULTRA_V2_1: Family = Family {
     id: "ultra-v2.1",
     name: "UltiMed v2.1 Ultra",
     repo: ULTIMED_V2_1_ULTRA,
-};
-
-pub const REDUX: Family = Family {
-    id: "redux",
-    name: "UltiMed v2 Redux",
-    repo: ULTIMED_V2_REDUX,
 };
 
 const NEMO128: ModelFile = ModelFile {
@@ -207,38 +200,6 @@ pub const VARIANTS: &[Variant] = &[
         ],
         available: true,
         experimental: false,
-    },
-    // TODO: ONNX Runtime 1.31 runs the redux w2a8 encoder (1.23 refused its
-    // 2-bit MatMulNBits), but it is kept off for its accuracy: on the 400
-    // clip benchmark its WER is 5.04 %, against 2.87 % for Ultra w4a8, for
-    // only 220 MB less peak RAM (1.47 GB against 1.69 GB) and a 108 MB
-    // smaller download, and it is not faster. Enable it if a later redux
-    // revision comes close to w4a8 (the low RAM recommendation would pick
-    // it, being the lightest).
-    Variant {
-        id: "redux-w2a8",
-        family: &REDUX,
-        name: "UltiMed v2 Redux w2a8",
-        summary: "2.3x smaller download, but nearly twice as many errors",
-        files: &[
-            ModelFile {
-                path: "w2a8/encoder-model.w2a8.onnx",
-                size: 256_215_598,
-                sha256: "85177a74c05491e8af0fc32d6be72b0abf366162894d43f3b2f01dff01e6f733",
-                local_name: ENCODER,
-            },
-            ModelFile {
-                path: "int8/decoder_joint-model.int8.onnx",
-                size: 37_135_949,
-                sha256: "e514fd01ea4dbca9deaae9df3b72f3e17da4f0c1e345105d9a8947d64fd66560",
-                local_name: DECODER,
-            },
-            NEMO128,
-            VOCAB,
-            CONFIG,
-        ],
-        available: false,
-        experimental: true,
     },
 ];
 
@@ -396,9 +357,9 @@ mod tests {
     fn the_first_variant_is_available_and_sizes_add_up() {
         assert!(VARIANTS[0].available);
         assert_eq!(VARIANTS[0].id, "ultra-v1-int8");
-        let first_experimental = VARIANTS.iter().position(|v| v.experimental).unwrap();
-        assert!(VARIANTS[first_experimental..]
+        assert!(VARIANTS
             .iter()
+            .skip_while(|v| !v.experimental)
             .all(|v| v.experimental));
         // int8: 668 MB, w4a8: 402 MB, for v1 and v2.1 alike (v2.1 encoders
         // are one byte smaller)
