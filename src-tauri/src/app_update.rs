@@ -32,6 +32,7 @@ use tauri::{AppHandle, Emitter, Url};
 use tauri_plugin_updater::{Update, UpdaterBuilder, UpdaterExt};
 
 mod offline;
+pub mod quiet;
 pub use offline::{install as install_offline, OfflineInstallError};
 
 /// No version, no system: nothing tells users apart.
@@ -313,15 +314,28 @@ pub fn skip_version(app: &AppHandle, version: &str) -> Result<(), String> {
 }
 
 /// Downloads and installs the update found by the last check, reporting the
-/// download in percent (each value once).
-pub async fn install(on_progress: impl Fn(u8)) -> Result<(), String> {
+/// download in percent (each value once). Installs only once no dictation
+/// runs ([`quiet`]).
+pub async fn install(app: &AppHandle, on_progress: impl Fn(u8)) -> Result<(), String> {
     let update = PENDING
         .lock()
         .map_err(|e| e.to_string())?
         .take()
         .ok_or_else(|| "no update to install".to_owned())?;
-    let mut last_error = match download(&update, &on_progress).await {
-        Ok(bytes) => return update.install(bytes).map_err(|e| e.to_string()),
+    let bytes = download_from_any_source(&update, &on_progress).await?;
+    let installing = quiet::wait_until_quiet(app).await?;
+    update.install(bytes).map_err(|e| e.to_string())?;
+    installing.keep();
+    Ok(())
+}
+
+/// The installer, from GitHub, else through each relay.
+async fn download_from_any_source(
+    update: &Update,
+    on_progress: &impl Fn(u8),
+) -> Result<Vec<u8>, String> {
+    let mut last_error = match download(update, on_progress).await {
+        Ok(bytes) => return Ok(bytes),
         Err(e) => e.to_string(),
     };
     for relay in relay_bases() {
@@ -331,8 +345,8 @@ pub async fn install(on_progress: impl Fn(u8)) -> Result<(), String> {
         log::warn!("Update download failed ({last_error}), trying {relay}");
         let mut relayed = update.clone();
         relayed.download_url = url;
-        match download(&relayed, &on_progress).await {
-            Ok(bytes) => return update.install(bytes).map_err(|e| e.to_string()),
+        match download(&relayed, on_progress).await {
+            Ok(bytes) => return Ok(bytes),
             Err(e) => last_error = e.to_string(),
         }
     }

@@ -99,6 +99,9 @@ fn context(app: &AppHandle, token: Arc<RwLock<String>>) -> ApiContext {
     ApiContext {
         token,
         transcribe: Arc::new(move |samples: &[f32], rate: u32| {
+            let Some(_work) = crate::app_update::quiet::begin_work(&app, "Local API") else {
+                anyhow::bail!("an update is being installed, try again after the restart");
+            };
             let started = Instant::now();
             let text = crate::audio::pipeline::transcribe_samples_chunked(&app, samples, rate)?;
             let audio_secs = samples.len() as f64 / rate.max(1) as f64;

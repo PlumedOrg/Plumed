@@ -27,6 +27,8 @@ pub fn is_dictation_recording() -> bool {
 
 /// Error of `transcribe_audio_file` during a meeting, matched by the frontend.
 pub const MEETING_BUSY: &str = "meeting-busy";
+/// Error of `transcribe_audio_file` while an update is being installed.
+pub const UPDATE_INSTALLING: &str = "update-installing";
 
 /// Transcribes an audio file like a dictation (corrections, history) and
 /// copies the text. Returns the text.
@@ -39,7 +41,11 @@ pub async fn transcribe_audio_file(app: AppHandle, path: PathBuf) -> Result<Stri
     {
         return Err(MEETING_BUSY.to_string());
     }
+    let Some(work) = crate::app_update::quiet::begin_work(&app, "File transcription") else {
+        return Err(UPDATE_INSTALLING.to_string());
+    };
     tauri::async_runtime::spawn_blocking(move || {
+        let _work = work;
         let text = crate::audio::pipeline::transcribe_file_as_dictation(&app, &path)
             .map_err(|e| format!("{e:#}"))?;
         if !text.is_empty() {

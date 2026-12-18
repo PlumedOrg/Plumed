@@ -17,6 +17,12 @@ describe('the refusal of an installer picked for an offline update', () => {
         );
     });
 
+    it('asks to stop a running meeting first', () => {
+        expect(appUpdateOfflineErrorParts({ kind: 'meeting_running' }, t).title).toBe(
+            'fr:Stop the meeting before installing the update.'
+        );
+    });
+
     it('keeps the technical cause on its own line', () => {
         expect(appUpdateOfflineErrorParts({ kind: 'io', detail: 'denied' }, t)).toEqual({
             title: 'fr:The file could not be read.',

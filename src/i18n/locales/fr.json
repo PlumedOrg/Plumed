@@ -998,5 +998,8 @@
     "Light": "Clair",
     "Dark": "Sombre",
     "Cancel dictation": "Annuler la dictée",
-    "Transcription partial": "Transcription partielle"
+    "Transcription partial": "Transcription partielle",
+    "An update is being installed, Plumed restarts in a moment": "Une mise à jour s'installe, Plumed redémarre dans un instant",
+    "Stop the meeting before installing the update.": "Arrêtez la réunion avant d'installer la mise à jour.",
+    "Update installing": "Mise à jour en cours"
 }

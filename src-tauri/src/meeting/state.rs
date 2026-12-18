@@ -132,6 +132,10 @@ impl MeetingState {
         ) -> Result<Option<AudioRecorder>>,
     ) -> Result<()> {
         let mut recording = self.recording.lock();
+        // read under the lock, see `app_update::quiet`
+        if crate::app_update::quiet::refuses(app, "Meeting") {
+            return Err(anyhow!("an update is being installed"));
+        }
         if let Some(previous) = recording.take() {
             if previous.is_running() && !previous.cancel.load(Ordering::SeqCst) {
                 *recording = Some(previous);

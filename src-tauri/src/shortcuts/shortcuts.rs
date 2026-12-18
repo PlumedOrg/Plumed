@@ -160,12 +160,7 @@ fn pushtotalk_recording_action<F>(
             if *recording_source == RecordingSource::None
                 && !within_cooldown(&recording_state().last_release)
             {
-                start_recording(
-                    &mut recording_source,
-                    target,
-                    || meeting_busy(app),
-                    start_fn,
-                );
+                start_recording(&mut recording_source, target, || busy(app), start_fn);
             }
         }
         KeyEventType::Released => {
@@ -206,12 +201,7 @@ fn hold_or_toggle_recording_action<F>(
             }
             shortcut_state.set_toggled(false);
             *recording_state().last_press.lock() = event_at;
-            start_recording(
-                &mut recording_source,
-                target,
-                || meeting_busy(app),
-                start_fn,
-            );
+            start_recording(&mut recording_source, target, || busy(app), start_fn);
         }
         HoldOrToggleStep::StopToggled => {
             if within_cooldown(&recording_state().last_toggle_start) {
@@ -274,23 +264,19 @@ pub(crate) fn toggle_recording_action<F>(
             debug!("ToggleToTalk start ignored (cooldown after stop)");
             return;
         }
-        if start_recording(
-            &mut recording_source,
-            target,
-            || meeting_busy(app),
-            start_fn,
-        ) {
+        if start_recording(&mut recording_source, target, || busy(app), start_fn) {
             shortcut_state.set_toggled(true);
         }
     }
 }
 
-/// Plumed fork (written with Claude Code): while the Réunion page listens, the
-/// model and the microphone are taken, so no recording starts and the
-/// overlay says why.
-fn meeting_busy(app: &AppHandle) -> bool {
+/// Plumed fork (written with Claude Code): no recording starts while the
+/// Réunion page listens (the model and the microphone are taken) nor while an
+/// update is being installed (`app_update::quiet`); the overlay says why.
+fn busy(app: &AppHandle) -> bool {
     app.state::<crate::meeting::state::MeetingState>()
         .refuses(app, "Recording")
+        || crate::app_update::quiet::refuses(app, "Recording")
 }
 
 /// Starts a recording unless `busy` refuses it; then the source stays idle so

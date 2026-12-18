@@ -28,6 +28,11 @@ export const useOverlayError = () => {
         const unlistenMeetingBusy = listen('meeting-busy', () => {
             setError(failure(i18n.t('Meeting mode is listening')));
         });
+        // Plumed fork (written with Claude Code): dictation is refused while
+        // an app update installs (`app_update::quiet`).
+        const unlistenUpdateInstalling = listen('update-installing', () => {
+            setError(failure(i18n.t('Update installing')));
+        });
         const unlistenNoSpeech = listen('no-speech-heard', () => {
             setError({ message: i18n.t('No sound was heard'), kind: 'notice' });
         });
@@ -43,6 +48,7 @@ export const useOverlayError = () => {
             unlistenNoSpeech.then((u) => u());
             unlistenSessionStart.then((u) => u());
             unlistenMeetingBusy.then((u) => u());
+            unlistenUpdateInstalling.then((u) => u());
             unlistenRecordingError.then((u) => u());
             unlistenChunkError.then((u) => u());
             unlistenMicSilent.then((u) => u());

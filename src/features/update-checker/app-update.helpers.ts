@@ -9,6 +9,7 @@ export type AppUpdateOfflineError =
     | { kind: 'wrong_installer'; expected: string }
     | { kind: 'older_build' }
     | { kind: 'unsupported' }
+    | { kind: 'meeting_running' }
     | { kind: 'io'; detail: string }
     | { kind: 'install'; detail: string };
 
@@ -38,6 +39,8 @@ export const appUpdateOfflineErrorParts = (error: unknown, t: Translate): AppUpd
             return { title: t('This installer is older than the installed version.') };
         case 'unsupported':
             return { title: t('This installation cannot be updated from a file.') };
+        case 'meeting_running':
+            return { title: t('Stop the meeting before installing the update.') };
         case 'io':
             return { title: t('The file could not be read.'), detail: error.detail };
         case 'install':

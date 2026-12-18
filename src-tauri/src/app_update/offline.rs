@@ -53,6 +53,8 @@ pub enum OfflineInstallError {
     OlderBuild,
     /// This install cannot update itself (development build, pacman package).
     Unsupported,
+    /// A meeting is being transcribed (`quiet::MEETING_RUNNING`).
+    MeetingRunning,
     Io {
         detail: String,
     },
@@ -112,11 +114,16 @@ pub async fn install(
         return Err(OfflineInstallError::OlderBuild);
     }
     let update = offline_update(app, signature.as_deref().unwrap_or_default()).await?;
+    let installing = super::quiet::wait_until_quiet(app)
+        .await
+        .map_err(|_| OfflineInstallError::MeetingRunning)?;
     // Writes the installer and runs it: blocking, tens of megabytes.
     tauri::async_runtime::spawn_blocking(move || update.install(bytes))
         .await
         .map_err(install_error)?
-        .map_err(install_error)
+        .map_err(install_error)?;
+    installing.keep();
+    Ok(())
 }
 
 /// The signature to check: the picked one, else the last check's, else none

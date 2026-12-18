@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { AppUpdateFailure } from '../app-update-failure/app-update-failure';
 import { AppUpdateOffer, refreshAppUpdateOffer } from './use-app-update-offer';
 import { logError } from '@/components/lib/log';
+import { i18n } from '@/i18n';
 
 // Plumed fork (written with Claude Code): checking for and installing an app
 // update (the work runs in Rust, `src-tauri/src/app_update.rs`), shared by the
@@ -58,6 +59,11 @@ export const useAppUpdate = () => {
                 logError('Failed to relaunch after install', e);
             }
         } catch (e) {
+            // the Rust MEETING_RUNNING error of app_update::quiet
+            if (e === 'meeting-running') {
+                toast.error(i18n.t('Stop the meeting before installing the update.'));
+                return;
+            }
             logError('Failed to install update', e);
             toast.error(createElement(AppUpdateFailure, { detail: String(e) }), { autoClose: false });
         } finally {

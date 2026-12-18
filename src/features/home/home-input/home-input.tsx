@@ -71,6 +71,11 @@ const FileButton = () => {
                 toast.error(t('Stop the meeting to use Dicter or the Tutorial again'));
                 return;
             }
+            // the Rust UPDATE_INSTALLING error of transcribe_audio_file
+            if (e === 'update-installing') {
+                toast.error(t('An update is being installed, Plumed restarts in a moment'));
+                return;
+            }
             toast.error(`${t('Could not transcribe the file')}: ${String(e)}`);
         } finally {
             setBusy(false);

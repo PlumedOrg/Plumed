@@ -33,8 +33,8 @@ pub fn skip_app_update_version(app: AppHandle, version: String) -> Result<(), St
 
 /// Installs the update the last check found, sending the download percent.
 #[command]
-pub async fn install_app_update(on_progress: Channel<u8>) -> Result<(), String> {
-    app_update::install(|percent| {
+pub async fn install_app_update(app: AppHandle, on_progress: Channel<u8>) -> Result<(), String> {
+    app_update::install(&app, |percent| {
         if let Err(e) = on_progress.send(percent) {
             log::warn!("Failed to send update progress: {e}");
         }

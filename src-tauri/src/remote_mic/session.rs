@@ -760,6 +760,9 @@ fn spawn_transcriber(app: AppHandle) -> RecordingQueue {
                 ..
             } = item;
             let _ = tauri::async_runtime::spawn_blocking(move || {
+                let Some(_work) = crate::app_update::quiet::begin_work(&app, "Remote mic") else {
+                    return;
+                };
                 match transcribe_pcm(&app, pcm, sample_rate) {
                     Ok(text) if !text.is_empty() && !paste_is_timely(at.elapsed()) => {
                         // Already in the history (`transcribe_pcm`), just not pasted
