@@ -224,8 +224,6 @@ pub(crate) mod tests {
             name: "Tiny",
             summary: "",
             files: Box::leak(files.into_boxed_slice()),
-            available: true,
-            experimental: false,
         }))
     }
 

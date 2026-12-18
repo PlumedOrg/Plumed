@@ -22,7 +22,7 @@ export const ModelStep = ({ onNext, onDownload }: ModelStepProps) => {
 
     const downloadAndContinue = () => {
         const variant = status?.variants.find((v) => v.id === chosen);
-        if (status !== null && status.downloading == null && variant?.available && variant.installed == null) {
+        if (status !== null && status.downloading == null && variant != null && variant.installed == null) {
             onDownload(variant.id);
         }
         onNext();

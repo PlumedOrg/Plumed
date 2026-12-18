@@ -355,25 +355,6 @@ async fn cancelling_stops_a_stalled_download() {
     assert_eq!(result, Err(DownloadError::Cancelled));
 }
 
-#[tokio::test]
-async fn a_variant_that_cannot_run_is_refused() {
-    let unavailable: &'static Variant = Box::leak(Box::new(Variant {
-        available: false,
-        ..*tiny_variant()
-    }));
-    let (endpoints, log) = serve(|_, _| Reply::File).await;
-    let result = download(
-        &temp_root(),
-        unavailable,
-        &endpoints,
-        not_cancelled(),
-        |_| {},
-    )
-    .await;
-    assert_eq!(result, Err(DownloadError::Unavailable));
-    assert!(log.lock().unwrap().is_empty());
-}
-
 #[test]
 fn the_relay_override_replaces_both_relays_unless_empty() {
     assert_eq!(relay_urls(None), DEFAULT_RELAY_URLS);

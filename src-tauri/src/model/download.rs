@@ -295,9 +295,6 @@ pub async fn download(
     cancel: watch::Receiver<bool>,
     on_progress: impl FnMut(Progress),
 ) -> Result<Source, DownloadError> {
-    if !variant.available {
-        return Err(DownloadError::Unavailable);
-    }
     let dir = store::variant_dir(root, variant);
     std::fs::create_dir_all(&dir).map_err(DownloadError::io)?;
     check_space(root, variant)?;

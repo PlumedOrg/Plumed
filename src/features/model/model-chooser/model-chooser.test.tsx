@@ -20,8 +20,6 @@ const variant = (id: string, installed: ModelVariantStatus['installed']): ModelV
     name: id,
     summary: 'A model',
     size: 1000,
-    available: true,
-    experimental: false,
     installed,
     downloaded: 0,
 });

@@ -27,8 +27,6 @@ pub struct VariantStatus {
     pub name: &'static str,
     pub summary: &'static str,
     pub size: u64,
-    pub available: bool,
-    pub experimental: bool,
     /// Installed with this source (cheap check).
     pub installed: Option<Source>,
     /// Bytes already on disk (a download to resume).
@@ -90,8 +88,6 @@ fn variant_status(root: Option<&std::path::Path>, v: &'static Variant) -> Varian
         name: v.name,
         summary: v.summary,
         size: v.total_size(),
-        available: v.available,
-        experimental: v.experimental,
         installed: root.and_then(|r| store::installed_source(r, v)),
         downloaded: root.map_or(0, |r| store::bytes_on_disk(r, v)),
     }
@@ -205,7 +201,7 @@ pub async fn install_offline(
     paths: Vec<PathBuf>,
 ) -> Result<(), OfflineInstallError> {
     let variant = catalog::all_variants()
-        .find(|v| v.id == id && v.available)
+        .find(|v| v.id == id)
         .ok_or(OfflineInstallError::Unavailable)?;
     if catalog::find(variant.id).is_some() {
         unless_imposed().map_err(|detail| OfflineInstallError::Io { detail })?;

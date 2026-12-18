@@ -6,7 +6,6 @@ import { Button } from '@/components/button';
 import { Typography } from '@/components/typography';
 import { useTranslation } from '@/i18n';
 import { AdminLockedNote } from '@/features/admin-policy/admin-locked-note';
-import { ExperimentalModelDialog } from '../experimental-model-dialog/experimental-model-dialog';
 import { useModelDownload } from '../hooks/use-model-download';
 import { ModelDownloadFailure } from '../model-download-failure/model-download-failure';
 import { formatBytes, sourceLabel } from '../model.helpers';
@@ -37,7 +36,6 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
     const [chosen, setChosen] = useState(() => initialChoice(status));
     const [busy, setBusy] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
-    const [warnFor, setWarnFor] = useState<ModelVariantStatus | null>(null);
     const downloading = download.running || status.downloading != null;
     const locked = status.admin;
     const variant = status.variants.find((v) => v.id === chosen);
@@ -47,15 +45,6 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
     const select = (id: string) => {
         setChosen(id);
         setConfirmDelete(false);
-    };
-
-    // Picking an experimental model asks first.
-    const choose = (v: ModelVariantStatus) => {
-        if (v.experimental && v.id !== chosen) {
-            setWarnFor(v);
-        } else {
-            select(v.id);
-        }
     };
 
     const whileBusy = async (job: () => Promise<void>) => {
@@ -94,9 +83,6 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
     };
 
     const stateLabel = (v: ModelVariantStatus): string => {
-        if (!v.available) {
-            return t('coming soon');
-        }
         if (v.id === status.active) {
             return t('in use');
         }
@@ -171,16 +157,6 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
                     </Typography.Paragraph>
                 </div>
             )}
-            <ExperimentalModelDialog
-                name={warnFor?.name ?? null}
-                onKeep={() => setWarnFor(null)}
-                onChooseAnyway={() => {
-                    if (warnFor != null) {
-                        select(warnFor.id);
-                    }
-                    setWarnFor(null);
-                }}
-            />
             <div className="space-y-2" role="radiogroup">
                 {status.variants.map((v) => (
                     <button
@@ -188,19 +164,17 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
                         type="button"
                         role="radio"
                         aria-checked={v.id === chosen}
-                        disabled={!v.available || downloading || locked}
-                        onClick={() => choose(v)}
+                        disabled={downloading || locked}
+                        onClick={() => select(v.id)}
                         className={clsx(
                             'w-full rounded-md border px-3 py-2 text-left text-sm transition-colors',
-                            v.id === chosen ? 'border-sky-400 bg-sky-500/10' : 'border-surface-border',
-                            !v.available && 'opacity-50 cursor-not-allowed'
+                            v.id === chosen ? 'border-sky-400 bg-sky-500/10' : 'border-surface-border'
                         )}
                         data-testid={`model-variant-${v.id}`}
                     >
                         <div className="flex items-center justify-between gap-2">
                             <span className="font-medium" title={v.family}>
                                 {v.name}
-                                {v.experimental && ` ${t('(EXPERIMENTAL)')}`}
                                 {v.id === status.recommended && (
                                     <span className="ml-2 text-xs font-normal text-sky-400">{t('Recommended')}</span>
                                 )}
@@ -227,7 +201,7 @@ export const ModelChooser = ({ status, onStatus, onChosen, hideDownload = false 
                 </Typography.Paragraph>
             )}
 
-            {variant != null && variant.available && <div className="flex flex-wrap gap-2">{actions(variant)}</div>}
+            {variant != null && <div className="flex flex-wrap gap-2">{actions(variant)}</div>}
         </div>
     );
 };

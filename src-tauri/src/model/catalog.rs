@@ -44,11 +44,6 @@ pub struct Variant {
     /// A few English words on what it saves and costs (translated in the UI).
     pub summary: &'static str,
     pub files: &'static [ModelFile],
-    /// False while the engine cannot run it: shown as "coming soon".
-    pub available: bool,
-    /// Listed last, labelled "(EXPERIMENTAL)", and choosing it shows a
-    /// warning; never recommended.
-    pub experimental: bool,
 }
 
 impl Variant {
@@ -111,7 +106,7 @@ const V2_1_DECODER_INT8: ModelFile = ModelFile {
     local_name: DECODER,
 };
 
-/// Every variant, in the order the UI lists them (the first available one
+/// Every variant, in the order the UI lists them (the first one
 /// is the default, see `recommended`). v1 comes first and stays the default
 /// for now (maintainer's choice); v2.1 (the retrain that replaced v2, which
 /// often did much worse than v1) is a normal choice after it: on real
@@ -138,8 +133,6 @@ pub const VARIANTS: &[Variant] = &[
             VOCAB,
             CONFIG,
         ],
-        available: true,
-        experimental: false,
     },
     Variant {
         id: "ultra-v1-w4a8",
@@ -158,8 +151,6 @@ pub const VARIANTS: &[Variant] = &[
             VOCAB,
             CONFIG,
         ],
-        available: true,
-        experimental: false,
     },
     Variant {
         id: "ultra-v2.1-int8",
@@ -178,8 +169,6 @@ pub const VARIANTS: &[Variant] = &[
             VOCAB,
             CONFIG,
         ],
-        available: true,
-        experimental: false,
     },
     Variant {
         id: "ultra-v2.1-w4a8",
@@ -198,8 +187,6 @@ pub const VARIANTS: &[Variant] = &[
             VOCAB,
             CONFIG,
         ],
-        available: true,
-        experimental: false,
     },
 ];
 
@@ -250,8 +237,6 @@ pub const DIARIZATION: Variant = Variant {
             local_name: crate::diarization::diarization::CONFIG_FILE,
         },
     ],
-    available: true,
-    experimental: false,
 };
 
 pub const VOICE_FAMILY: Family = Family {
@@ -277,8 +262,6 @@ pub const VOICE: Variant = Variant {
         sha256: "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b",
         local_name: VOICE_MODEL_FILE,
     }],
-    available: true,
-    experimental: false,
 };
 
 /// Models downloaded besides the speech model: their folders are kept by
@@ -290,7 +273,7 @@ pub fn all_variants() -> impl Iterator<Item = &'static Variant> {
     VARIANTS.iter().chain(AUXILIARY.iter().copied())
 }
 
-/// Below this much total RAM, the lightest available variant is recommended.
+/// Below this much total RAM, the lightest variant of the default's family is recommended.
 /// Peak RSS of the 400 clip benchmark under ONNX Runtime 1.31: Ultra int8
 /// 2.07 GB, w4a8 1.69 GB (380 MB less). An 8 GB machine reports a bit less
 /// than 8 GiB (firmware and integrated GPU reservations, e.g. 7.7 GiB), and
@@ -299,8 +282,8 @@ pub fn all_variants() -> impl Iterator<Item = &'static Variant> {
 /// the difference does not matter and the more accurate default is kept.
 const LOW_MEMORY: u64 = 8 << 30;
 
-/// The variant to preselect: the default (the first, tested available), or
-/// the lightest available one of the default's family on a machine with less
+/// The variant to preselect: the default (the first), or
+/// the lightest one of the default's family on a machine with less
 /// than `LOW_MEMORY` of RAM. Unknown RAM keeps the default. Staying in the
 /// family keeps the default model: v2.1 w4a8 is one byte lighter than v1 w4a8.
 pub fn recommended(total_memory: Option<u64>) -> &'static Variant {
@@ -308,7 +291,7 @@ pub fn recommended(total_memory: Option<u64>) -> &'static Variant {
     match total_memory {
         Some(total) if total < LOW_MEMORY => VARIANTS
             .iter()
-            .filter(|v| v.available && !v.experimental && v.family.id == default.family.id)
+            .filter(|v| v.family.id == default.family.id)
             .min_by_key(|v| v.total_size())
             .unwrap_or(default),
         _ => default,
@@ -354,13 +337,8 @@ mod tests {
     }
 
     #[test]
-    fn the_first_variant_is_available_and_sizes_add_up() {
-        assert!(VARIANTS[0].available);
+    fn the_default_is_v1_int8_and_sizes_add_up() {
         assert_eq!(VARIANTS[0].id, "ultra-v1-int8");
-        assert!(VARIANTS
-            .iter()
-            .skip_while(|v| !v.experimental)
-            .all(|v| v.experimental));
         // int8: 668 MB, w4a8: 402 MB, for v1 and v2.1 alike (v2.1 encoders
         // are one byte smaller)
         assert_eq!(VARIANTS[0].total_size(), 667_868_883);
@@ -404,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lightest_available_variant_is_recommended_with_little_memory() {
+    fn the_lightest_variant_is_recommended_with_little_memory() {
         assert_eq!(recommended(Some(LOW_MEMORY - 1)).id, "ultra-v1-w4a8");
         assert_eq!(recommended(Some(4 << 30)).id, "ultra-v1-w4a8");
         // What an 8 GB laptop reports.
@@ -420,7 +398,6 @@ mod tests {
             .filter(|v| v.family.id == "ultra-v2.1")
             .collect();
         assert_eq!(v2_1.len(), 2);
-        assert!(v2_1.iter().all(|v| v.available && !v.experimental));
         assert!(
             find("ultra-v2.1-w4a8").unwrap().total_size()
                 < find("ultra-v1-w4a8").unwrap().total_size()
