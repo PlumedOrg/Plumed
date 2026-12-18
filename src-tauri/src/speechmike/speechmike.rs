@@ -4,7 +4,6 @@
 // with the activation mode of the dictation shortcut, the cancel buttons cancel,
 // and the paste button pastes the last transcript, all through the same
 // handler as the keyboard shortcuts.
-// TODO: never tried with a real SpeechMike, only unit tested and compiled for Windows.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 

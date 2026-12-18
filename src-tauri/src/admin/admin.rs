@@ -134,7 +134,6 @@ fn check_owned_by(path: &Path, uid: u32) -> Result<(), String> {
 /// symbolic link or junction, and no write, delete or permission change right
 /// for anyone else in its access list (`acl.rs`). A user can create folders in
 /// `%ProgramData%`, but they are then owned by that user.
-/// TODO: never run on Windows (only checked by the Windows CI build).
 #[cfg(windows)]
 pub(crate) fn check_trusted(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
