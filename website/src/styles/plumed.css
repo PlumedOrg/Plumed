@@ -181,7 +181,7 @@ site-search button[data-open-modal] > kbd {
     }
 }
 
-/* The site version under each page (Footer.astro) */
+/* The site version, sources and audience measure under each page (Footer.astro) */
 .plumed-site-version {
     margin-top: 1.5rem;
     font-size: var(--sl-text-xs);

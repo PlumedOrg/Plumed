@@ -1,7 +1,15 @@
 ---
-// Starlight's footer, followed by the site version (src/site-version.ts).
+// Starlight's footer, followed by the site version (src/site-version.ts), a
+// link to the site's sources and the audience measure (Umami, see
+// astro.config.mjs and the privacy policy).
 import Default from '@astrojs/starlight/components/Footer.astro';
 import { siteDate, siteVersion } from '../site-version';
 ---
+
 <Default><slot /></Default>
-<p class="plumed-site-version">Version du site : {siteVersion}{siteDate && `, mise à jour le ${siteDate}`}</p>
+
+<p class="plumed-site-version">
+    Version du site : {siteVersion}{siteDate && `, mise à jour le ${siteDate}`}{' · '}
+    <a href="https://github.com/PlumedOrg/Plumed/tree/medmain/website">Sources du site</a>{' · '}
+    Fréquentation mesurée sans cookie avec <a href="https://umami.is">Umami</a>, auto-hébergé (<a href="/confidentialite/">confidentialité</a>)
+</p>
