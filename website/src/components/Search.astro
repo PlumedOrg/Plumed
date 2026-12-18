@@ -1,0 +1,37 @@
+---
+// The middle of the top bar: the "Documentation" link where Starlight puts the
+// search, and Starlight's search (a magnifier, plumed.css) pushed to the right,
+// next to GitHub. On phones, pages with a menu drop the link: the menu is the
+// documentation.
+import Default from '@astrojs/starlight/components/Search.astro';
+---
+
+<div class="plumed-top-nav">
+    <a href="/docs/" class="plumed-docs-link">Documentation</a>
+    <Default />
+</div>
+
+<style>
+    .plumed-top-nav {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 1rem;
+    }
+    .plumed-top-nav :global(site-search button[data-open-modal]) {
+        margin-inline-start: auto;
+    }
+    .plumed-docs-link {
+        color: var(--sl-color-white);
+        font-weight: 600;
+        text-decoration: none;
+    }
+    .plumed-docs-link:hover {
+        color: var(--sl-color-text-accent);
+    }
+    @media (max-width: 50rem) {
+        :global(:root[data-has-sidebar]) .plumed-docs-link {
+            display: none;
+        }
+    }
+</style>

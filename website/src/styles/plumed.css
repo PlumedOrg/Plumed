@@ -138,10 +138,10 @@ site-search button[data-open-modal] > kbd {
     margin-top: 0.125rem;
 }
 
-/* Starlight keeps the documentation link, GitHub and the theme selector for
-   wide screens (they move into the menu); on the pages without a menu (the
-   home page), show them in the top bar on phones too, without the divider
-   that separates them from the theme selector. */
+/* Starlight keeps GitHub and the theme selector for wide screens (they move
+   into the menu); on the pages without a menu (the home page), show them in
+   the top bar on phones too, without the divider that separates them from
+   the theme selector. */
 @media (max-width: 50rem) {
     :root:not([data-has-sidebar]) .header .right-group {
         display: flex;

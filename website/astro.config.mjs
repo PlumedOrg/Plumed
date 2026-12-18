@@ -78,8 +78,8 @@ export default defineConfig({
             head: [...SEO_HEAD, ...analyticsHead()],
             customCss: ['./src/styles/plumed.css'],
             components: {
-                // The "Documentation" link next to the GitHub icon
-                SocialIcons: './src/components/SocialIcons.astro',
+                // The "Documentation" link before the search
+                Search: './src/components/Search.astro',
                 // The "fresh paint" warning, on the Réunion page only
                 MarkdownContent: './src/components/MarkdownContent.astro',
                 // The site version under each page
