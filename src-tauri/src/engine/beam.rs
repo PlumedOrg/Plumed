@@ -19,6 +19,9 @@ use std::rc::Rc;
 use ndarray::ArrayViewD;
 
 use super::boost_tree::BoostTree;
+use super::decoding_details::{
+    collect_records, BeamFrame, BeamHyp, RecordNode, StepEvidence, ALTERNATIVES,
+};
 use super::engine::{argmax_index, DecodedSequence};
 use super::phrase_boost::{BoostingTrie, NodeId};
 use super::types::{DecoderState, ParakeetError, ParakeetModel};
@@ -66,7 +69,7 @@ fn value_at(values: &[f32], idx: usize) -> f64 {
 }
 
 /// Indices of the `k` largest values, best first.
-fn top_k_indices(values: &[f32], k: usize) -> Vec<usize> {
+pub(super) fn top_k_indices(values: &[f32], k: usize) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..values.len()).collect();
     let desc = |a: &usize, b: &usize| {
         values[*b]
@@ -180,6 +183,8 @@ struct Hypothesis {
     score: f64,
     boost_state: usize,
     active: Vec<NodeId>,
+    /// Decoding details of the emitted tokens, while recording.
+    records: Option<Rc<RecordNode>>,
 }
 
 impl Hypothesis {
@@ -353,7 +358,10 @@ impl ParakeetModel {
             score: 0.0,
             boost_state: tree.map_or(0, BoostTree::root),
             active: trie.map_or_else(Vec::new, BoostingTrie::start),
+            records: None,
         }];
+        let recording = self.details.is_some();
+        let mut frames = Vec::new();
         let mut best: Option<Hypothesis> = None;
 
         for frame in 0..encodings_len {
@@ -392,11 +400,30 @@ impl ParakeetModel {
                         expand_k,
                         MAES_EXPANSION_GAMMA,
                     );
+                    let evidence = recording.then(|| {
+                        let best = top_k_indices(&boosted, ALTERNATIVES);
+                        StepEvidence::new(&out.logits, &boosted, &best, log_sum_exp(&out.logits))
+                    });
                     for cand in &cands {
                         let closes = cand.token != blank
                             && cand.step == 0
                             && hyp.emitted_at_frame + 1 >= MAES_NUM_STEPS;
-                        children.push((hyp.child(cand, &out.state, blank, tree, trie), closes));
+                        let mut child = hyp.child(cand, &out.state, blank, tree, trie);
+                        if let (Some(evidence), false) = (&evidence, cand.token == blank) {
+                            let token = evidence.token(
+                                &out.logits,
+                                &boosted,
+                                cand.token,
+                                frame,
+                                cand.step,
+                                cand.delta,
+                            );
+                            child.records = Some(Rc::new(RecordNode {
+                                token,
+                                prev: hyp.records.clone(),
+                            }));
+                        }
+                        children.push((child, closes));
                     }
                 }
                 self.blank_closures(&mut children, encodings, frame)?;
@@ -413,9 +440,27 @@ impl ParakeetModel {
 
             let mut next = futures;
             next.extend(produced);
-            kept = prune_beam(merge_hypotheses(next), width);
+            let before_merge = next.len();
+            let merged = merge_hypotheses(next);
+            let merged_count = before_merge - merged.len();
+            kept = prune_beam(merged, width);
+            if recording {
+                frames.push(BeamFrame {
+                    frame,
+                    merged: merged_count,
+                    hyps: kept
+                        .iter()
+                        .map(|h| BeamHyp::new(&h.tokens, h.score, h.t))
+                        .collect(),
+                });
+            }
         }
 
+        if let Some(details) = self.details.as_mut() {
+            details.tokens = collect_records(best.as_ref().and_then(|h| h.records.as_ref()));
+            details.beam = frames;
+            details.keep_emitting_frames();
+        }
         Ok(best.map_or_else(Default::default, |h| (h.tokens, h.timestamps, h.probs)))
     }
 
@@ -533,6 +578,7 @@ mod tests {
             score,
             boost_state: 0,
             active: Vec::new(),
+            records: None,
         }
     }
 
@@ -714,6 +760,51 @@ mod tests {
             assert_eq!(result.tokens.len(), result.probs.len());
             assert!(result.timestamps.windows(2).all(|w| w[0] <= w[1]));
         }
+    }
+
+    /// Recording the decoding details leaves the decode unchanged and
+    /// follows its winning path (dev model, see `dev_engine`):
+    /// `cargo test --lib engine::beam::tests::decoding_details -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn decoding_details_follow_the_winning_path() {
+        use crate::audio::pipeline::pad_with_silence;
+        let wav =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/smoke/smoke-fr.wav");
+        let padded = pad_with_silence(&read_wav(&wav), 16000);
+        let mut engine = dev_engine();
+        let model = engine.model.as_mut().expect("loaded");
+        let plain = model
+            .transcribe_samples(padded.clone(), DEFAULT_BEAM_WIDTH)
+            .expect("transcribe");
+        assert!(model.details.is_none());
+
+        model.record_details = true;
+        let start = std::time::Instant::now();
+        let recorded = model
+            .transcribe_samples(padded.clone(), DEFAULT_BEAM_WIDTH)
+            .expect("transcribe");
+        println!("recorded in {:?}: {}", start.elapsed(), recorded.text);
+        assert_eq!(recorded.text, plain.text);
+        let details = model.details.take().expect("details");
+        let ids: Vec<i32> = details.tokens.iter().map(|t| t.id).collect();
+        assert_eq!(ids.len(), recorded.tokens.len());
+        assert!(details.tokens.iter().all(|t| !t.piece.is_empty()
+            && t.alternatives.iter().any(|a| a.id == t.id)
+            && (0.0..=1.0).contains(&t.conf)));
+        let frames: Vec<usize> = details.beam.iter().map(|f| f.frame).collect();
+        assert!(details.tokens.iter().all(|t| frames.contains(&t.frame)));
+        println!(
+            "{} tokens, {} beam frames, {} bytes as JSON",
+            ids.len(),
+            frames.len(),
+            serde_json::to_string(&details).expect("json").len()
+        );
+
+        model
+            .transcribe_samples(padded, 1)
+            .expect("transcribe greedy");
+        assert!(model.details.is_none(), "greedy decodes never record");
     }
 
     #[test]

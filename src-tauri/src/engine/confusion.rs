@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use tokenizers::Tokenizer;
 
 use super::beam::log_sum_exp;
+use super::decoding_details::{ConfusionDetail, ConfusionOption};
 use super::engine::DecodedSequence;
 use super::types::{DecoderState, ParakeetEngine, ParakeetError, ParakeetModel};
 
@@ -383,6 +384,25 @@ impl ParakeetModel {
                     scores[1..].iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b)) - scores[0],
                     best.is_some()
                 );
+                if let Some(details) = self.details.as_mut() {
+                    details.confusions.push(ConfusionDetail {
+                        options: options
+                            .iter()
+                            .zip(&scores)
+                            .map(|(option, &score)| ConfusionOption {
+                                text: option
+                                    .iter()
+                                    .map(|&id| {
+                                        self.vocab.get(id as usize).map_or("", String::as_str)
+                                    })
+                                    .collect(),
+                                score,
+                            })
+                            .collect(),
+                        margin: groups.margin,
+                        replaced_by: best,
+                    });
+                }
                 if let Some(best) = best {
                     replacements.push(Replacement {
                         start: first.start,

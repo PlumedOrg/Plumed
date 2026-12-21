@@ -61,6 +61,11 @@ pub struct ParakeetModel {
     pub phrase_trie: Option<BoostingTrie>,
     /// Confusion groups of the second pass (Plumed), see `confusion.rs`.
     pub confusion: Option<super::confusion::ConfusionGroups>,
+    /// Record the decoding details of beam decodes (Plumed, setting
+    /// `decoding_details`), see `decoding_details.rs`.
+    pub record_details: bool,
+    /// Details of the last beam decode while `record_details` is on.
+    pub details: Option<super::decoding_details::DecodingDetails>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

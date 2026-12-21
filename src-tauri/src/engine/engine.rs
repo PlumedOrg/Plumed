@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use super::boost_tree::{BiasCandidate, BoostTree};
+use super::decoding_details::{DecodingDetails, GuardDetail};
 use super::helpers::{load_tokenizer, tokenize_word_to_ids, word_variants};
 use super::phrase_boost::{add_phrase_bonuses, BoostingTrie, NodeId};
 use super::types::{DecoderState, ParakeetError, ParakeetModel, TimestampedResult};
@@ -23,6 +24,8 @@ pub(super) type DecodedSequence = (Vec<i32>, Vec<usize>, Vec<f32>);
 
 const SUBSAMPLING_FACTOR: usize = 8;
 const WINDOW_SIZE: f32 = 0.01;
+/// Seconds of audio per encoder frame.
+pub const FRAME_SECS: f32 = WINDOW_SIZE * SUBSAMPLING_FACTOR as f32;
 const MAX_TOKENS_PER_STEP: usize = 10;
 
 // Fusion weight bounds applied to boost scores before argmax. Alpha decays
@@ -257,6 +260,8 @@ impl ParakeetModel {
             boost_words: Vec::new(),
             phrase_trie: None,
             confusion: None,
+            record_details: false,
+            details: None,
         })
     }
 
@@ -647,11 +652,17 @@ impl ParakeetModel {
         let mut results = Vec::new();
         for (encodings, &encodings_len) in encoder_out.outer_iter().zip(encoder_out_lens.iter()) {
             let encodings_len = encodings_len as usize;
+            let boosted = self.boost_tree.is_some() || self.phrase_trie.is_some();
+            self.details = (self.record_details && beam_width > 1)
+                .then(|| DecodingDetails::new(beam_width, boosted));
             let mut sequence =
                 self.decode_sequence(&encodings.view(), encodings_len, beam_width)?;
             // Final transcriptions only: the preview is greedy.
             if beam_width > 1 {
                 sequence = self.rescore_confusions(&encodings.view(), encodings_len, sequence)?;
+            }
+            if let Some(details) = self.details.as_mut() {
+                details.resolve_pieces(&self.vocab);
             }
             let (tokens, timestamps, probs) = sequence;
             let result = self.decode_tokens(tokens, timestamps, probs);
@@ -684,6 +695,13 @@ impl ParakeetModel {
             if boosted.0.len() >= GUARD_MIN_TOKENS {
                 let greedy = self.decode_sequence_greedy(encodings, encodings_len)?;
                 let divergence = token_divergence(&boosted.0, &greedy.0);
+                if let Some(details) = self.details.as_mut() {
+                    details.guard = Some(GuardDetail {
+                        divergence,
+                        threshold: GUARD_DIVERGENCE,
+                        fell_back: divergence > GUARD_DIVERGENCE,
+                    });
+                }
                 if divergence > GUARD_DIVERGENCE {
                     log::debug!(
                         "boost guard: token divergence {:.2} over {} tokens, using unboosted decode",
@@ -1015,6 +1033,21 @@ impl ParakeetEngine {
             &words_from(&full, from_secs),
             TimestampGranularity::Token,
         ))
+    }
+
+    /// Records the decoding details of the next final transcriptions (Plumed).
+    pub fn record_decoding_details(&mut self, on: bool) {
+        if let Some(model) = self.model.as_mut() {
+            model.record_details = on;
+            if !on {
+                model.details = None;
+            }
+        }
+    }
+
+    /// Details of the last final transcription, when recorded.
+    pub fn take_decoding_details(&mut self) -> Option<DecodingDetails> {
+        self.model.as_mut().and_then(|model| model.details.take())
     }
 
     fn loaded_model(&mut self) -> Result<&mut ParakeetModel, Box<dyn std::error::Error>> {
