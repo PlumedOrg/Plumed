@@ -37,7 +37,6 @@ const USER_AGENT: &str = "Plumed";
 
 const OFFER_EVENT: &str = "medical-data-update-available";
 const PROGRESS_EVENT: &str = "medical-data-download-progress";
-const CHECK_FAILED_EVENT: &str = "medical-data-check-failed";
 
 /// The kinds of downloadable sets, see [`data_set::Kind`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,39 +185,20 @@ pub struct CheckReport {
     pub outcome: CheckOutcome,
 }
 
-/// The checks of this launch, and the failure notice the frontend shows at
-/// most once per launch when an automatic check failed.
+/// The last check of this launch.
 #[derive(Default)]
 struct CheckHistory {
     last: Option<CheckReport>,
-    failure_notice: Option<String>,
-    notice_given: bool,
 }
 
 impl CheckHistory {
-    fn record(&mut self, report: CheckReport, at_startup: bool) {
-        if let (true, false, CheckOutcome::Failed { error }) =
-            (at_startup, self.notice_given, &report.outcome)
-        {
-            self.failure_notice = Some(error.clone());
-        }
+    fn record(&mut self, report: CheckReport) {
         self.last = Some(report);
-    }
-
-    /// The startup failure to tell the user about, once.
-    fn take_failure_notice(&mut self) -> Option<String> {
-        let notice = self.failure_notice.take();
-        self.notice_given |= notice.is_some();
-        notice
     }
 }
 
 static PENDING: Mutex<Vec<Pending>> = Mutex::new(Vec::new());
-static HISTORY: Mutex<CheckHistory> = Mutex::new(CheckHistory {
-    last: None,
-    failure_notice: None,
-    notice_given: false,
-});
+static HISTORY: Mutex<CheckHistory> = Mutex::new(CheckHistory { last: None });
 static CHECKING: AtomicBool = AtomicBool::new(false);
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
@@ -558,49 +538,72 @@ fn apply_check_choice(settings: &mut AppSettings, enabled: bool) {
     settings.medical_data_update_asked = true;
 }
 
-/// The automatic check (`daily_checks`: after the model loaded, then once a
-/// day): looks for newer sets and tells the frontend, which asks the user,
-/// or tells it the check failed (the notice shows once per launch). Does
-/// nothing until the user agreed to the check, in builds without a public
-/// key, or while a check or an install runs. Skipped versions are not
-/// offered.
-pub fn check_automatically(app: &AppHandle) {
+/// The automatic check (`daily_checks`: at startup, then once a day): looks
+/// for newer sets and tells the frontend, which asks the user. Returns why
+/// it failed, for the update check notice. Does nothing until the user
+/// agreed to the check, in builds without a public key, or while a check or
+/// an install runs. Skipped versions are not offered.
+pub async fn check_automatically(app: &AppHandle) -> Option<String> {
     let settings = crate::settings::load_settings(app);
     if startup_check_allowed(&settings) {
-        check_in_background(app, settings);
+        check_and_offer(app, settings).await
+    } else {
+        None
     }
 }
 
 /// The check of `check_automatically`, without asking whether the user
-/// agreed (they did, or clicked "Check now").
-fn check_in_background(app: &AppHandle, mut settings: AppSettings) {
+/// agreed (they did, or clicked "Check now"), returning why it failed.
+async fn check_and_offer(app: &AppHandle, mut settings: AppSettings) -> Option<String> {
     if !data_set::is_available()
         || INSTALLING.load(Ordering::Acquire)
         || CHECKING.swap(true, Ordering::AcqRel)
     {
-        return;
+        return None;
     }
+    let result = check_all(&AUTOMATIC_RETRY_DELAYS).await;
+    let report = result.report();
+    history().record(report.clone());
+    let found: Vec<Pending> = result
+        .found
+        .into_iter()
+        .filter(|p| p.manifest.version != *p.kind.skipped(&mut settings))
+        .collect();
+    let offer = offer_of(&found, |_| true);
+    let failure = failure_to_tell(report.outcome, offer.is_some());
+    if let Some(offer) = offer {
+        offer_again(found);
+        if let Err(e) = app.emit(OFFER_EVENT, offer) {
+            warn!("Could not announce the data update: {e}");
+        }
+    }
+    CHECKING.store(false, Ordering::Release);
+    failure
+}
+
+/// The failure worth a notice: none when an update is offered anyway (one
+/// set failed, the other has news).
+fn failure_to_tell(outcome: CheckOutcome, offered: bool) -> Option<String> {
+    match outcome {
+        CheckOutcome::Failed { error } if !offered => Some(error),
+        _ => None,
+    }
+}
+
+/// "Check now" hands over here while a new version is being published: the
+/// check retries in the background, its failure shown as an automatic one.
+fn check_in_background(app: &AppHandle, settings: AppSettings) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let result = check_all(&AUTOMATIC_RETRY_DELAYS).await;
-        let report = result.report();
-        history().record(report.clone(), true);
-        let found: Vec<Pending> = result
-            .found
-            .into_iter()
-            .filter(|p| p.manifest.version != *p.kind.skipped(&mut settings))
-            .collect();
-        if let Some(offer) = offer_of(&found, |_| true) {
-            offer_again(found);
-            if let Err(e) = app.emit(OFFER_EVENT, offer) {
-                warn!("Could not announce the data update: {e}");
-            }
-        } else if matches!(report.outcome, CheckOutcome::Failed { .. }) {
-            if let Err(e) = app.emit(CHECK_FAILED_EVENT, ()) {
-                warn!("Could not announce the failed data check: {e}");
-            }
+        if let Some(error) = check_and_offer(&app, settings).await {
+            crate::daily_checks::tell_failure(
+                &app,
+                crate::daily_checks::CheckFailure {
+                    app: None,
+                    rules: Some(error),
+                },
+            );
         }
-        CHECKING.store(false, Ordering::Release);
     });
 }
 
@@ -634,12 +637,6 @@ pub fn startup_offer() -> Option<UpdateOffer> {
     offer_of(pending().iter(), |p| p.prompt)
 }
 
-/// Why an automatic check failed, returned once per launch so the notice is
-/// never shown twice.
-pub fn take_check_failure() -> Option<String> {
-    history().take_failure_notice()
-}
-
 /// "Not now": asked again at the next automatic check (next launch, or a
 /// day later if the app stays open).
 pub fn dismiss_offer() {
@@ -668,7 +665,7 @@ pub async fn check_now(app: &AppHandle) -> Result<Option<UpdateOffer>, String> {
     crate::admin::policy::current()
         .check_turn_on(crate::admin::policy::Feature::MedicalDataUpdates, true)?;
     let result = check_all(&MANUAL_RETRY_DELAYS).await;
-    history().record(result.report(), false);
+    history().record(result.report());
     if result.found.is_empty() && !result.errors.is_empty() {
         if result.errors.iter().any(|e| is_publishing_race(e)) {
             check_in_background(app, crate::settings::load_settings(app));
@@ -1411,25 +1408,22 @@ mod tests {
     }
 
     #[test]
-    fn the_failure_notice_is_given_once_per_launch() {
+    fn the_history_keeps_the_last_check() {
         let mut history = CheckHistory::default();
-        assert_eq!(history.take_failure_notice(), None);
-
-        // "Check now" shows its own error, no notice.
-        history.record(report(failed("offline")), false);
-        assert_eq!(history.take_failure_notice(), None);
+        history.record(report(failed("offline")));
         assert_eq!(history.last, Some(report(failed("offline"))));
-
-        history.record(report(failed("timeout")), true);
-        assert_eq!(history.take_failure_notice().as_deref(), Some("timeout"));
-        assert_eq!(history.take_failure_notice(), None);
-
-        // Never twice in a launch.
-        history.record(report(failed("again")), true);
-        assert_eq!(history.take_failure_notice(), None);
-
-        history.record(report(CheckOutcome::UpToDate), false);
+        history.record(report(CheckOutcome::UpToDate));
         assert_eq!(history.last, Some(report(CheckOutcome::UpToDate)));
+    }
+
+    #[test]
+    fn only_a_failure_without_an_offer_is_told() {
+        assert_eq!(
+            failure_to_tell(failed("timeout"), false).as_deref(),
+            Some("timeout")
+        );
+        assert_eq!(failure_to_tell(failed("timeout"), true), None);
+        assert_eq!(failure_to_tell(CheckOutcome::UpToDate, false), None);
     }
 
     fn pending(kind: SetKind, version: &str) -> Pending {
@@ -1494,13 +1488,6 @@ mod tests {
         assert_eq!(part["kind"], "dictation");
         let back: SetVersion = serde_json::from_value(part).unwrap();
         assert_eq!(back, set(SetKind::Dictation, "2099.01.01"));
-    }
-
-    #[test]
-    fn a_successful_startup_check_gives_no_notice() {
-        let mut history = CheckHistory::default();
-        history.record(report(CheckOutcome::UpToDate), true);
-        assert_eq!(history.take_failure_notice(), None);
     }
 
     #[test]

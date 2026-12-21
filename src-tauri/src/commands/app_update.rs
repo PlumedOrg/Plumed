@@ -25,6 +25,12 @@ pub fn get_app_update_offer(app: AppHandle) -> Option<UpdateOffer> {
     app_update::pending_offer(&app)
 }
 
+/// Why the automatic update checks failed, once per launch.
+#[command]
+pub fn take_update_check_failure() -> Option<crate::daily_checks::CheckFailure> {
+    crate::daily_checks::take_failure()
+}
+
 /// "Skip this version" in the update popup.
 #[command]
 pub fn skip_app_update_version(app: AppHandle, version: String) -> Result<(), String> {

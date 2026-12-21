@@ -1039,5 +1039,9 @@
     "Score": "Score",
     "Score per token": "Score par jeton",
     "Emitted": "Émis",
-    "Hypothesis tail": "Fin de l'hypothèse"
+    "Hypothesis tail": "Fin de l'hypothèse",
+    "The update checks all failed.": "Les vérifications de mises à jour ont toutes échoué.",
+    "Could not check for Plumed updates.": "Impossible de vérifier les mises à jour de Plumed.",
+    "Plumed": "Plumed",
+    "More info": "Plus d'infos"
 }

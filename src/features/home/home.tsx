@@ -15,7 +15,7 @@ import { LogLevelWarning } from '../log-level-warning/log-level-warning';
 import { usePhoneMicChoice } from '../extensions/remote-mic/hooks/use-phone-mic-choice';
 import { PhoneMicDialogs } from '../extensions/remote-mic/phone-mic-dialogs/phone-mic-dialogs';
 import { NoMicrophonePrompt } from '../extensions/remote-mic/no-microphone-prompt/no-microphone-prompt';
-import { MedicalDataCheckFailureNotice } from '../medical-data/medical-data-check-failure-notice/medical-data-check-failure-notice';
+import { UpdateCheckFailureNotice } from '../update-checker/update-check-failure-notice/update-check-failure-notice';
 
 export const Home = () => {
     const isWayland = useIsWayland();
@@ -31,7 +31,7 @@ export const Home = () => {
             <LogLevelWarning />
             <MedicalDataPrompt />
             <MeetingBackupPrompt />
-            <MedicalDataCheckFailureNotice />
+            <UpdateCheckFailureNotice />
 
             <div className="space-y-4">
                 <div className="space-y-2 flex flex-col items-center">

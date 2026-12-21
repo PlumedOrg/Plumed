@@ -5,6 +5,7 @@ pub mod http;
 mod log_privacy_tests;
 pub mod log_watchdog;
 pub mod memory;
+pub mod network;
 pub mod panic_hook;
 pub mod platform;
 pub mod private_dir;

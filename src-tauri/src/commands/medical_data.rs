@@ -72,12 +72,6 @@ pub fn medical_data_question_due(app: AppHandle) -> bool {
     data_update::question_due_now(&app)
 }
 
-/// Why the automatic check failed, once per launch.
-#[command]
-pub fn take_medical_data_check_failure() -> Option<String> {
-    data_update::take_check_failure()
-}
-
 /// "Install a downloaded update" from the files the user picked.
 #[command]
 pub async fn install_medical_data_files(
