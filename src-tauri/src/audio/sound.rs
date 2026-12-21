@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -64,9 +66,24 @@ fn load_sound_bytes(app: &AppHandle, filename: &str) -> Option<Vec<u8>> {
     None
 }
 
-fn open_output_stream() -> Option<rodio::MixerDeviceSink> {
+/// Plumed fork (written with Claude Code): an output error (headphones plugged
+/// in or out, a Bluetooth headset switching profile) sets `broken`, so the
+/// next sound reopens the output instead of playing into a dead one. Only
+/// logged: the beeps are not worth bothering the user.
+fn open_output_stream(broken: &Arc<AtomicBool>) -> Option<rodio::MixerDeviceSink> {
+    broken.store(false, Ordering::SeqCst);
+    let on_error = {
+        let broken = broken.clone();
+        move |e: cpal::StreamError| {
+            warn!("Audio output stream error: {}", e);
+            broken.store(true, Ordering::SeqCst);
+        }
+    };
     match rodio::DeviceSinkBuilder::from_default_device() {
-        Ok(builder) => match builder.open_sink_or_fallback() {
+        Ok(builder) => match builder
+            .with_error_callback(on_error)
+            .open_sink_or_fallback()
+        {
             Ok(stream) => {
                 debug!("Audio output stream opened");
                 Some(stream)
@@ -100,6 +117,7 @@ pub fn init_sound_system(app: &AppHandle) {
         );
 
         let mut stream_handle: Option<rodio::MixerDeviceSink> = None;
+        let broken = Arc::new(AtomicBool::new(false));
 
         loop {
             let received = if stream_handle.is_some() {
@@ -110,9 +128,13 @@ pub fn init_sound_system(app: &AppHandle) {
 
             match received {
                 Ok(request) => {
+                    if stream_handle.is_some() && broken.load(Ordering::SeqCst) {
+                        debug!("Reopening the audio output stream after an error");
+                        stream_handle = None;
+                    }
                     let just_opened = stream_handle.is_none();
                     if just_opened {
-                        stream_handle = open_output_stream();
+                        stream_handle = open_output_stream(&broken);
                     }
                     let Some(ref sh) = stream_handle else {
                         continue;
