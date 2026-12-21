@@ -156,6 +156,10 @@ fn toml(settings: &AppSettings, facts: &Facts) -> String {
     t.bool("local_api", flags.local_api);
 
     t.table("connections");
+    t.bool(
+        "server_address_fallback_used",
+        crate::utils::http::server_address_in_use(),
+    );
     for connection in connections {
         t.string(&connection.host, &connection.describe());
     }
@@ -265,5 +269,11 @@ mod tests {
                 "{line} missing from\n{toml}"
             );
         }
+        // Its value is global state another test may change.
+        assert!(
+            toml.lines()
+                .any(|l| l.starts_with("server_address_fallback_used = ")),
+            "{toml}"
+        );
     }
 }

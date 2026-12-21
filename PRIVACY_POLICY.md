@@ -1,6 +1,6 @@
 # Politique de confidentialité (Plumed)
 
-**Dernière mise à jour :** 9 décembre 2026
+**Dernière mise à jour :** 21 décembre 2026
 
 Plumed est une application de bureau de reconnaissance vocale libre, qui place la confidentialité au premier plan. Elle est conçue pour fonctionner sans connexion internet et pour garder vos données vocales sur votre appareil.
 
@@ -129,6 +129,8 @@ Plumed peut accéder au réseau uniquement pour :
 - **Vérifier les mises à jour des données médicales** (au lancement puis une fois par jour, depuis GitHub ou, si GitHub est inaccessible, depuis le relais de Plumed, uniquement après que vous l'avez accepté au premier lancement ou avec « Rechercher les mises à jour des règles médicales au démarrage et chaque jour » ; aucun identifiant, cookie ou donnée d'utilisation n'est envoyé) et **les télécharger** (uniquement lorsque vous cliquez sur « Télécharger »)
 
 Sous Windows, si une connexion échoue (téléchargements, vérifications de mises à jour, PhoneMic, statistiques d'utilisation si vous les avez acceptées ; par exemple derrière un proxy d'entreprise qui demande une identification), Plumed refait la même requête avec le module réseau de Windows (WinHTTP ; un envoi n'est refait que si le proxy a demandé une identification ou si la connexion n'a pas pu s'établir, donc jamais en double), qui utilise les réglages de proxy du système (y compris la configuration automatique). Votre session Windows n'est présentée (Negotiate/Kerberos ou NTLM, sans jamais transmettre de mot de passe) qu'à un proxy qui la demande, jamais aux sites contactés ; aucun mot de passe n'est demandé ni enregistré. La fenêtre « Signaler un bug » affiche aussi, sous Windows, un résumé des réglages de proxy du système (leur nature et leur nombre, jamais les adresses), ce qui peut lancer la détection automatique du proxy configurée dans Windows ; rien n'est envoyé.
+
+Les serveurs de Plumed (`plumed.fr`, `olicorne.org` et leurs sous-domaines) sont une seule et même machine, à l'adresse fixe `37.59.96.139`. Si une requête vers l'un de ces noms ne peut pas aboutir à la connexion (par exemple un serveur DNS en panne, lent ou qui répond mal), Plumed retente la même requête directement à cette adresse. Il s'agit du même serveur et de la même requête : le certificat HTTPS est toujours vérifié pour le nom du serveur, et rien de plus n'est envoyé.
 
 Les vérifications de mises à jour n'incluent ni votre audio ni vos transcriptions. Sur un ordinateur sans réseau (câble débranché, Wi-Fi coupé, mode avion), Plumed ne tente pas ces vérifications automatiques et attend qu'une connexion revienne (au plus une journée) : pour le savoir, il demande seulement au système s'il existe une route vers internet, ce qui n'envoie rien.
 

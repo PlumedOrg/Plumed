@@ -10,6 +10,7 @@ pub mod panic_hook;
 pub mod platform;
 pub mod private_dir;
 pub mod resources;
+pub mod server_address;
 #[cfg(test)]
 pub(crate) mod test_server;
 pub mod user_text;

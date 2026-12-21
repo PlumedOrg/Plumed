@@ -207,6 +207,8 @@ Pour l'instant, les serveurs de Plumed ne sont **pas certifiés HDS** (hébergem
 - **Relais PhoneMic** : l'audio du téléphone, chiffré de bout en bout ; le relais ne peut ni l'écouter ni le modifier, mais il voit passer les paquets chiffrés.
 - **Modèles et mises à jour** : uniquement des fichiers publics, vérifiés par Plumed avec les signatures intégrées à l'application.
 
+Tous ces noms (sous `plumed.fr` et `plumed.olicorne.org`) désignent un même serveur, à l'adresse `37.59.96.139`. Si un nom ne peut pas être joint (par exemple un serveur DNS en panne ou lent), Plumed retente directement à cette adresse, en vérifiant toujours le certificat HTTPS pour le nom. Pour autoriser ces serveurs dans un pare-feu, autorisez donc cette adresse (HTTPS, port 443).
+
 L'hébergement du relais PhoneMic sur le serveur HDS d'[InterHop.org](https://interhop.org/) est prévu. D'ici là, si votre établissement l'exige, coupez PhoneMic (`"allow_phone_mic": false`) ou imposez votre propre relais (`phone_mic_relay`), et servez les téléchargements depuis votre propre miroir (`update_mirror`) : voir les recettes ci-dessous.
 
 Tout est libre et open source (le relais est dans le dossier `PhoneMic_server/` du [dépôt](https://github.com/PlumedOrg/Plumed), les statistiques reposent sur [Umami](https://umami.is/)). Le développeur sera ravi de vous aider à déployer ces serveurs sur les vôtres ou chez un hébergeur HDS : écrivez à `contact` suivi de l'arobase (@) puis `plumed.fr`, ou ouvrez un ticket sur [GitHub](https://github.com/PlumedOrg/Plumed/issues/new/choose).

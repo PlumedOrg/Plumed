@@ -13,7 +13,15 @@
 //! cause and adds what WinHTTP tried: "client error (Connect): tunnel error:
 //! proxy authorization required (WinHTTP: HTTP 407, proxy offers Basic, not
 //! answered)".
+//!
+//! A request to one of Plumed's own names (`utils::server_address`) that
+//! cannot connect (name resolution failed, connection refused or reset, TLS
+//! failure) is tried once more at the server's fixed address, the name kept
+//! for TLS; the way that worked goes first from then on.
 
+use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 #[cfg(windows)]
 use tokio::time::Instant;
@@ -107,9 +115,13 @@ impl Method {
 
 /// A client for one kind of request; see `client` and `streaming_client`.
 #[derive(Clone)]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Client {
     reqwest: reqwest::Client,
+    /// The same client resolving Plumed's names to `address_of`, built on
+    /// first use.
+    by_address: Arc<OnceLock<reqwest::Client>>,
+    /// `server_address::of`, replaced by tests.
+    address_of: fn(&str) -> Option<IpAddr>,
     user_agent: String,
     redirects: Redirects,
     https_only: bool,
@@ -137,7 +149,10 @@ pub fn client(
         user_agent,
         redirects,
         Some(timeout),
-        CONNECT_TIMEOUT.min(timeout),
+        // Under the total, so a connection that hangs (a slow name
+        // resolution included) is a connect error, retried at Plumed's
+        // fixed address within the total.
+        CONNECT_TIMEOUT.min(timeout / 2),
         timeout,
     )
 }
@@ -173,7 +188,25 @@ impl Client {
         connect: Duration,
         read: Duration,
     ) -> Result<Self, String> {
-        let https_only = url.starts_with("https://");
+        install_tls_provider();
+        let mut client = Self {
+            reqwest: reqwest::Client::new(),
+            by_address: Arc::new(OnceLock::new()),
+            address_of: super::server_address::of,
+            user_agent: user_agent.to_owned(),
+            redirects,
+            https_only: url.starts_with("https://"),
+            total,
+            connect,
+            read,
+        };
+        client.reqwest = client.builder().build().map_err(|e| e.to_string())?;
+        Ok(client)
+    }
+
+    /// The reqwest settings of this client.
+    fn builder(&self) -> reqwest::ClientBuilder {
+        let redirects = self.redirects;
         let policy = match redirects {
             Redirects::None => reqwest::redirect::Policy::none(),
             _ => reqwest::redirect::Policy::custom(move |attempt| {
@@ -186,25 +219,32 @@ impl Client {
                 }
             }),
         };
-        install_tls_provider();
-        let mut builder = reqwest::Client::builder()
-            .https_only(https_only)
+        let builder = reqwest::Client::builder()
+            .https_only(self.https_only)
             .redirect(policy)
-            .user_agent(user_agent)
-            .connect_timeout(connect)
-            .read_timeout(read);
-        if let Some(total) = total {
-            builder = builder.timeout(total);
+            .user_agent(&self.user_agent)
+            .connect_timeout(self.connect)
+            .read_timeout(self.read);
+        match self.total {
+            Some(total) => builder.timeout(total),
+            None => builder,
         }
-        Ok(Self {
-            reqwest: builder.build().map_err(|e| e.to_string())?,
-            user_agent: user_agent.to_owned(),
-            redirects,
-            https_only,
-            total,
-            connect,
-            read,
-        })
+    }
+
+    /// The client reaching Plumed's names at their fixed address.
+    fn by_address(&self) -> Result<reqwest::Client, String> {
+        if let Some(client) = self.by_address.get() {
+            return Ok(client.clone());
+        }
+        let resolver = super::server_address::Resolver {
+            address_of: self.address_of,
+        };
+        let client = self
+            .builder()
+            .dns_resolver(Arc::new(resolver))
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(self.by_address.get_or_init(|| client).clone())
     }
 
     /// GET `url` with extra `headers`, see `send`.
@@ -228,17 +268,84 @@ impl Client {
         return self
             .send_with_reqwest(method, url, headers, body)
             .await
-            .map_err(error_cause);
+            .map_err(|failure| failure.cause);
     }
 
+    /// Sends the request with reqwest, and for Plumed's names also at the
+    /// server's fixed address when the first way could not connect.
     async fn send_with_reqwest(
         &self,
         method: Method,
         url: &str,
         headers: &[(&str, String)],
         body: Vec<u8>,
+    ) -> Result<Response, Failure> {
+        let host = reqwest::Url::parse(url)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned));
+        let Some(address) = host.as_deref().and_then(self.address_of) else {
+            return self
+                .send_with(&self.reqwest, method, url, headers, body)
+                .await
+                .map_err(Failure::from);
+        };
+        let by_address = self.by_address().map_err(|cause| Failure {
+            cause,
+            connect: false,
+        })?;
+        let address_first = PREFER_ADDRESS.load(Ordering::Relaxed);
+        let (first, second) = match address_first {
+            true => (&by_address, &self.reqwest),
+            false => (&self.reqwest, &by_address),
+        };
+        let first_error = match self
+            .send_with(first, method, url, headers, body.clone())
+            .await
+        {
+            Ok(response) => return Ok(response),
+            // Not connected: nothing reached the server, so even a POST can go again.
+            Err(e) if e.is_connect() => e,
+            Err(e) => return Err(Failure::from(e)),
+        };
+        match self.send_with(second, method, url, headers, body).await {
+            Ok(response) => {
+                let host = host.unwrap_or_default();
+                if PREFER_ADDRESS.swap(!address_first, Ordering::Relaxed) == address_first {
+                    match address_first {
+                        false => log::info!("{host} reached at its fixed address {address} after {}, which goes first from now on", error_cause(first_error)),
+                        true => log::info!("{host} reached through name resolution again, which goes first from now on"),
+                    }
+                }
+                Ok(response)
+            }
+            Err(second_error) => {
+                let connect = second_error.is_connect();
+                let (by_name, at_address) = match address_first {
+                    true => (second_error, first_error),
+                    false => (first_error, second_error),
+                };
+                Err(Failure {
+                    cause: format!(
+                        "{} (at {address}: {})",
+                        error_cause(by_name),
+                        error_cause(at_address)
+                    )
+                    .replace("; ", ", "),
+                    connect,
+                })
+            }
+        }
+    }
+
+    async fn send_with(
+        &self,
+        client: &reqwest::Client,
+        method: Method,
+        url: &str,
+        headers: &[(&str, String)],
+        body: Vec<u8>,
     ) -> Result<Response, reqwest::Error> {
-        let mut request = self.reqwest.request(method.reqwest(), url);
+        let mut request = client.request(method.reqwest(), url);
         for (name, value) in headers {
             request = request.header(*name, value);
         }
@@ -344,6 +451,34 @@ impl Response {
     }
 }
 
+/// A request reqwest could not send.
+struct Failure {
+    /// See `error_cause`.
+    cause: String,
+    /// Whether it never connected, so nothing reached the server (read by the Windows fallback).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    connect: bool,
+}
+
+impl From<reqwest::Error> for Failure {
+    fn from(error: reqwest::Error) -> Self {
+        Self {
+            connect: error.is_connect(),
+            cause: error_cause(error),
+        }
+    }
+}
+
+/// Set once the server's fixed address got through where name resolution
+/// failed: it then goes first for Plumed's names (and unset the other way).
+static PREFER_ADDRESS: AtomicBool = AtomicBool::new(false);
+
+/// Whether Plumed's names are reached at the server's fixed address, for the
+/// bug report.
+pub fn server_address_in_use() -> bool {
+    PREFER_ADDRESS.load(Ordering::Relaxed)
+}
+
 /// Why a request failed, for messages a user can send back: `timeout`, else
 /// the chain of causes below reqwest's "error sending request for url (...)",
 /// which says nothing by itself ("client error (Connect): tcp connect error:
@@ -399,7 +534,6 @@ impl Client {
         headers: &[(&str, String)],
         body: Vec<u8>,
     ) -> Result<Response, String> {
-        use std::sync::atomic::Ordering;
         let resendable = method == Method::Get;
         if PREFER_WINHTTP.load(Ordering::Relaxed) {
             let winhttp = match self
@@ -416,7 +550,7 @@ impl Client {
             return self
                 .send_with_reqwest(method, url, headers, body)
                 .await
-                .map_err(|reqwest| both_failed(&error_cause(reqwest), &winhttp));
+                .map_err(|reqwest| both_failed(&reqwest.cause, &winhttp));
         }
         let reqwest = match self
             .send_with_reqwest(method, url, headers, body.clone())
@@ -426,8 +560,8 @@ impl Client {
             Ok(_) => "HTTP 407, proxy authorization required".to_owned(),
             // Not connected (the proxy's 407 on CONNECT included): nothing
             // reached the server, so even a POST can go again.
-            Err(e) if resendable || e.is_connect() => error_cause(e),
-            Err(e) => return Err(error_cause(e)),
+            Err(e) if resendable || e.connect => e.cause,
+            Err(e) => return Err(e.cause),
         };
         match self.send_with_winhttp(method, url, headers, body).await {
             Ok(response) => {
@@ -543,6 +677,80 @@ mod tests {
         assert!(cause.to_lowercase().contains("refused"), "{cause}");
         assert!(!cause.contains("error sending request"), "{cause}");
         assert!(!cause.contains("R00M"), "{cause}");
+    }
+
+    /// Pretends "localhost" is a Plumed name served at 127.0.0.2, so the
+    /// name (127.0.0.1) and the address are two different servers.
+    #[cfg(not(target_os = "macos"))]
+    fn localhost_at_127_0_0_2(host: &str) -> Option<IpAddr> {
+        (host == "localhost").then_some(IpAddr::from([127, 0, 0, 2]))
+    }
+
+    /// A Plumed name that cannot connect is reached at the server's fixed
+    /// address, still under its name, and the address then goes first.
+    /// 127.0.0.2 is not a loopback address on macOS.
+    #[cfg(not(target_os = "macos"))]
+    #[tokio::test]
+    async fn a_plumed_name_that_cannot_connect_is_reached_at_its_fixed_address() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.2:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let mut hosts = Vec::new();
+            for _ in 0..2 {
+                let (mut sock, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !String::from_utf8_lossy(&request).contains("\r\n\r\n") {
+                    let read = sock.read(&mut buf).await.unwrap();
+                    assert!(read > 0, "connection closed early");
+                    request.extend_from_slice(&buf[..read]);
+                }
+                sock.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                )
+                .await
+                .unwrap();
+                let request = String::from_utf8(request).unwrap();
+                hosts.extend(
+                    request
+                        .lines()
+                        .filter_map(|l| l.strip_prefix("host: "))
+                        .map(str::to_owned),
+                );
+            }
+            hosts
+        });
+        // Nothing listens on 127.0.0.1 (nor ::1) at this port.
+        let url = format!("http://localhost:{port}/healthz");
+        let mut client = client(&url, Duration::from_secs(5), "test", 0).unwrap();
+        client.address_of = localhost_at_127_0_0_2;
+        for _ in 0..2 {
+            let response = client.get(&url, &[]).await.unwrap();
+            assert_eq!(response.status(), 200);
+            assert!(server_address_in_use());
+        }
+        let host = format!("localhost:{port}");
+        assert_eq!(server.await.unwrap(), [host.clone(), host]);
+    }
+
+    /// When neither the name nor the fixed address answers, the error gives
+    /// both causes as one source.
+    #[cfg(not(target_os = "macos"))]
+    #[tokio::test]
+    async fn a_failure_at_both_the_name_and_the_address_gives_both_causes() {
+        let listener = std::net::TcpListener::bind("127.0.0.2:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let url = format!("http://localhost:{port}/healthz");
+        let mut client = client(&url, Duration::from_secs(5), "test", 0).unwrap();
+        client.address_of = localhost_at_127_0_0_2;
+        let Err(cause) = client.get(&url, &[]).await else {
+            panic!("connected to a closed port");
+        };
+        assert!(cause.contains("(at 127.0.0.2: "), "{cause}");
+        assert!(cause.to_lowercase().contains("refused"), "{cause}");
+        assert!(!cause.contains("; "), "{cause}");
     }
 
     /// A POST carries its method, headers and body, and the answer comes back.
