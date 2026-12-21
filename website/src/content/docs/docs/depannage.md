@@ -25,7 +25,7 @@ L'installateur Windows n'est pas encore signé. Voir les instructions de [l'inst
 - Vérifiez qu'un modèle [UltiMed](https://github.com/UltiMed-Org) est sélectionné dans **Paramètres > Modèle**.
 - Parlez distinctement, micro proche, sans bruit de fond.
 - Ajoutez les mots mal reconnus au dictionnaire personnel ou en règle de correction : voir la [FAQ](/docs/faq/#plumed-reconnaît-mal-un-mot-que-jutilise-souvent-que-faire-).
-- La flèche d'une transcription sur la page **Dicter** montre ce que chaque étape des corrections a changé, pour repérer une règle qui corrige à tort.
+- La flèche d'une transcription sur la page **Dicter** montre ce que chaque étape des corrections a changé, pour repérer une règle qui corrige à tort. Avec **Paramètres > Avancé > Détails du décodage**, elle montre aussi ce que le modèle a hésité à écrire, pour voir si l'erreur vient de la reconnaissance ou d'une correction.
 
 ## Signaler un problème
 

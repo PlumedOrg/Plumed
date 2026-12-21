@@ -40,6 +40,8 @@ Plumed stocke localement les éléments suivants dans le dossier de données de 
 
 Par défaut, **aucune transcription n'est conservée sur le disque**. L'historique des transcriptions est conservé uniquement en mémoire et il est effacé au bout d'une heure et à la fermeture de l'application. Si vous activez explicitement l'option « Persistance de l'historique », les 5 dernières transcriptions sont enregistrées sur le disque, dans le dossier de données de l'application, mais elles sont effacées de la même manière : au bout d'une heure, à la fermeture et au démarrage de Plumed. Chaque entrée de l'historique conserve aussi le texte obtenu après chaque étape de traitement (pour montrer sur la page d'accueil ce que chaque étape de correction a modifié) ; ces textes suivent exactement les mêmes règles : en mémoire uniquement par défaut, sur le disque uniquement avec « Persistance de l'historique », et uniquement pour ces 5 dernières transcriptions.
 
+Si vous activez « Détails du décodage » (désactivé par défaut, Paramètres > Avancé), chaque dictée garde aussi, avec son entrée de l'historique, ce que le modèle de reconnaissance a envisagé (les morceaux de mots choisis, leurs alternatives et leurs scores), pour comprendre une erreur de reconnaissance. Ces détails restent **en mémoire uniquement**, jamais sur le disque, même avec « Persistance de l'historique », et disparaissent avec leur transcription (5 dernières, au bout d'une heure, à la fermeture, en vidant l'historique) ou quand vous désactivez l'option. Ils ne sont jamais enregistrés pour une dictée de plus de 3 minutes, la page Réunion, l'API locale ni la ligne de commande.
+
 Ces données locales ne sont pas transmises par défaut.
 
 ## Étape de grammaire
@@ -56,13 +58,13 @@ Pendant un enregistrement, l'audio est écrit dans un fichier WAV temporaire, da
 
 Pour que Plumed garde le moins de choses possible, les transcriptions et l'audio des dictées sont effacés **au bout d'une heure**, et tous **à la fermeture et au démarrage de Plumed** (le démarrage rattrape une fermeture brutale), même si vous avez activé « Persistance de l'historique » ou « Conserver les enregistrements audio » :
 
-- l'historique des transcriptions (en mémoire et, avec « Persistance de l'historique », sur le disque), y compris les textes de chaque étape de correction ;
+- l'historique des transcriptions (en mémoire et, avec « Persistance de l'historique », sur le disque), y compris les textes de chaque étape de correction et les détails du décodage ;
 - les enregistrements audio conservés ;
 - la transcription d'une réunion en mémoire, une heure après la fin de son dernier enregistrement.
 
 La sauvegarde de la réunion, désactivée par défaut, fait exception : elle sert à reprendre une réunion après un plantage et suit ses propres règles (voir « Réunion »).
 
-Dans un établissement, l'administrateur de l'ordinateur peut interdire tout ce qui garderait du texte dicté ou de l'audio sur le poste : historique sur le disque, enregistrements conservés, sauvegarde des réunions (une sauvegarde existante est alors supprimée au démarrage), journaux détaillés (Debug et Trace, qui peuvent recopier le texte dicté) et transcription laissée dans le presse-papiers. Il peut aussi imposer la méthode d'insertion du texte, par exemple la saisie directe, qui ne passe jamais par le presse-papiers.
+Dans un établissement, l'administrateur de l'ordinateur peut interdire tout ce qui garderait du texte dicté ou de l'audio sur le poste : historique sur le disque, enregistrements conservés, sauvegarde des réunions (une sauvegarde existante est alors supprimée au démarrage), journaux détaillés (Debug et Trace, qui peuvent recopier le texte dicté), détails du décodage et transcription laissée dans le presse-papiers. Il peut aussi imposer la méthode d'insertion du texte, par exemple la saisie directe, qui ne passe jamais par le presse-papiers.
 
 ## Contexte pour les dictées courtes
 

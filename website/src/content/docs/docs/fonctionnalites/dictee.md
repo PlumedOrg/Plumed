@@ -56,4 +56,6 @@ Quand vous vous arrêtez de parler plus d'une seconde au milieu d'une dictée (p
 
 La page **Dicter** garde les dernières transcriptions. La flèche d'une transcription montre le texte complet et ce que chaque étape des [corrections](/docs/fonctionnalites/corrections/) a changé.
 
+Pour comprendre une erreur de reconnaissance, activez **Paramètres > Avancé > Détails du décodage** (désactivé par défaut) : la flèche montre alors d'abord ce que le modèle a décodé, morceau de mot par morceau de mot, colorés selon la confiance du modèle et encadrés quand la liste de phrases médicales les a favorisés. Un clic sur un morceau affiche ses alternatives, leurs scores et les hypothèses que le modèle gardait à cet instant. La transcription est un peu plus lente avec cette option, et rien n'est enregistré au-delà de 3 minutes de dictée. Ces détails restent en mémoire et disparaissent avec leur transcription.
+
 L'historique et les enregistrements audio conservés sont effacés au bout d'une heure, ainsi qu'à la fermeture et au démarrage de Plumed, même avec « Persistance de l'historique » ou « Conserver les enregistrements audio ». Voir la [politique de confidentialité](/confidentialite/).
