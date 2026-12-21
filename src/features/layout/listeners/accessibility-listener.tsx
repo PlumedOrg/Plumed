@@ -16,6 +16,12 @@ export const AccessibilityListener = () => {
             toast.warning(
                 <div className="flex flex-col gap-2">
                     <span>{t('Accessibility permission required for shortcuts')}</span>
+                    {/* Plumed fork: a grant given to an older build is no longer valid, which looks like an endless request. */}
+                    <span>
+                        {t(
+                            'Plumed already checked? Select it, remove it with the − button, add it again with +, then restart Plumed.'
+                        )}
+                    </span>
                     <button
                         className="text-sm underline text-left hover:text-highlight-400"
                         onClick={() => invoke('open_accessibility_settings')}

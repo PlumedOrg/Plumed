@@ -1044,5 +1044,6 @@
     "Could not check for Plumed updates.": "Impossible de vérifier les mises à jour de Plumed.",
     "Plumed": "Plumed",
     "More info": "Plus d'infos",
-    "Mic lost, try again": "Micro perdu, réessayez"
+    "Mic lost, try again": "Micro perdu, réessayez",
+    "Plumed already checked? Select it, remove it with the − button, add it again with +, then restart Plumed.": "Plumed est déjà coché ? Sélectionnez-le, retirez-le avec le bouton −, ajoutez-le de nouveau avec +, puis relancez Plumed."
 }
