@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Murmure needs access to your microphone to transcribe your speech into text</string>
+	<string>Plumed a besoin du micro pour transcrire votre voix en texte</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Plumed records the computer sound, with your microphone, when you transcribe a video call on the Réunion page</string>
+	<string>Plumed enregistre le son de l'ordinateur, avec votre micro, quand vous transcrivez une visioconférence sur la page Réunion</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Murmure needs permission to simulate keyboard input to paste transcribed text into your active application</string>
+	<string>Plumed a besoin de simuler le clavier pour coller le texte dicté dans l'application ouverte</string>
 </dict>
 </plist>
