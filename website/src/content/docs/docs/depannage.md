@@ -16,6 +16,24 @@ Le raccourci **Coller la dernière transcription** (`Ctrl+Maj+Espace`) recolle l
 
 Vérifiez le micro choisi dans **Paramètres > Général > Microphone** et qu'il est bien branché. Sous macOS, autorisez Plumed dans **Réglages Système > Confidentialité et sécurité > Microphone**.
 
+## macOS redemande l'accès à l'accessibilité en boucle
+
+Plumed a besoin de deux autorisations dans **Réglages Système > Confidentialité et sécurité** : **Accessibilité** (pour écrire le texte dans les autres applications) et **Surveillance de l'entrée** (pour les raccourcis clavier).
+
+Si Plumed y est déjà coché mais que macOS redemande l'accès à chaque dictée, l'autorisation a sans doute été donnée à une ancienne version de Plumed : macOS la garde cochée, mais ne la reconnaît plus pour la version installée (cela arrive notamment après la mise à jour vers la version 1.16.0, la première signée par InterHop). Pour la renouveler :
+
+1. Quittez complètement Plumed (icône de la barre des menus, puis **Quitter**).
+2. Dans **Accessibilité**, sélectionnez Plumed et retirez-le avec le bouton **−** (décocher ne suffit pas). Faites de même dans **Surveillance de l'entrée**.
+3. Rouvrez Plumed et acceptez les autorisations quand macOS les demande (ou ajoutez Plumed avec le bouton **+**, depuis le dossier **Applications**).
+4. Quittez et relancez Plumed une dernière fois : macOS n'applique certaines autorisations qu'au lancement suivant.
+
+Si cela ne suffit pas, effacez toutes les autorisations d'accessibilité de Plumed depuis le **Terminal**, puis reprenez à l'étape 3 :
+
+```sh
+tccutil reset Accessibility org.olicorne.plumed
+tccutil reset ListenEvent org.olicorne.plumed
+```
+
 ## Windows bloque l'installation
 
 L'installateur Windows n'est pas encore signé. Voir les instructions de [l'installation](/docs/installation/) pour passer l'avertissement de SmartScreen.
