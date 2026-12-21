@@ -11,6 +11,7 @@ pub mod pause_shortening;
 pub mod pipeline;
 pub mod recorder;
 pub mod repeated_determiners;
+pub mod revivable_input;
 pub mod short_context;
 pub mod silence_gate;
 pub mod sound;

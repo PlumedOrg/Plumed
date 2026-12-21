@@ -1,6 +1,9 @@
 use crate::audio::chunking::{ChunkJob, Chunker, PreviewLink};
 use crate::audio::helpers::{create_wav_writer, CAPTURE_BUFFER_FRAMES};
 use crate::audio::output_volume::LoweredState;
+use crate::audio::revivable_input::{
+    input_check, FailureSignal, Input, InputCheck, Received, RevivableInput,
+};
 use crate::audio::sound;
 use crate::audio::system_audio::{SystemCapture, SystemMix};
 use anyhow::{Context, Error, Result};
@@ -20,7 +23,9 @@ use tauri::{AppHandle, Emitter, Manager};
 type WavWriterType = WavWriter<BufWriter<File>>;
 type SharedWriter = Arc<Mutex<Option<WavWriterType>>>;
 
-const DIGITAL_SILENCE_MIN_SECS: usize = 2;
+/// Plumed fork: wait before reopening a failed microphone, so a Bluetooth
+/// headset finishes switching profile.
+const REOPEN_DELAY: std::time::Duration = std::time::Duration::from_millis(200);
 
 // The audible part of start_record.mp3 ends at 190 ms. Capture starts after it so the
 // beep is neither picked up by the microphone nor lowered by the output ducking. The
@@ -46,15 +51,28 @@ pub struct SendStream(pub Option<cpal::Stream>);
 unsafe impl Send for SendStream {}
 unsafe impl Sync for SendStream {}
 
+impl Input for SendStream {
+    fn play(&self) -> Result<()> {
+        match &self.0 {
+            Some(stream) => stream.play().context("Failed to start stream"),
+            None => Ok(()),
+        }
+    }
+}
+
 pub struct AudioRecorder {
     writer: SharedWriter,
-    stream: SendStream,
+    /// Plumed fork: reopened when the system invalidates it mid-recording.
+    input: Option<RevivableInput<SendStream>>,
     /// The computer's sound mixed into the microphone (Réunion page).
     system_capture: Option<SystemCapture>,
-    writer_thread: Option<JoinHandle<bool>>,
-    digital_silence: bool,
+    writer_thread: Option<JoinHandle<Received>>,
+    input_check: InputCheck,
     app_handle: AppHandle,
     start_time: Option<std::time::Instant>,
+    /// How long the microphone was started, known once the input is closed.
+    recorded: std::time::Duration,
+    lost: bool,
     previous_default_source: Option<String>,
     lowered_output: Option<LoweredState>,
     sample_rate: u32,
@@ -125,20 +143,22 @@ impl AudioRecorder {
             system_mix: system_mix.clone(),
         };
 
-        let (stream, writer_thread) =
-            build_stream(device, &config, writer_arc.clone(), writer_ctx)?;
+        let (input, writer_thread) =
+            build_stream(app.clone(), device, &config, writer_arc.clone(), writer_ctx)?;
         let system_capture = system_mix
             .map(|mix| crate::audio::system_audio::start(config.sample_rate(), mix))
             .transpose()?;
 
         Ok(Self {
             writer: writer_arc,
-            stream: SendStream(Some(stream)),
+            input: Some(input),
             system_capture,
             writer_thread: Some(writer_thread),
-            digital_silence: false,
+            input_check: InputCheck::Fine,
             app_handle: app,
             start_time: None,
+            recorded: std::time::Duration::ZERO,
+            lost: false,
             previous_default_source: None,
             lowered_output: None,
             sample_rate: config.sample_rate(),
@@ -166,8 +186,9 @@ impl AudioRecorder {
         self.sample_rate
     }
 
-    pub fn digital_silence(&self) -> bool {
-        self.digital_silence
+    /// Whether the microphone sent audio, known once stopped.
+    pub fn input_check(&self) -> InputCheck {
+        self.input_check
     }
 
     pub fn stop_post_roll(&self) -> std::time::Duration {
@@ -180,7 +201,7 @@ impl AudioRecorder {
         prewarm_at: std::time::Instant,
     ) -> Result<std::time::Duration> {
         let mut beep_wait = std::time::Duration::ZERO;
-        if let Some(stream) = &self.stream.0 {
+        if let Some(input) = &self.input {
             let settings = crate::settings::load_settings(&self.app_handle);
             if play_sound {
                 sound::play_sound(&self.app_handle, sound::Sound::StartRecording);
@@ -189,7 +210,7 @@ impl AudioRecorder {
                     std::thread::sleep(beep_wait);
                 }
             }
-            stream.play().context("Failed to start stream")?;
+            input.play()?;
             self.start_time = Some(std::time::Instant::now());
             if settings.lower_output_while_recording {
                 self.lowered_output = crate::audio::output_volume::lower_and_persist(
@@ -208,9 +229,14 @@ impl AudioRecorder {
     }
 
     pub fn close_input(&mut self) {
-        self.stream.0 = None;
+        if let Some(input) = self.input.take() {
+            self.lost = input.lost();
+            input.close();
+        }
         self.system_capture = None;
-        self.start_time = None;
+        if let Some(start) = self.start_time.take() {
+            self.recorded = start.elapsed();
+        }
     }
 
     pub fn stop(&mut self, play_sound: bool) -> Result<()> {
@@ -220,7 +246,8 @@ impl AudioRecorder {
 
         if let Some(handle) = self.writer_thread.take() {
             let drain_start = std::time::Instant::now();
-            self.digital_silence = handle.join().unwrap_or(false);
+            let received = handle.join().unwrap_or_default();
+            self.input_check = input_check(received, self.sample_rate, self.recorded, self.lost);
             debug!("Writer thread drained in {:?}", drain_start.elapsed());
         }
 
@@ -263,28 +290,75 @@ struct WriterThreadCtx {
 }
 
 fn build_stream(
+    app: AppHandle,
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
     writer: SharedWriter,
     ctx: WriterThreadCtx,
-) -> Result<(cpal::Stream, JoinHandle<bool>)> {
+) -> Result<(RevivableInput<SendStream>, JoinHandle<Received>)> {
     let (tx, rx) = mpsc::channel::<Vec<f32>>();
-    let stream = build_mono_input_stream(device, config, tx)?;
+    let sample_rate = config.sample_rate();
+    let input = RevivableInput::open(
+        tx,
+        |tx, failure| reporting_stream(device, config, tx, failure),
+        Box::new(move |tx, failure| {
+            // the device the recording would pick now (Windows may have
+            // replaced the default), at the rate the WAV file and chunker use
+            let (device, _) = AudioRecorder::get_device(app.clone())?;
+            let config = config_at_rate(&device, sample_rate)?;
+            reporting_stream(&device, &config, tx, failure)
+        }),
+        REOPEN_DELAY,
+    )?;
     let writer_thread = spawn_writer_thread(rx, writer, ctx);
-    Ok((stream, writer_thread))
+    Ok((input, writer_thread))
 }
 
-/// An input stream sending its audio downmixed to mono to `tx`. Opened on an
-/// output device, it captures what the device plays (WASAPI, macOS 14.6+).
+fn reporting_stream(
+    device: &cpal::Device,
+    config: &cpal::SupportedStreamConfig,
+    tx: Sender<Vec<f32>>,
+    failure: FailureSignal,
+) -> Result<SendStream> {
+    build_mono_input_stream(device, config, tx, move || failure.report())
+        .map(|stream| SendStream(Some(stream)))
+}
+
+/// A config of `device` at `sample_rate`: a reopened stream must keep the
+/// rate of the WAV file and chunks (no resampling), else the reopen fails.
+fn config_at_rate(device: &cpal::Device, sample_rate: u32) -> Result<cpal::SupportedStreamConfig> {
+    let usable = |format: cpal::SampleFormat| {
+        matches!(
+            format,
+            cpal::SampleFormat::F32 | cpal::SampleFormat::I16 | cpal::SampleFormat::I32
+        )
+    };
+    if let Ok(config) = device.default_input_config() {
+        if config.sample_rate() == sample_rate && usable(config.sample_format()) {
+            return Ok(config);
+        }
+    }
+    device
+        .supported_input_configs()
+        .context("No input config available")?
+        .filter(|range| usable(range.sample_format()))
+        .find_map(|range| range.try_with_sample_rate(sample_rate))
+        .with_context(|| format!("The microphone no longer offers {sample_rate} Hz"))
+}
+
+/// An input stream sending its audio downmixed to mono to `tx`, calling
+/// `on_error` on each stream error. Opened on an output device, it captures
+/// what the device plays (WASAPI, macOS 14.6+).
 pub(crate) fn build_mono_input_stream(
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
     tx: Sender<Vec<f32>>,
+    on_error: impl Fn() + Clone + Send + 'static,
 ) -> Result<cpal::Stream> {
     match config.sample_format() {
-        cpal::SampleFormat::F32 => build_stream_impl::<f32>(device, config, tx),
-        cpal::SampleFormat::I16 => build_stream_impl::<i16>(device, config, tx),
-        cpal::SampleFormat::I32 => build_stream_impl::<i32>(device, config, tx),
+        cpal::SampleFormat::F32 => build_stream_impl::<f32>(device, config, tx, on_error),
+        cpal::SampleFormat::I16 => build_stream_impl::<i16>(device, config, tx, on_error),
+        cpal::SampleFormat::I32 => build_stream_impl::<i32>(device, config, tx, on_error),
         f => Err(anyhow::anyhow!("Unsupported sample format: {:?}", f)),
     }
 }
@@ -293,6 +367,7 @@ fn build_stream_impl<T>(
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
     tx: Sender<Vec<f32>>,
+    on_error: impl Fn() + Clone + Send + 'static,
 ) -> Result<cpal::Stream>
 where
     T: cpal::Sample + cpal::SizedSample + Send + 'static,
@@ -322,10 +397,14 @@ where
     let stream = crate::audio::helpers::build_input_with_buffer_fallback(
         &config.clone().into(),
         |stream_config| {
+            let on_error = on_error.clone();
             device.build_input_stream(
                 stream_config,
                 make_callback(),
-                |err| error!("Stream error: {}", err),
+                move |err| {
+                    error!("Stream error: {}", err);
+                    on_error();
+                },
                 None,
             )
         },
@@ -338,7 +417,7 @@ fn spawn_writer_thread(
     rx: Receiver<Vec<f32>>,
     writer: SharedWriter,
     ctx: WriterThreadCtx,
-) -> JoinHandle<bool> {
+) -> JoinHandle<Received> {
     let WriterThreadCtx {
         app,
         chunk_cfg,
@@ -435,7 +514,10 @@ fn spawn_writer_thread(
             chunker.flush_remaining();
         }
 
-        !heard_signal && received_samples >= sample_rate as usize * DIGITAL_SILENCE_MIN_SECS
+        Received {
+            samples: received_samples,
+            signal: heard_signal,
+        }
     })
 }
 

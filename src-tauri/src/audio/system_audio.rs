@@ -130,7 +130,7 @@ pub fn start(sample_rate: u32, mix: SystemMix) -> Result<SystemCapture> {
         .default_output_config()
         .context("No output config available")?;
     let (tx, rx) = std::sync::mpsc::channel::<Vec<f32>>();
-    let stream = crate::audio::recorder::build_mono_input_stream(&device, &config, tx)
+    let stream = crate::audio::recorder::build_mono_input_stream(&device, &config, tx, || {})
         .context("cannot capture the computer sound")?;
     stream
         .play()

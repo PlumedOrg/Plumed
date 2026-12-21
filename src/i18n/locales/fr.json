@@ -1043,5 +1043,6 @@
     "The update checks all failed.": "Les vérifications de mises à jour ont toutes échoué.",
     "Could not check for Plumed updates.": "Impossible de vérifier les mises à jour de Plumed.",
     "Plumed": "Plumed",
-    "More info": "Plus d'infos"
+    "More info": "Plus d'infos",
+    "Mic lost, try again": "Micro perdu, réessayez"
 }

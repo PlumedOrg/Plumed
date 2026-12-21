@@ -41,6 +41,11 @@ export const useOverlayError = () => {
         const unlistenMicSilent = listen('mic-silent', () => {
             setError(failure(i18n.t('Mic muted or blocked')));
         });
+        // Plumed fork (written with Claude Code): the microphone stopped
+        // sending audio and could not be reopened (`audio::revivable_input`).
+        const unlistenMicLost = listen('mic-lost', () => {
+            setError(failure(i18n.t('Mic lost, try again')));
+        });
         const unlistenPasteBlockedElevated = listen('paste-blocked-elevated', () => {
             setError(failure(i18n.t('Admin app, press Ctrl+V')));
         });
@@ -52,6 +57,7 @@ export const useOverlayError = () => {
             unlistenRecordingError.then((u) => u());
             unlistenChunkError.then((u) => u());
             unlistenMicSilent.then((u) => u());
+            unlistenMicLost.then((u) => u());
             unlistenPasteBlockedElevated.then((u) => u());
         };
     }, []);

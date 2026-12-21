@@ -2,6 +2,7 @@ use crate::audio::clean_recording::has_speech;
 use crate::audio::helpers::{cleanup_recordings, ensure_recordings_dir, generate_unique_wav_name};
 use crate::audio::pipeline::DictationAudio;
 use crate::audio::recorder::AudioRecorder;
+use crate::audio::revivable_input::InputCheck;
 use crate::audio::types::{AudioState, RecorderStartError};
 use crate::audio::ChunkPipeline;
 use crate::clipboard;
@@ -211,14 +212,14 @@ pub fn stop_recording(app: &AppHandle) -> Option<std::path::PathBuf> {
 
     // Stopping the recorder drains the writer thread, so every chunk (including
     // the final remainder it flushes) is queued before the pipeline finalizes.
-    let mut digital_silence = false;
+    let mut input = InputCheck::Fine;
     {
         let mut recorder_guard = state.recorder.lock();
         if let Some(recorder) = recorder_guard.as_mut() {
             if let Err(e) = recorder.stop(false) {
                 error!("Failed to stop recorder: {}", e);
             }
-            digital_silence = recorder.digital_silence();
+            input = recorder.input_check();
         }
         *recorder_guard = None;
     }
@@ -238,14 +239,7 @@ pub fn stop_recording(app: &AppHandle) -> Option<std::path::PathBuf> {
                 p.display()
             );
             let cancelled = finalize_chunked_session(
-                app,
-                &state,
-                pipeline,
-                p,
-                my_gen,
-                copy_only,
-                my_cancel,
-                digital_silence,
+                app, &state, pipeline, p, my_gen, copy_only, my_cancel, input,
             );
             if cancelled {
                 return None;
@@ -272,7 +266,7 @@ fn finalize_chunked_session(
     my_gen: u64,
     copy_only: bool,
     my_cancel: u64,
-    digital_silence: bool,
+    input: InputCheck,
 ) -> bool {
     let _ = app.emit("transcription-processing-start", ());
     let processing_started = std::time::Instant::now();
@@ -311,13 +305,13 @@ fn finalize_chunked_session(
         if has_text { "ok" } else { "empty" },
     );
     let is_current = state.current_session() == my_gen;
-    if is_current && !has_text && !digital_silence {
+    if is_current && !has_text && input == InputCheck::Fine {
         show_no_speech_heard(app);
     } else {
         if is_current {
             overlay::show_result_panel_if_allowed(app, &text);
         }
-        finish_recording_ui(app, paste_outcome, digital_silence && !has_text);
+        finish_recording_ui(app, paste_outcome, input, has_text);
     }
 
     // A newer session took ownership while this one was post-processing: it now
@@ -329,13 +323,25 @@ fn finalize_chunked_session(
 }
 
 /// Upstream Murmure's end of dictation messages, without its LLM error.
-fn finish_recording_ui(app: &AppHandle, paste_outcome: Option<PasteOutcome>, mic_silent: bool) {
-    match (paste_outcome, mic_silent) {
+/// Plumed fork: a microphone that stopped sending audio says so (`mic-lost`),
+/// even when the audio before it gave some text.
+fn finish_recording_ui(
+    app: &AppHandle,
+    paste_outcome: Option<PasteOutcome>,
+    input: InputCheck,
+    has_text: bool,
+) {
+    match (paste_outcome, input) {
         (Some(PasteOutcome::Blocked), _) => {
             let _ = app.emit("paste-blocked-elevated", ());
             reset_recording_ui_delayed(app, ERROR_DISPLAY_MS);
         }
-        (_, true) => {
+        (_, InputCheck::Failed) => {
+            warn!("The microphone stopped sending audio");
+            let _ = app.emit("mic-lost", ());
+            reset_recording_ui_delayed(app, ERROR_DISPLAY_MS);
+        }
+        (_, InputCheck::DigitalSilence) if !has_text => {
             warn!("Recording contained only digital silence");
             let _ = app.emit("mic-silent", ());
             reset_recording_ui_delayed(app, ERROR_DISPLAY_MS);
