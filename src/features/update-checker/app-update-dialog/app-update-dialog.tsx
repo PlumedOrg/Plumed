@@ -15,6 +15,7 @@ import { formatPercent } from '@/utils/format-percent';
 import { useAppUpdate } from '../hooks/use-app-update';
 import { useAppUpdateOffer } from '../hooks/use-app-update-offer';
 import { useIsPacmanManaged } from '../hooks/use-is-pacman-managed';
+import { setAppUpdateDialogRequested, useAppUpdateDialogRequested } from './app-update-dialog-store';
 import { logError } from '@/components/lib/log';
 
 // Plumed fork (written with Claude Code): offers an app update found by a
@@ -22,7 +23,8 @@ import { logError } from '@/components/lib/log';
 // version since the running one (`notesToOffer`), like the
 // medical rules dialog. "Not now" waits for the next launch, "Skip this
 // version" is saved (`app_update_skipped_version`); the sidebar button keeps
-// offering the update either way. Not shown on a launch that opens the
+// offering the update either way and opens this popup again
+// (`openAppUpdateDialog`). Not shown by itself on a launch that opens the
 // startup wizard, so dialogs never stack.
 
 // The version answered with "Not now" in this run of the app.
@@ -38,6 +40,7 @@ export const AppUpdateDialog = () => {
     const [currentVersion, setCurrentVersion] = useState('');
     const [allowed, setAllowed] = useState(false);
     const [closed, setClosed] = useState<string | null>(postponed);
+    const requested = useAppUpdateDialogRequested();
 
     useEffect(() => {
         getVersion()
@@ -51,17 +54,19 @@ export const AppUpdateDialog = () => {
     }, []);
 
     const notes = offer == null ? [] : notesToOffer(offer.notes, currentVersion, offer.version);
-    const open = allowed && offer != null && !offer.skipped && offer.version !== closed;
+    const open = offer != null && (requested || (allowed && !offer.skipped && offer.version !== closed));
 
     const later = () => {
         if (offer == null) return;
         postponed = offer.version;
         setClosed(offer.version);
+        setAppUpdateDialogRequested(false);
     };
 
     const skip = () => {
         if (offer == null) return;
         setClosed(offer.version);
+        setAppUpdateDialogRequested(false);
         invoke('skip_app_update_version', { version: offer.version }).catch((e: unknown) => {
             toast.error(t('Failed to save the update setting'));
             logError('Failed to save the update setting', e);

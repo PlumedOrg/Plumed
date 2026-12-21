@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CHANGELOG } from '@/features/changelog/changelog.data';
 import type { AppUpdateOffer } from '../hooks/use-app-update-offer';
 
@@ -131,5 +131,26 @@ describe('AppUpdateDialog', () => {
         render(<AppUpdateDialog />);
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(screen.queryByTestId('app-update')).toBeNull();
+    });
+
+    it('the sidebar button opens it again after "Not now", for a skipped version, during the wizard', async () => {
+        const first = await renderDialog();
+        fireEvent.click(await screen.findByTestId('app-update-later'));
+        await waitFor(() => expect(screen.queryByTestId('app-update')).toBeNull());
+        const { openAppUpdateDialog } = await import('./app-update-dialog-store');
+        act(() => openAppUpdateDialog());
+        await screen.findByTestId('app-update');
+        // Closing it again leaves it closed until the next click.
+        fireEvent.click(screen.getByTestId('app-update-later'));
+        await waitFor(() => expect(screen.queryByTestId('app-update')).toBeNull());
+        first.unmount();
+
+        vi.resetModules();
+        state.wizardDue = true;
+        state.offer = { ...offerOf('1.11.1'), skipped: true };
+        await renderDialog();
+        const store = await import('./app-update-dialog-store');
+        act(() => store.openAppUpdateDialog());
+        await screen.findByTestId('app-update');
     });
 });

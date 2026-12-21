@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { RefreshCcw, Download } from 'lucide-react';
 import { useTranslation } from '@/i18n';
-import { PLUMED_LATEST_RELEASE_URL } from '@/utils/plumed-links';
 import { useAppUpdateChannel } from './hooks/use-app-update-channel';
 import { useAppUpdate } from './hooks/use-app-update';
 import { useAppUpdateOffer } from './hooks/use-app-update-offer';
-import { useIsPacmanManaged } from './hooks/use-is-pacman-managed';
+import { openAppUpdateDialog } from './app-update-dialog/app-update-dialog-store';
 
 type UpdateCheckerProps = {
     className?: string;
@@ -19,21 +18,13 @@ type UpdateCheckerProps = {
 // loads this page), so this component only checks again when the user
 // changes the channel. The button shows
 // only when an update is available, or always when the user disabled the
-// automatic check (then it checks the stable channel on demand).
+// automatic check (then it checks the stable channel on demand). With an
+// update available it opens the update popup (release notes, Install), which
+// also shows the download progress; it never installs by itself.
 export const UpdateChecker = ({ className = '' }: UpdateCheckerProps) => {
     const [channel] = useAppUpdateChannel();
-    const isPacmanManaged = useIsPacmanManaged();
     const { t } = useTranslation();
-    const {
-        isChecking,
-        updateAvailable,
-        setUpdateAvailable,
-        isInstalling,
-        downloadProgress,
-        showUpToDate,
-        checkForUpdates,
-        installUpdate,
-    } = useAppUpdate();
+    const { isChecking, updateAvailable, setUpdateAvailable, showUpToDate, checkForUpdates } = useAppUpdate();
 
     const offer = useAppUpdateOffer();
     useEffect(() => {
@@ -54,14 +45,6 @@ export const UpdateChecker = ({ className = '' }: UpdateCheckerProps) => {
     }, [channel]);
 
     const getUpdateStatusText = () => {
-        if (isInstalling) {
-            if (downloadProgress > 0 && downloadProgress < 100)
-                return t('Downloading... {{progress}}%', {
-                    progress: String(downloadProgress).padStart(3),
-                });
-            if (downloadProgress === 100) return t('Installing...');
-            return t('Preparing...');
-        }
         if (isChecking) return t('Checking...');
         if (showUpToDate) return t('Up to date');
         if (updateAvailable) return t('Update available');
@@ -69,40 +52,25 @@ export const UpdateChecker = ({ className = '' }: UpdateCheckerProps) => {
     };
 
     const onClick = () => {
-        if (updateAvailable && !isInstalling) return installUpdate();
-        if (!isChecking && !isInstalling && !updateAvailable) return checkForUpdates(true);
+        if (updateAvailable) return openAppUpdateDialog();
+        if (!isChecking) return checkForUpdates(true);
     };
 
-    if (!updateAvailable && !isInstalling && channel !== 'disabled') return null;
+    if (!updateAvailable && channel !== 'disabled') return null;
 
-    const isDisabled = isChecking || isInstalling;
-    const isClickable = !isDisabled && (updateAvailable || !showUpToDate);
-
-    if (isPacmanManaged && updateAvailable && !isInstalling) {
-        return (
-            <a
-                href={PLUMED_LATEST_RELEASE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`text-xs transition-colors flex items-center gap-1.5 px-2 py-1 rounded cursor-pointer text-highlight-500 hover:text-highlight-400 hover:bg-highlight-500/10 ${className}`}
-            >
-                <Download className="w-4 h-4" />
-                <span>{t('Update available')}</span>
-            </a>
-        );
-    }
+    const isClickable = !isChecking && (updateAvailable || !showUpToDate);
 
     return (
         <button
             onClick={onClick}
-            disabled={isDisabled || !isClickable}
+            disabled={!isClickable}
             className={`text-xs transition-colors flex items-center gap-1.5 px-2 py-1 rounded cursor-pointer disabled:opacity-50 ${
-                updateAvailable && !isInstalling
+                updateAvailable
                     ? 'text-highlight-500 hover:text-highlight-400 hover:bg-highlight-500/10'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent'
             } ${className}`}
         >
-            {updateAvailable && !isInstalling ? <Download className="w-4 h-4" /> : <RefreshCcw className="w-4 h-4" />}
+            {updateAvailable ? <Download className="w-4 h-4" /> : <RefreshCcw className="w-4 h-4" />}
             <span>{getUpdateStatusText()}</span>
         </button>
     );
