@@ -6,6 +6,12 @@ pub fn get_recent_transcriptions(app: AppHandle) -> Result<Vec<HistoryEntry>, St
     history::get_recent_transcriptions(&app).map_err(|e| format!("{:#}", e))
 }
 
+/// Plumed fork: the decoding details kept with history entry `id`, if any.
+#[command]
+pub fn get_decoding_details(id: u64) -> Option<history::DictationDecoding> {
+    history::decoding::get(id).map(|decoding| (*decoding).clone())
+}
+
 #[command]
 pub fn clear_history(app: AppHandle) -> Result<(), String> {
     history::clear_history(&app).map_err(|e| format!("{:#}", e))

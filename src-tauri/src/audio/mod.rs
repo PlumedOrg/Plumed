@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod chunking;
 pub mod clean_recording;
+pub mod decoding_collector;
 pub mod hallucination_filter;
 pub mod helpers;
 pub mod microphone;

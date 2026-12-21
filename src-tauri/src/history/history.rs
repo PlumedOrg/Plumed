@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 const MAX_HISTORY_ENTRIES: usize = 5;
 
+use super::decoding::DictationDecoding;
 use super::steps::StepText;
 use super::types::{HistoryData, HistoryEntry};
 
@@ -58,7 +59,13 @@ pub fn purge_history_file(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-pub fn add_transcription(app: &AppHandle, text: String, steps: Vec<StepText>) -> Result<()> {
+/// Plumed: `decoding` (decoding details) stays in memory with the entry.
+pub fn add_transcription(
+    app: &AppHandle,
+    text: String,
+    steps: Vec<StepText>,
+    decoding: Option<DictationDecoding>,
+) -> Result<()> {
     let mut data = if is_persist_enabled(app) {
         read_history(app)?
     } else {
@@ -72,8 +79,9 @@ pub fn add_transcription(app: &AppHandle, text: String, steps: Vec<StepText>) ->
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs() as i64;
 
+    let id = data.next_id;
     let entry = HistoryEntry {
-        id: data.next_id,
+        id,
         timestamp,
         text,
         steps,
@@ -84,6 +92,11 @@ pub fn add_transcription(app: &AppHandle, text: String, steps: Vec<StepText>) ->
 
     if data.entries.len() > MAX_HISTORY_ENTRIES {
         data.entries.truncate(MAX_HISTORY_ENTRIES);
+    }
+    let kept_ids: Vec<u64> = data.entries.iter().map(|entry| entry.id).collect();
+    match decoding {
+        Some(decoding) => super::decoding::insert(id, timestamp, decoding, &kept_ids),
+        None => super::decoding::keep_only(&kept_ids),
     }
 
     if is_persist_enabled(app) {
@@ -133,6 +146,7 @@ pub fn clear_history(app: &AppHandle) -> Result<()> {
     } else if let Ok(mut guard) = memory_data().lock() {
         guard.entries.clear();
     }
+    super::decoding::clear();
     let _ = app.emit("history-updated", ());
     Ok(())
 }
@@ -143,6 +157,7 @@ pub fn clear_history(app: &AppHandle) -> Result<()> {
 /// `persist_history` says, so a copy left by a former setting goes too).
 /// Forgetting everything deletes the file.
 pub fn forget_before(app: &AppHandle, cutoff: Option<i64>) -> Result<()> {
+    super::decoding::forget_before(cutoff);
     let mut changed = match memory_data().lock() {
         Ok(mut guard) => drop_entries_before(&mut guard, cutoff),
         Err(_) => false,

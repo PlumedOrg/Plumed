@@ -276,7 +276,8 @@ fn finalize_chunked_session(
 ) -> bool {
     let _ = app.emit("transcription-processing-start", ());
     let processing_started = std::time::Instant::now();
-    let chunks = pipeline.finalize();
+    let mut chunks = pipeline.finalize();
+    let decoding = chunks.decoding.take();
 
     let mut trace = crate::history::StepTrace::on();
     let text = crate::audio::pipeline::post_process_chunks(app, chunks, &mut trace);
@@ -296,6 +297,7 @@ fn finalize_chunked_session(
         app,
         &text,
         trace.into_steps(),
+        decoding,
         audio,
         processing_started.elapsed(),
     );

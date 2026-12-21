@@ -180,7 +180,11 @@ pub fn set_decoding_details(app: AppHandle, enabled: bool) -> Result<(), String>
         .check_turn_on(crate::admin::policy::Feature::DecodingDetails, enabled)?;
     let mut s = crate::settings::load_settings(&app);
     s.decoding_details = enabled;
-    crate::settings::save_settings(&app, &s)
+    crate::settings::save_settings(&app, &s)?;
+    if !enabled {
+        crate::history::decoding::clear();
+    }
+    Ok(())
 }
 
 /// Plumed fork: "shorten long pauses" switch.

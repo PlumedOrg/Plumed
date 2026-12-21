@@ -1,3 +1,4 @@
+use crate::audio::decoding_collector::DecodingCollector;
 use crate::audio::helpers::normalize_text;
 use crate::audio::pipeline::{process_chunk, ChunkOutcome};
 use crate::audio::types::{AudioState, PreviewSnapshot};
@@ -6,6 +7,7 @@ use crate::formatting_rules;
 use crate::formatting_rules::highlighter::{
     apply_formatting_with_highlights_and_original, HighlightRange,
 };
+use crate::history::DictationDecoding;
 use log::{debug, error, warn};
 use parking_lot::Mutex as PlMutex;
 use serde::Serialize;
@@ -85,31 +87,43 @@ pub enum ChunkJob {
 static PIPELINE_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 /// The text of a finished chunked transcription (Plumed: `recognized` is the
-/// text before the dictionary correction, kept for the history step details).
+/// text before the dictionary correction, kept for the history step details;
+/// `decoding` the decoding details, when recorded).
 pub struct ChunkText {
     pub recognized: String,
     pub corrected: String,
+    pub decoding: Option<DictationDecoding>,
 }
 
 pub struct ChunkPipeline {
     tx: Sender<ChunkJob>,
     accumulated: Arc<Mutex<String>>,
     recognized: Arc<Mutex<String>>,
-    worker: Option<JoinHandle<()>>,
+    worker: Option<JoinHandle<DecodingCollector>>,
     cancelled: Arc<AtomicBool>,
 }
 
 impl ChunkPipeline {
     pub fn start(app: &AppHandle, preview: Option<PreviewLink>) -> Self {
         let epoch = PIPELINE_EPOCH.fetch_add(1, Ordering::SeqCst) + 1;
-        Self::start_inner(app, preview, Some(epoch))
+        Self::start_inner(app, preview, Some(epoch), DecodingCollector::new(app))
     }
 
-    pub fn start_headless(app: &AppHandle) -> Self {
-        Self::start_inner(app, None, None)
+    /// Plumed: `details` records the decoding details when the setting is on.
+    pub fn start_headless(app: &AppHandle, details: bool) -> Self {
+        let collector = match details {
+            true => DecodingCollector::new(app),
+            false => DecodingCollector::off(),
+        };
+        Self::start_inner(app, None, None, collector)
     }
 
-    fn start_inner(app: &AppHandle, preview: Option<PreviewLink>, epoch: Option<u64>) -> Self {
+    fn start_inner(
+        app: &AppHandle,
+        preview: Option<PreviewLink>,
+        epoch: Option<u64>,
+        collector: DecodingCollector,
+    ) -> Self {
         let cancelled = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel::<ChunkJob>();
         let accumulated = Arc::new(Mutex::new(String::new()));
@@ -122,6 +136,7 @@ impl ChunkPipeline {
             preview,
             cancelled.clone(),
             epoch,
+            collector,
         );
         Self {
             tx,
@@ -148,9 +163,13 @@ impl ChunkPipeline {
 
     pub fn finalize(mut self) -> ChunkText {
         self.submit(ChunkJob::Finalize);
+        let mut decoding = None;
         if let Some(handle) = self.worker.take() {
-            if handle.join().is_err() {
-                error!("Chunk pipeline: worker thread panicked, returning text accumulated so far");
+            match handle.join() {
+                Ok(collector) => decoding = collector.finish(),
+                Err(_) => error!(
+                    "Chunk pipeline: worker thread panicked, returning text accumulated so far"
+                ),
             }
         }
         // The transcription buffers are freed now: give them back.
@@ -160,10 +179,12 @@ impl ChunkPipeline {
         ChunkText {
             recognized: read(&self.recognized),
             corrected: read(&self.accumulated),
+            decoding,
         }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_worker(
     app: AppHandle,
     rx: Receiver<ChunkJob>,
@@ -172,7 +193,8 @@ fn spawn_worker(
     preview: Option<PreviewLink>,
     cancelled: Arc<AtomicBool>,
     epoch: Option<u64>,
-) -> JoinHandle<()> {
+    mut collector: DecodingCollector,
+) -> JoinHandle<DecodingCollector> {
     std::thread::spawn(move || {
         let freeze_settings = preview.as_ref().map(|_| load_formatting_settings(&app));
         // Live dictations only: headless runs (CLI transcribe, benchmarks) stay independent.
@@ -202,7 +224,8 @@ fn spawn_worker(
                     if let Some(link) = preview.as_ref() {
                         link.inference_active.store(true, Ordering::SeqCst);
                     }
-                    let outcome = process_chunk(&app, samples, sample_rate, use_context);
+                    let outcome =
+                        process_chunk(&app, samples, sample_rate, use_context, &mut collector);
                     if let Some(link) = preview.as_ref() {
                         link.inference_active.store(false, Ordering::SeqCst);
                     }
@@ -246,6 +269,7 @@ fn spawn_worker(
                 ChunkJob::Finalize => break,
             }
         }
+        collector
     })
 }
 

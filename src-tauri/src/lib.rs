@@ -547,6 +547,7 @@ pub fn run() {
             dismiss_wayland_notice,
             dismiss_wayland_clipboard_fallback,
             get_recent_transcriptions,
+            get_decoding_details,
             clear_history,
             get_record_shortcut,
             set_record_shortcut,

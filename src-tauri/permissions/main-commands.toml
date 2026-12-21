@@ -46,6 +46,7 @@ permissions = [
     "allow-dismiss-wayland-notice",
     "allow-dismiss-wayland-clipboard-fallback",
     "allow-get-recent-transcriptions",
+    "allow-get-decoding-details",
     "allow-clear-history",
     "allow-get-record-shortcut",
     "allow-set-record-shortcut",

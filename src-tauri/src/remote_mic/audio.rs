@@ -1,5 +1,6 @@
 //! Phone recording (pcm-s16) to text: buffering, resampling, chunked transcription.
 
+use crate::audio::decoding_collector::DecodingCollector;
 use crate::audio::helpers::resample;
 use crate::audio::pipeline::{record_dictation, DictationAudio};
 use crate::history::StepTrace;
@@ -77,10 +78,16 @@ pub fn transcribe_pcm(
     crate::audio::preload_engine(app).map_err(TranscribeError::ModelUnavailable)?;
     let mut parts: Vec<String> = Vec::with_capacity(chunks.len());
     let mut part_steps = Vec::with_capacity(chunks.len());
+    let mut collector = DecodingCollector::new(app);
     for samples in chunks {
         let mut trace = StepTrace::on();
-        let text = crate::audio::pipeline::process_recording_from_samples(app, samples, &mut trace)
-            .map_err(TranscribeError::Failed)?;
+        let text = crate::audio::pipeline::process_recording_from_samples(
+            app,
+            samples,
+            &mut trace,
+            &mut collector,
+        )
+        .map_err(TranscribeError::Failed)?;
         if !text.is_empty() {
             parts.push(text);
             part_steps.push(trace.into_steps());
@@ -88,6 +95,13 @@ pub fn transcribe_pcm(
     }
     let text = parts.join(" ");
     let steps = crate::history::steps::join_parts(part_steps);
-    record_dictation(app, &text, steps, audio, started.elapsed());
+    record_dictation(
+        app,
+        &text,
+        steps,
+        collector.finish(),
+        audio,
+        started.elapsed(),
+    );
     Ok(text)
 }

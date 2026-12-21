@@ -1,5 +1,6 @@
 use crate::audio::chunking::{chunk_all, ChunkPipeline, ChunkText};
 use crate::audio::clean_recording::{clean_transcription, has_speech};
+use crate::audio::decoding_collector::DecodingCollector;
 use crate::audio::hallucination_filter::is_hallucination;
 use crate::audio::helpers::{read_wav_mono_native, resample};
 use crate::audio::model_exclamation::soften_exclamations;
@@ -7,10 +8,12 @@ use crate::audio::repeated_determiners::collapse_repeated_determiners;
 use crate::audio::short_context;
 use crate::audio::types::AudioState;
 use crate::dictionary::{correct_transcription, sync_boost_words, Dictionary};
+use crate::engine::decoding_details::DecodingDetails;
+use crate::engine::engine::FRAME_SECS;
 use crate::engine::transcription_engine::{TranscriptionEngine, TranscriptionResult};
 use crate::engine::ParakeetEngine;
 use crate::formatting_rules;
-use crate::history::{self, PipelineStep, StepText, StepTrace};
+use crate::history::{self, DictationDecoding, PipelineStep, StepText, StepTrace};
 use crate::stats;
 use anyhow::Result;
 use log::{debug, error, trace, warn};
@@ -37,12 +40,16 @@ pub(crate) fn pad_with_silence(samples: &[f32], sample_rate: u32) -> Vec<f32> {
 
 /// Transcribes one chunk with a fresh decoder state. With `use_context`, a short
 /// chunk is transcribed again behind the previous dictation (see short_context).
+/// Plumed: the decoding details go to `collector` when it takes this chunk.
 pub fn process_chunk(
     app: &AppHandle,
     samples: Vec<f32>,
     sample_rate: u32,
     use_context: bool,
+    collector: &mut DecodingCollector,
 ) -> ChunkOutcome {
+    let chunk_secs = samples.len() as f32 / sample_rate.max(1) as f32;
+    let record_details = collector.begin(chunk_secs);
     // 1. Resample to 16 kHz if needed
     let resampled = if sample_rate != 16000 {
         resample(&samples, sample_rate as usize, 16000)
@@ -71,21 +78,34 @@ pub fn process_chunk(
     sync_boost_words(engine, &dictionary);
 
     // 3. Transcribe
+    engine.record_decoding_details(record_details);
     let transcribed = engine.transcribe_samples(padded, None);
+    let mut details = engine.take_decoding_details();
     let transcribed = match (use_context, transcribed) {
         (true, Ok(result)) => {
-            let result = with_short_context(engine, &state, &resampled, result);
+            let (result, context_details) = with_short_context(engine, &state, &resampled, result);
             if !result.text.trim().is_empty() {
                 short_context::remember(&state.short_context, &resampled);
+            }
+            if context_details.is_some() {
+                details = context_details;
             }
             Ok(result)
         }
         (_, other) => other,
     };
+    engine.record_decoding_details(false);
+    let hallucination = transcribed
+        .as_ref()
+        .is_ok_and(|result| is_hallucination(&result.word_confidences));
+    if let Some(mut details) = details {
+        details.hallucination = hallucination;
+        collector.push(chunk_secs, details);
+    }
     match transcribed {
         Ok(result) => {
             let trimmed = result.text.trim();
-            if trimmed.is_empty() || is_hallucination(&result.word_confidences) {
+            if trimmed.is_empty() || hallucination {
                 ChunkOutcome::Empty
             } else {
                 // 4. Dictionary correction
@@ -116,32 +136,40 @@ pub fn process_chunk(
 
 /// Re-transcribes a short chunk behind the remembered context and keeps the words
 /// after the gap. Falls back to the isolated result when that yields nothing.
+/// Plumed: also returns the decoding details of the context pass when its
+/// result is the one kept (and details are recorded).
 fn with_short_context(
     engine: &mut ParakeetEngine,
     state: &AudioState,
     speech: &[f32],
     isolated: TranscriptionResult,
-) -> TranscriptionResult {
+) -> (TranscriptionResult, Option<DecodingDetails>) {
     if !short_context::is_short(speech.len(), &isolated.text) {
-        return isolated;
+        return (isolated, None);
     }
     let Some(context) = state.short_context.lock().get(std::time::Instant::now()) else {
-        return isolated;
+        return (isolated, None);
     };
     let (input, cut_secs) = short_context::build_input(&context, speech);
-    match engine.transcribe_samples_from(input, cut_secs) {
+    let transcribed = engine.transcribe_samples_from(input, cut_secs);
+    let details = engine.take_decoding_details();
+    match transcribed {
         Ok(result) if !result.text.trim().is_empty() => {
             debug!(
                 "Short dictation context: {} words isolated, {} words with context",
                 isolated.text.split_whitespace().count(),
                 result.text.split_whitespace().count()
             );
-            result
+            let details = details.map(|mut details| {
+                details.mark_context(cut_secs, FRAME_SECS);
+                details
+            });
+            (result, details)
         }
-        Ok(_) => isolated,
+        Ok(_) => (isolated, None),
         Err(e) => {
             warn!("Short dictation context pass failed: {}", e);
-            isolated
+            (isolated, None)
         }
     }
 }
@@ -151,6 +179,7 @@ fn with_short_context(
 /// Keep the step order described in the website page website/src/content/docs/docs/fonctionnalites/corrections.md in sync.
 pub fn post_process_chunks(app: &AppHandle, chunks: ChunkText, trace: &mut StepTrace) -> String {
     let accumulated = chunks.corrected;
+    // The caller took `chunks.decoding` for the history.
     if !has_speech(&accumulated) {
         return String::new();
     }
@@ -177,7 +206,8 @@ pub fn transcribe_samples_chunked(
     samples: &[f32],
     sample_rate: u32,
 ) -> Result<String> {
-    transcribe_samples_traced(app, samples, sample_rate, &mut StepTrace::off())
+    transcribe_samples_traced(app, samples, sample_rate, &mut StepTrace::off(), false)
+        .map(|(text, _)| text)
 }
 
 /// Plumed fork (written with Claude Code): an audio file of any format
@@ -191,32 +221,37 @@ pub fn transcribe_file_as_dictation(app: &AppHandle, file_path: &Path) -> Result
         .collect();
     let started = std::time::Instant::now();
     let mut trace = StepTrace::on();
-    let text = transcribe_samples_traced(app, &samples, sample_rate, &mut trace)?;
+    let (text, decoding) = transcribe_samples_traced(app, &samples, sample_rate, &mut trace, true)?;
     record_dictation(
         app,
         &text,
         trace.into_steps(),
+        decoding,
         DictationAudio::from_pcm16(samples.len(), sample_rate),
         started.elapsed(),
     );
     Ok(text)
 }
 
+/// Plumed: `details` asks for the decoding details (when the setting is on).
 fn transcribe_samples_traced(
     app: &AppHandle,
     samples: &[f32],
     sample_rate: u32,
     trace: &mut StepTrace,
-) -> Result<String> {
+    details: bool,
+) -> Result<(String, Option<DictationDecoding>)> {
     if samples.is_empty() {
         return Err(anyhow::anyhow!("Audio file contains no samples"));
     }
 
-    let pipeline = ChunkPipeline::start_headless(app);
+    let pipeline = ChunkPipeline::start_headless(app, details);
     chunk_all(pipeline.sender(), samples, sample_rate);
-    let chunks = pipeline.finalize();
+    let mut chunks = pipeline.finalize();
+    let decoding = chunks.decoding.take();
 
-    Ok(post_process_chunks(app, chunks, trace).trim().to_string())
+    let text = post_process_chunks(app, chunks, trace).trim().to_string();
+    Ok((text, decoding))
 }
 
 fn clean_accumulated(app: &AppHandle, accumulated: &str) -> String {
@@ -298,18 +333,20 @@ impl DictationAudio {
 /// Single entry point for a finished dictation, whatever its source (keyboard
 /// shortcut or PhoneMic): adds it to the history, the stats and the usage
 /// statistics. Empty texts are not recorded. `steps` is the text after each
-/// processing step, kept with the history entry.
+/// processing step and `decoding` the decoding details, kept with the history
+/// entry.
 pub fn record_dictation(
     app: &AppHandle,
     text: &str,
     steps: Vec<StepText>,
+    decoding: Option<DictationDecoding>,
     audio: DictationAudio,
     processing: Duration,
 ) {
     if text.trim().is_empty() {
         return;
     }
-    if let Err(e) = history::add_transcription(app, text.to_string(), steps) {
+    if let Err(e) = history::add_transcription(app, text.to_string(), steps, decoding) {
         error!("Failed to save to history: {}", e);
     }
     let word_count = text.split_whitespace().count() as u64;
@@ -327,18 +364,28 @@ pub fn record_dictation(
 
 /// Process a recording from raw samples (no WAV file), used by the remote mic.
 /// Bypasses file I/O and enters the pipeline directly from PCM samples.
-/// Records the text after each step in `trace` (Plumed).
+/// Records the text after each step in `trace` and the decoding details in
+/// `collector` (Plumed).
 pub fn process_recording_from_samples(
     app: &AppHandle,
     samples: Vec<f32>,
     trace: &mut StepTrace,
+    collector: &mut DecodingCollector,
 ) -> Result<String> {
+    let secs = samples.len() as f32 / 16000.0;
+    let record_details = collector.begin(secs);
     if crate::audio::silence_gate::is_silent(&samples) {
         return Ok(String::new());
     }
     // 1. Transcribe directly from samples
-    let result = transcribe_samples_direct(app, prepare_for_transcription(app, samples))?;
-    if is_hallucination(&result.word_confidences) {
+    let (result, details) =
+        transcribe_samples_direct(app, prepare_for_transcription(app, samples), record_details)?;
+    let hallucination = is_hallucination(&result.word_confidences);
+    if let Some(mut details) = details {
+        details.hallucination = hallucination;
+        collector.push(secs, details);
+    }
+    if hallucination {
         return Ok(String::new());
     }
     let raw_text = result.text;
@@ -419,9 +466,19 @@ pub(crate) fn with_engine<T>(
     Ok(f(engine))
 }
 
-fn transcribe_samples_direct(app: &AppHandle, samples: Vec<f32>) -> Result<TranscriptionResult> {
+fn transcribe_samples_direct(
+    app: &AppHandle,
+    samples: Vec<f32>,
+    record_details: bool,
+) -> Result<(TranscriptionResult, Option<DecodingDetails>)> {
     let _ = app.emit("transcription-processing-start", ());
-    let result = with_engine(app, |engine| engine.transcribe_samples(samples, None));
+    let result = with_engine(app, |engine| {
+        engine.record_decoding_details(record_details);
+        let result = engine.transcribe_samples(samples, None);
+        let details = engine.take_decoding_details();
+        engine.record_decoding_details(false);
+        result.map(|result| (result, details))
+    });
     let _ = app.emit("transcription-processing-end", ());
     result?.map_err(|e| anyhow::anyhow!("Transcription failed: {}", e))
 }
