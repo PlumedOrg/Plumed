@@ -623,6 +623,7 @@ fn fn_is_held_alone(keycode_map: &HashMap<i32, u16>) -> bool {
 pub fn init(app: AppHandle) {
     if !accessibility_macos::check_and_log_permission() {
         log::warn!("Accessibility permission not granted - emitting event to frontend");
+        accessibility_macos::prompt_for_permission();
         let _ = app.emit("accessibility-permission-missing", ());
         return;
     }

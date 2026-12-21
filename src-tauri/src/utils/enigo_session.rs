@@ -39,8 +39,16 @@ where
         .map_err(|e| format!("EnigoState mutex poisoned: {}", e))?;
 
     if guard.is_none() {
-        let enigo = Enigo::new(&Settings::default())
-            .map_err(|e| format!("Failed to initialize Enigo: {}", e))?;
+        // Plumed fork: never let enigo open macOS's Accessibility prompt. It
+        // reopened it at every paste while the permission was missing (or
+        // granted to an older build), which users saw as an endless loop.
+        // Plumed's own startup check asks once and the toast explains the fix.
+        let settings = Settings {
+            open_prompt_to_get_permissions: false,
+            ..Settings::default()
+        };
+        let enigo =
+            Enigo::new(&settings).map_err(|e| format!("Failed to initialize Enigo: {}", e))?;
         *guard = Some(enigo);
     }
 

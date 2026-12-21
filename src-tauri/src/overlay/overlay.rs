@@ -125,10 +125,7 @@ fn get_cursor_monitor(app_handle: &AppHandle) -> Option<tauri::Monitor> {
         }
     }
 
-    let mouse_location = crate::utils::enigo_session::with_enigo(app_handle, |enigo| {
-        enigo.location().map_err(|e| e.to_string())
-    })
-    .ok()?;
+    let mouse_location = cursor_location(app_handle)?;
 
     let monitors = match app_handle.available_monitors() {
         Ok(m) => m,
@@ -137,6 +134,30 @@ fn get_cursor_monitor(app_handle: &AppHandle) -> Option<tauri::Monitor> {
     monitors
         .into_iter()
         .find(|monitor| is_mouse_within_monitor_bounds(mouse_location, monitor))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn cursor_location(app_handle: &AppHandle) -> Option<(i32, i32)> {
+    crate::utils::enigo_session::with_enigo(app_handle, |enigo| {
+        enigo.location().map_err(|e| e.to_string())
+    })
+    .ok()
+}
+
+// Plumed fork: enigo needs the Accessibility permission on macOS, so probing
+// the cursor through it before each dictation made macOS ask for it again
+// and again. Tauri reads the same position without any permission; it
+// returns it scaled by the primary monitor, so undo that to get the points
+// `is_mouse_within_monitor_bounds` compares.
+#[cfg(target_os = "macos")]
+fn cursor_location(app_handle: &AppHandle) -> Option<(i32, i32)> {
+    let position = app_handle.cursor_position().ok()?;
+    let scale = app_handle
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map_or(1.0, |monitor| monitor.scale_factor());
+    Some(((position.x / scale) as i32, (position.y / scale) as i32))
 }
 
 #[cfg(not(target_os = "macos"))]
