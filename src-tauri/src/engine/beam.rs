@@ -763,20 +763,32 @@ mod tests {
     }
 
     /// Recording the decoding details leaves the decode unchanged and
-    /// follows its winning path (dev model, see `dev_engine`):
-    /// `cargo test --lib engine::beam::tests::decoding_details -- --ignored --nocapture`
+    /// follows its winning path (dev model, see `dev_engine`; PLUMED_BEAM_WAV
+    /// names another 16 kHz mono wav, e.g. a long one to measure the cost):
+    /// `cargo test --release --lib engine::beam::tests::decoding_details -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn decoding_details_follow_the_winning_path() {
         use crate::audio::pipeline::pad_with_silence;
-        let wav =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/smoke/smoke-fr.wav");
+        let wav = std::env::var("PLUMED_BEAM_WAV").map_or_else(
+            |_| {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../.github/smoke/smoke-fr.wav")
+            },
+            Into::into,
+        );
         let padded = pad_with_silence(&read_wav(&wav), 16000);
         let mut engine = dev_engine();
         let model = engine.model.as_mut().expect("loaded");
+        // Warm-up, so the timings below compare like with like.
+        model
+            .transcribe_samples(padded.clone(), DEFAULT_BEAM_WIDTH)
+            .expect("transcribe");
+        let start = std::time::Instant::now();
         let plain = model
             .transcribe_samples(padded.clone(), DEFAULT_BEAM_WIDTH)
             .expect("transcribe");
+        println!("plain in {:?}", start.elapsed());
         assert!(model.details.is_none());
 
         model.record_details = true;

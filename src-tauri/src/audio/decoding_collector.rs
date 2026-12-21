@@ -1,6 +1,6 @@
 //! Gathers the decoding details of one dictation's chunks (Plumed fork,
 //! written with Claude Code). Details take memory in proportion to the audio
-//! (about 1 MB a minute), so only the first `MAX_DETAILED_SECS` of a
+//! (about 0.5 MB a minute as JSON), so only the first `MAX_DETAILED_SECS` of a
 //! dictation get them: with 60 s chunks, a 4 min dictation keeps chunks 1 to 3
 //! and counts chunk 4 in `skipped_chunks`.
 
