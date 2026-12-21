@@ -137,6 +137,7 @@ fn toml(settings: &AppSettings, facts: &Facts) -> String {
     );
     t.bool("shorten_pauses", settings.shorten_pauses);
     t.bool("speechmike_enabled", settings.speechmike_enabled);
+    t.bool("decoding_details", settings.decoding_details);
     t.bool("persist_history", settings.persist_history);
     t.bool("keep_recordings", settings.keep_recordings);
     t.string("log_level", &settings.log_level);

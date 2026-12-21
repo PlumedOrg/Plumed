@@ -125,6 +125,7 @@ Valeurs recommandées pour un établissement (colonne « Recommandé » du table
   "allow_kept_recordings": false,
   "allow_meeting_backup": false,
   "allow_clipboard_copy": false,
+  "allow_decoding_details": true,
   "paste_method": null,
   "hidden_pages": [],
   "hidden_settings_tabs": [],
@@ -159,6 +160,7 @@ Sous Windows, les chemins s'écrivent avec des barres obliques inverses doublée
 | `allow_kept_recordings` | 1.15.0 | booléen | `true` | `false` | `false` : les enregistrements audio sont supprimés après la transcription. |
 | `allow_meeting_backup` | 1.15.0 | booléen | `true` | `false` | `false` : sauvegarde de secours des réunions coupée ; une sauvegarde existante est supprimée au démarrage. |
 | `allow_clipboard_copy` | 1.15.0 | booléen | `true` | `false` | `false` : la transcription ne reste pas dans le presse-papiers après l'insertion (son ancien contenu est remis). |
+| `allow_decoding_details` | 1.18.0 | booléen | `true` | `true` (réglage désactivé par défaut, en mémoire seulement) | `false` : détails du décodage (hypothèses du modèle de reconnaissance, affichées dans l'historique pour comprendre une erreur) interdits et interrupteur grisé. |
 | `paste_method` | 1.15.0 | `"ctrl_v"`, `"ctrl_shift_v"` ou `"direct"` | aucun | `null`, ou TODO : la méthode qui marche dans votre dossier patient | Impose la méthode d'insertion du texte (Standard, Terminal ou Direct) et garde l'insertion automatique activée. `"direct"` tape le texte sans jamais passer par le presse-papiers (expérimental sous Wayland). |
 | `hidden_pages` | 1.14.0 | liste parmi `"tutorial"`, `"meeting"`, `"corrections"` | vide | `[]` | Masque ces pages (Tutoriel, Réunion, Corrections). Dicter, Paramètres et « Signaler un bug » restent toujours. Masquer Réunion évite aussi le téléchargement de ses modèles au démarrage. |
 | `hidden_settings_tabs` | 1.14.0 | liste parmi `"shortcuts"`, `"audio"`, `"online"`, `"model"`, `"overlay"`, `"import-export"`, `"advanced"`, `"faq"` (depuis 1.16.0), `"logs"` | vide | `[]` | Masque ces onglets des paramètres. L'onglet Général reste toujours. |
@@ -237,6 +239,7 @@ Pas de PhoneMic, pas d'API locale, aucun texte dicté ni audio conservé sur le 
   "allow_kept_recordings": false,
   "allow_meeting_backup": false,
   "allow_clipboard_copy": false,
+  "allow_decoding_details": false,
   "hidden_pages": ["meeting"],
   "hidden_settings_tabs": ["advanced", "import-export"],
   "institution_name": "Centre hospitalier de Exemple"

@@ -124,6 +124,10 @@ pub struct Policy {
     /// Leaving the transcript in the clipboard (`copy_to_clipboard`).
     #[serde(default = "allowed")]
     pub allow_clipboard_copy: bool,
+    /// Recording the speech decoder's hypotheses for the history's
+    /// "Decoding details" (`decoding_details`, memory only).
+    #[serde(default = "allowed")]
+    pub allow_decoding_details: bool,
     /// Pinned text insertion method (`direct` types the text without the
     /// clipboard).
     #[serde(default)]
@@ -195,6 +199,7 @@ impl Default for Policy {
             allow_kept_recordings: true,
             allow_meeting_backup: true,
             allow_clipboard_copy: true,
+            allow_decoding_details: true,
             paste_method: None,
             hidden_pages: Vec::new(),
             hidden_settings_tabs: Vec::new(),
@@ -226,6 +231,7 @@ pub enum Feature {
     KeptRecordings,
     MeetingBackup,
     ClipboardCopy,
+    DecodingDetails,
 }
 
 impl Policy {
@@ -245,6 +251,7 @@ impl Policy {
             allow_kept_recordings: false,
             allow_meeting_backup: false,
             allow_clipboard_copy: false,
+            allow_decoding_details: false,
             ..Self::default()
         }
     }
@@ -266,6 +273,7 @@ impl Policy {
             Feature::KeptRecordings => self.allow_kept_recordings,
             Feature::MeetingBackup => self.allow_meeting_backup,
             Feature::ClipboardCopy => self.allow_clipboard_copy,
+            Feature::DecodingDetails => self.allow_decoding_details,
         }
     }
 
@@ -380,6 +388,9 @@ impl Policy {
         }
         if !self.allow_clipboard_copy {
             settings.copy_to_clipboard = false;
+        }
+        if !self.allow_decoding_details {
+            settings.decoding_details = false;
         }
         if let Some(method) = &self.paste_method {
             settings.paste_method = method.clone();
@@ -812,6 +823,7 @@ mod tests {
             medical_data_update_check: true,
             block_cli_import: false,
             speechmike_enabled: true,
+            decoding_details: true,
             app_update_channel: UpdateChannel::Beta,
             remote_mic_url: "https://my-relay.example.org".to_owned(),
             ..AppSettings::default()
@@ -832,6 +844,7 @@ mod tests {
             Feature::KeptRecordings,
             Feature::MeetingBackup,
             Feature::ClipboardCopy,
+            Feature::DecodingDetails,
         ] {
             assert!(p.allows(feature));
             assert_eq!(p.check_turn_on(feature, true), Ok(()));
@@ -1048,7 +1061,8 @@ mod tests {
         let p = parse(
             r#"{"allow_debug_logs": false, "allow_saved_history": false,
                 "allow_kept_recordings": false, "allow_meeting_backup": false,
-                "allow_clipboard_copy": false, "paste_method": "direct"}"#,
+                "allow_clipboard_copy": false, "allow_decoding_details": false,
+                "paste_method": "direct"}"#,
         )
         .unwrap();
         let mut s = AppSettings {
@@ -1060,6 +1074,7 @@ mod tests {
             meeting_backup_metadata: true,
             meeting_backup_persistent: true,
             copy_to_clipboard: true,
+            decoding_details: true,
             paste_method: PasteMethod::CtrlShiftV,
             auto_insert: false,
             ..AppSettings::default()
@@ -1069,7 +1084,7 @@ mod tests {
         assert!(!s.persist_history && !s.keep_recordings);
         assert!(!s.meeting_backup_audio && !s.meeting_backup_text);
         assert!(!s.meeting_backup_metadata && !s.meeting_backup_persistent);
-        assert!(!s.copy_to_clipboard);
+        assert!(!s.copy_to_clipboard && !s.decoding_details);
         assert_eq!(s.paste_method, PasteMethod::Direct);
         assert!(!p.enforce(&mut s), "enforcing twice changes nothing");
         for f in [
@@ -1078,6 +1093,7 @@ mod tests {
             Feature::KeptRecordings,
             Feature::MeetingBackup,
             Feature::ClipboardCopy,
+            Feature::DecodingDetails,
         ] {
             assert_eq!(p.check_turn_on(f, true), Err(LOCKED.into()));
             assert_eq!(p.check_turn_on(f, false), Ok(()));
@@ -1249,6 +1265,7 @@ mod tests {
             Feature::KeptRecordings,
             Feature::MeetingBackup,
             Feature::ClipboardCopy,
+            Feature::DecodingDetails,
         ] {
             assert!(!p.allows(f));
         }

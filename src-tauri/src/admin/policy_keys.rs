@@ -26,6 +26,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("allow_kept_recordings", "1.15.0"),
     ("allow_meeting_backup", "1.15.0"),
     ("allow_clipboard_copy", "1.15.0"),
+    ("allow_decoding_details", "1.18.0"),
     ("paste_method", "1.15.0"),
     ("hidden_pages", "1.14.0"),
     ("hidden_settings_tabs", "1.14.0"),

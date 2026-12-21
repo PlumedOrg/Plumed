@@ -33,6 +33,7 @@ export type ExportedSystemSettings = Omit<
     | 'app_update_skipped_version'
     | 'admin_preset_applied'
     | 'speechmike_enabled'
+    | 'decoding_details'
     | 'tutorial_opened'
     | 'tutorial_completed'
 >;

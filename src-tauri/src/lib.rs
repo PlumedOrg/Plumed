@@ -641,6 +641,7 @@ pub fn run() {
             set_short_dictation_context,
             set_shorten_pauses,
             set_speechmike_enabled,
+            set_decoding_details,
             set_audio_speed_percent,
             set_meeting_backup,
             set_remote_mic_url,

@@ -997,5 +997,9 @@
     "Transcription partial": "Transcription partielle",
     "An update is being installed, Plumed restarts in a moment": "Une mise à jour s'installe, Plumed redémarre dans un instant",
     "Stop the meeting before installing the update.": "Arrêtez la réunion avant d'installer la mise à jour.",
-    "Update installing": "Mise à jour en cours"
+    "Update installing": "Mise à jour en cours",
+    "Failed to save the decoding details setting": "Échec de l'enregistrement du réglage des détails du décodage",
+    "Decoding details": "Détails du décodage",
+    "Records what the speech model hesitated between (chosen words, alternatives, phrase boosting bonus, sound-alike pass), shown as the first step of each dictation in the history, to understand a recognition error. Transcription is a little slower. Only the first 3 minutes of a dictation are recorded, kept in memory with their transcript only, never on disk. Not used by Meeting, the local API or the command line.": "Enregistre les hésitations du modèle de reconnaissance (mots choisis, alternatives, bonus du phrase boosting, passe des sons proches), affiché comme première étape de chaque dictée dans l'historique, pour comprendre une erreur de reconnaissance. La transcription est un peu plus lente. Seules les 3 premières minutes d'une dictée sont enregistrées, gardées en mémoire avec leur transcription uniquement, jamais sur le disque. Non utilisé par Réunion, l'API locale ni la ligne de commande.",
+    "Decoding details are turned off.": "Les détails du décodage sont désactivés."
 }

@@ -124,6 +124,10 @@ pub struct AppSettings {
     // dictation program (Dragon, SpeechExec) already handles them. Never
     // exported (depends on the computer).
     pub speechmike_enabled: bool,
+    // Plumed fork: record the speech decoder's hypotheses for the
+    // history's "Decoding details" (`engine::decoding_details`), off by
+    // default. Kept in memory with their transcript only. Never exported.
+    pub decoding_details: bool,
     // Plumed fork: the Tutorial page. `tutorial_opened` makes it the landing
     // page on the first launch only; `tutorial_completed` is set by "J'ai
     // terminé le tutoriel" and is the one boolean the opt-in usage statistics
@@ -259,6 +263,7 @@ impl Default for AppSettings {
             app_update_skipped_version: String::new(),
             admin_preset_applied: String::new(),
             speechmike_enabled: true,
+            decoding_details: false,
             tutorial_opened: false,
             tutorial_completed: false,
             local_api_enabled: false,

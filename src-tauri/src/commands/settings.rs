@@ -173,6 +173,16 @@ pub fn set_speechmike_enabled(app: AppHandle, enabled: bool) -> Result<(), Strin
     Ok(())
 }
 
+/// Plumed fork: record the decoder's hypotheses of the next dictations.
+#[command]
+pub fn set_decoding_details(app: AppHandle, enabled: bool) -> Result<(), String> {
+    crate::admin::policy::current()
+        .check_turn_on(crate::admin::policy::Feature::DecodingDetails, enabled)?;
+    let mut s = crate::settings::load_settings(&app);
+    s.decoding_details = enabled;
+    crate::settings::save_settings(&app, &s)
+}
+
 /// Plumed fork: "shorten long pauses" switch.
 #[command]
 pub fn set_shorten_pauses(app: AppHandle, enabled: bool) -> Result<(), String> {

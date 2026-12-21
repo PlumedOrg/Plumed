@@ -25,6 +25,7 @@ import { SpeechMikeSettings } from './speechmike-settings/speechmike-settings';
 import { ShortDictationContextSettings } from './short-dictation-context-settings/short-dictation-context-settings';
 import { SlowDownAudioSettings } from './slow-down-audio-settings/slow-down-audio-settings';
 import { BlockCliImportSettings } from './block-cli-import-settings/block-cli-import-settings';
+import { DecodingDetailsSettings } from './decoding-details-settings/decoding-details-settings';
 import { LocalApiSettings } from './local-api-settings/local-api-settings';
 import { OnlineSettings } from './online-settings/online-settings';
 import {
@@ -206,6 +207,8 @@ const useSystemTabs = (): SearchableTab<SystemTab>[] => {
                 <CopyToClipboardSettings />
                 <SettingsUI.Separator />
                 <BlockCliImportSettings />
+                <SettingsUI.Separator />
+                <DecodingDetailsSettings />
                 <SettingsUI.Separator />
                 <LocalApiSettings />
             </SettingsUI.Container>

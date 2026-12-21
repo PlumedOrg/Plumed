@@ -143,6 +143,7 @@ describe('policyRestrictions', () => {
             allow_kept_recordings: false,
             allow_debug_logs: false,
             allow_meeting_backup: false,
+            allow_decoding_details: false,
         };
         expect(policyRestrictions(policy)).toEqual([
             { text: 'Philips SpeechMike buttons are turned off.' },
@@ -152,6 +153,7 @@ describe('policyRestrictions', () => {
             { text: 'Audio recordings are deleted after transcription.' },
             { text: 'Debug and trace logs are turned off.' },
             { text: 'The meeting backup is turned off.' },
+            { text: 'Decoding details are turned off.' },
         ]);
     });
 

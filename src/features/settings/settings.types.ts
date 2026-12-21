@@ -49,6 +49,7 @@ export interface SystemSettings {
     app_update_skipped_version: string;
     admin_preset_applied: string;
     speechmike_enabled: boolean;
+    decoding_details: boolean;
     tutorial_opened: boolean;
     tutorial_completed: boolean;
     theme: string;

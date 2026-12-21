@@ -40,6 +40,8 @@ export interface AdminPolicy {
     allow_kept_recordings: boolean;
     allow_meeting_backup: boolean;
     allow_clipboard_copy: boolean;
+    /** Recording the decoder's hypotheses for the history's decoding details. */
+    allow_decoding_details: boolean;
     /** Text insertion method every user must use (automatic insert stays on), or null. */
     paste_method: PasteMethod | null;
     hidden_pages: AdminPage[];
@@ -104,7 +106,13 @@ export const isAdminLockedError = (error: unknown): boolean => error === ADMIN_L
 /** Whether the policy forbids a privacy-sensitive feature (`null` policy: none could be read, forbids nothing). */
 export const forbids = (
     policy: AdminPolicy | null,
-    key: 'allow_debug_logs' | 'allow_saved_history' | 'allow_kept_recordings' | 'allow_meeting_backup' | 'allow_clipboard_copy'
+    key:
+        | 'allow_debug_logs'
+        | 'allow_saved_history'
+        | 'allow_kept_recordings'
+        | 'allow_meeting_backup'
+        | 'allow_clipboard_copy'
+        | 'allow_decoding_details'
 ): boolean => policy != null && !policy[key];
 
 /** Whether the policy pins the text insertion method (and automatic insert). */
@@ -167,6 +175,7 @@ export const policyRestrictions = (policy: AdminPolicy): Restriction[] => {
     add(!policy.allow_kept_recordings, 'Audio recordings are deleted after transcription.');
     add(!policy.allow_debug_logs, 'Debug and trace logs are turned off.');
     add(!policy.allow_meeting_backup, 'The meeting backup is turned off.');
+    add(!policy.allow_decoding_details, 'Decoding details are turned off.');
     if (policy.app_update_channel != null) add(true, CHANNEL_TEXT[policy.app_update_channel]);
     add(
         policy.rules_folder != null,

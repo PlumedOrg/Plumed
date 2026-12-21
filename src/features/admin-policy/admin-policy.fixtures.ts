@@ -18,6 +18,7 @@ export const OPEN_POLICY: AdminPolicy = {
     allow_kept_recordings: true,
     allow_meeting_backup: true,
     allow_clipboard_copy: true,
+    allow_decoding_details: true,
     paste_method: null,
     hidden_pages: [],
     hidden_settings_tabs: [],
