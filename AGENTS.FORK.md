@@ -9,7 +9,7 @@ Plumed (https://github.com/PlumedOrg/Plumed, links in `src/utils/plumed-links.ts
 ## 2. Mandatory at the start of every session: check upstream
 
 **Last checked upstream commit:** `c46daea0` (docs: add the statistics, policy updates and Visual C++ items to the backlog).
-**Date of check:** 2026-12-18
+**Date of check:** 2026-12-21
 
 1. `git fetch upstream` (`https://github.com/Kieirra/murmure.git`; add the remote if missing), then `git log --oneline <last checked commit>..upstream/main`.
 2. Summarize the commits with a merge/skip recommendation each, flagging those touching files our feature branches modify.
