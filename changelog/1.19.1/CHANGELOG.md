@@ -1,4 +1,4 @@
-# Plumed 1.19.1 (2026-12-21)
+# Plumed 1.19.1 (2026-12-22)
 
 Changements depuis la 1.19.0 :
 
