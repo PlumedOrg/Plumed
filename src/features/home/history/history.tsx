@@ -155,7 +155,7 @@ export const History = () => {
                                 </div>
                                 {isExpanded && steps.length > 0 && (
                                     <div className="px-3 pb-3">
-                                        <HistorySteps steps={steps} />
+                                        <HistorySteps entryId={entry.id} steps={steps} />
                                     </div>
                                 )}
                             </div>
