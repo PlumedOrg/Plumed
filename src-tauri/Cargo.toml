@@ -78,7 +78,7 @@ arboard = { version = "3.6", default-features = false }
 minisign-verify = "0.2"
 semver = "1"
 # Plumed: grammar step (Grammalecte's JavaScript build in QuickJS, masks with lookarounds)
-rquickjs = "0.14"
+rquickjs = "0.15"
 fancy-regex = "0.17"
 keepawake = { version = "0.6.1", default-features = false }
 
