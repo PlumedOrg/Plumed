@@ -105,7 +105,9 @@ pub fn get_current_mic_label(app: AppHandle) -> Result<Option<String>, String> {
     Ok(s.mic_label)
 }
 
-#[command]
+// Plumed fork: async so a slow device listing (WASAPI, Bluetooth) does not
+// hold up the other commands (`command_thread`).
+#[command(async)]
 pub fn get_mic_list() -> Result<Vec<crate::audio::types::MicInfo>, String> {
     let mic_list = crate::audio::microphone::get_mic_list();
     Ok(mic_list)
