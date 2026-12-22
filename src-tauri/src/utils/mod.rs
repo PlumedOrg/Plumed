@@ -4,6 +4,7 @@ pub mod http;
 #[cfg(test)]
 mod log_privacy_tests;
 pub mod log_watchdog;
+pub mod main_thread_watchdog;
 pub mod memory;
 pub mod network;
 pub mod panic_hook;

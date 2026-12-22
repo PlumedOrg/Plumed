@@ -6,6 +6,7 @@ mod audio;
 mod bug_report;
 pub mod cli;
 mod clipboard;
+mod command_thread;
 mod commands;
 mod daily_checks;
 // Plumed fork: wired into the Réunion page in a later step.
@@ -419,6 +420,8 @@ pub fn run() {
             daily_checks::spawn(app.handle());
             // Plumed: forget old audio and transcripts (see `retention.rs`).
             retention::start(app.handle());
+            // Plumed: log interface freezes (see `main_thread_watchdog.rs`).
+            utils::main_thread_watchdog::start(app.handle());
 
             let startup_handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -504,7 +507,8 @@ pub fn run() {
                     .set_capturing(false);
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        // Plumed fork: commands run off the main thread (`command_thread`).
+        .invoke_handler(command_thread::off_main_thread(tauri::generate_handler![
             is_model_available,
             get_model_path,
             get_model_status,
@@ -681,7 +685,7 @@ pub fn run() {
             set_result_panel_duration,
             set_overlay_input_region,
             hide_overlay_if_idle
-        ])
+        ]))
         .build(tauri::generate_context!())
     {
         Ok(app) => app,
