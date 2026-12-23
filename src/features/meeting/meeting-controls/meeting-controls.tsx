@@ -10,17 +10,26 @@ import { MeetingSource } from '../meeting.types';
 import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
 import { allowedSources } from '@/features/admin-policy/admin-policy.helpers';
+import { useHasMicrophone } from '@/components/hooks/use-has-microphone';
+import { NoMicrophoneNote } from '@/components/no-microphone-note';
 
 // Plumed fork (written with Claude Code): source, start / stop, progress and
 // "new meeting" of the Réunion page. Starting again continues the meeting.
 export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: PhoneMicChoice }) => {
     const { t } = useTranslation();
     const policy = useAdminPolicy();
+    // the computer sound is mixed into the microphone, so it needs one too
+    const hasMicrophone = useHasMicrophone();
     // Plumed fork: PhoneMic is left out when the administrator's policy.json forbids it
     const sources: SourceOption<MeetingSource>[] = allowedSources(
         [
-            { id: 'mic', icon: Mic, label: t('Microphone') },
-            { id: 'system', icon: MonitorSpeaker, label: t('Computer sound + microphone') },
+            { id: 'mic', icon: Mic, label: t('Microphone'), disabled: !hasMicrophone },
+            {
+                id: 'system',
+                icon: MonitorSpeaker,
+                label: t('Computer sound + microphone'),
+                disabled: !hasMicrophone,
+            },
             { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
             { id: 'file', icon: FileAudio, label: t('Audio file') },
         ],
@@ -32,6 +41,7 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
     const [confirmingReset, setConfirmingReset] = useState(false);
     const { running, starting, stopping, file, processedSecs, lines } = meeting;
     const busy = running || starting;
+    const missingMicrophone = !hasMicrophone && (source === 'mic' || source === 'system');
     const hasMeeting = lines.length > 0 || processedSecs > 0;
 
     const fileShare =
@@ -64,6 +74,7 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
                 disabled={busy}
                 testIdPrefix="meeting-source"
             />
+            {missingMicrophone && <NoMicrophoneNote />}
             {source === 'system' && (
                 <Typography.Paragraph className="text-xs text-muted-foreground">
                     {t(
@@ -85,7 +96,7 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
                     <Page.PrimaryButton
                         className={SOURCE_BUTTON}
                         onClick={() => void meeting.start(source)}
-                        disabled={busy}
+                        disabled={busy || missingMicrophone}
                         data-testid="meeting-start"
                     >
                         {source === 'file' ? <FileAudio /> : <Mic />}

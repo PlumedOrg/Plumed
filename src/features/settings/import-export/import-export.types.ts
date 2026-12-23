@@ -21,7 +21,6 @@ export type ExportedSystemSettings = Omit<
     | 'meeting_backup_persistent'
     | 'remote_mic_enabled'
     | 'remote_mic_url'
-    | 'remote_mic_prompt_version'
     | 'telemetry_enabled'
     | 'telemetry_asked'
     | 'medical_data_update_check'

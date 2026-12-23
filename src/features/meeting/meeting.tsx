@@ -4,7 +4,6 @@ import { ExtensionHeader } from '@/features/extensions/extension-header/extensio
 import { useTranslation } from '@/i18n';
 import { usePhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
 import { PhoneMicDialogs } from '@/features/extensions/remote-mic/phone-mic-dialogs/phone-mic-dialogs';
-import { NoMicrophonePrompt } from '@/features/extensions/remote-mic/no-microphone-prompt/no-microphone-prompt';
 import { useMeeting } from './hooks/use-meeting';
 import { AudioVisualizer } from '@/features/home/audio-visualizer/audio-visualizer';
 import { MeetingBackupSettings } from './meeting-backup-settings/meeting-backup-settings';
@@ -48,7 +47,6 @@ export const MeetingPage = () => {
                 <MeetingStatusBar meeting={meeting} />
             </MeetingModelGate>
             <PhoneMicDialogs choice={phone} />
-            <NoMicrophonePrompt onUsePhone={phone.selectPhone} />
         </ExtensionPageLayout>
     );
 };

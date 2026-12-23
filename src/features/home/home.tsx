@@ -14,7 +14,6 @@ import { HomeInput } from './home-input/home-input';
 import { LogLevelWarning } from '../log-level-warning/log-level-warning';
 import { usePhoneMicChoice } from '../extensions/remote-mic/hooks/use-phone-mic-choice';
 import { PhoneMicDialogs } from '../extensions/remote-mic/phone-mic-dialogs/phone-mic-dialogs';
-import { NoMicrophonePrompt } from '../extensions/remote-mic/no-microphone-prompt/no-microphone-prompt';
 import { UpdateCheckFailureNotice } from '../update-checker/update-check-failure-notice/update-check-failure-notice';
 
 export const Home = () => {
@@ -51,7 +50,6 @@ export const Home = () => {
                 </div>
             </div>
             <PhoneMicDialogs choice={phone} />
-            <NoMicrophonePrompt onUsePhone={phone.selectPhone} />
         </main>
     );
 };

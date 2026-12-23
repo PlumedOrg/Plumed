@@ -86,10 +86,6 @@ pub struct AppSettings {
     // so a settings file cannot redirect dictation audio to another server.
     pub remote_mic_enabled: bool,
     pub remote_mic_url: String,
-    // Plumed fork: app version on which the user answered the startup question
-    // "use your phone as microphone?" (asked when no microphone is found).
-    // Empty means never answered. Never exported.
-    pub remote_mic_prompt_version: String,
     // Plumed fork: opt-in anonymous usage statistics (see `telemetry`).
     // `telemetry_asked` records that the consent dialog was answered, either
     // way. Never exported, so a settings file cannot turn telemetry on.
@@ -251,7 +247,6 @@ impl Default for AppSettings {
             meeting_backup_persistent: false,
             remote_mic_enabled: false,
             remote_mic_url: crate::remote_mic::client::DEFAULT_RELAY.to_string(),
-            remote_mic_prompt_version: String::new(),
             telemetry_enabled: false,
             telemetry_asked: false,
             medical_data_update_check: false,

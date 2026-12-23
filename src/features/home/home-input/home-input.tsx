@@ -13,10 +13,12 @@ import { pickAudioFile } from '@/utils/pick-audio-file';
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
 import { allowedSources } from '@/features/admin-policy/admin-policy.helpers';
 import { useDictationRecording } from './use-dictation-recording';
+import { useHasMicrophone } from '@/components/hooks/use-has-microphone';
+import { NoMicrophoneNote } from '@/components/no-microphone-note';
 
 type HomeSource = 'mic' | 'phone' | 'file';
 
-const RecordButton = () => {
+const RecordButton = ({ disabled }: { disabled: boolean }) => {
     const { t } = useTranslation();
     const recording = useDictationRecording();
     const { isProcessing } = useProcessingState(0);
@@ -40,6 +42,7 @@ const RecordButton = () => {
         <Page.PrimaryButton
             className={SOURCE_BUTTON}
             onClick={() => void invoke('toggle_dictation_from_app')}
+            disabled={disabled}
             data-testid="home-record"
         >
             {recording ? <Square /> : <Mic />}
@@ -103,11 +106,12 @@ export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
     const [fileSource, setFileSource] = useState(false);
     const source: HomeSource = fileSource ? 'file' : phone.enabled ? 'phone' : 'mic';
 
+    const hasMicrophone = useHasMicrophone();
     const policy = useAdminPolicy();
     // Plumed fork: PhoneMic is left out when the administrator's policy.json forbids it
     const options: SourceOption<HomeSource>[] = allowedSources(
         [
-            { id: 'mic', icon: Mic, label: t('Microphone') },
+            { id: 'mic', icon: Mic, label: t('Microphone'), disabled: !hasMicrophone },
             { id: 'phone', icon: RadioTower, label: t('PhoneMic') },
             { id: 'file', icon: FileAudio, label: t('Audio file') },
         ],
@@ -127,7 +131,7 @@ export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
         <div className="rounded-md border border-border bg-background p-4 space-y-4" data-testid="home-input">
             <SourceSelector options={options} value={source} onChange={choose} testIdPrefix="home-source" />
             <div className="flex flex-col items-center gap-2">
-                {source === 'mic' && <RecordButton />}
+                {source === 'mic' && <RecordButton disabled={!hasMicrophone} />}
                 {source === 'phone' && (
                     <Page.PrimaryButton
                         className={SOURCE_BUTTON}
@@ -139,8 +143,10 @@ export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
                     </Page.PrimaryButton>
                 )}
                 {source === 'file' && <FileButton />}
+                {source === 'mic' && !hasMicrophone && <NoMicrophoneNote />}
                 <Typography.Paragraph className="text-xs text-muted-foreground text-center">
                     {source === 'mic' &&
+                        hasMicrophone &&
                         t(
                             'With the shortcut, the text is written where the cursor is. With this button, it is copied to the clipboard.'
                         )}

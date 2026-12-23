@@ -8,6 +8,8 @@ export interface SourceOption<T extends string> {
     id: T;
     icon: LucideIcon;
     label: string;
+    /** Greys out this card only (the Microphone without a microphone). */
+    disabled?: boolean;
 }
 
 interface SourceSelectorProps<T extends string> {
@@ -33,7 +35,7 @@ export const SourceSelector = <T extends string>({
         className="grid gap-2"
         style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
-        {options.map(({ id, icon: Icon, label }) => {
+        {options.map(({ id, icon: Icon, label, disabled: optionDisabled = false }) => {
             const selected = value === id;
             return (
                 <button
@@ -41,7 +43,7 @@ export const SourceSelector = <T extends string>({
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    disabled={disabled}
+                    disabled={disabled || optionDisabled}
                     onClick={() => onChange(id)}
                     data-testid={`${testIdPrefix}-${id}`}
                     className={clsx(

@@ -411,14 +411,8 @@
     "PhoneMic is disabled in the settings": "PhoneMic est désactivé dans les réglages",
     "PhoneMic is already running": "PhoneMic est déjà lancé",
     "the relay URL must be https://": "l'URL du relais doit commencer par https://",
-    "No microphone found": "Aucun microphone détecté",
     "Plumed is a fork of Murmure": "Plumed est un fork de Murmure",
     "is free and open-source, and supporting it will help improve the whole free software ecosystem.": "est gratuit et open-source, et le soutenir contribuera à améliorer tout l'écosystème du libre.",
-    "Plumed did not find a microphone on this computer. Do you want to use your phone as a microphone instead, with PhoneMic?": "Plumed n'a trouvé aucun microphone sur cet ordinateur. Voulez-vous utiliser votre téléphone comme microphone, avec PhoneMic ?",
-    "PhoneMic is an experimental feature: avoid sending sensitive content through it.": "PhoneMic est une fonctionnalité expérimentale : évitez d'y faire passer des contenus sensibles.",
-    "Any cheap microphone works well with Plumed: a USB or headset microphone costs less than 5 euros online.": "N'importe quel microphone bon marché fonctionne bien avec Plumed : un micro USB ou un casque micro coûte moins de 5 euros en ligne.",
-    "No thanks": "Non merci",
-    "Use my phone": "Utiliser mon téléphone",
     "Choose the relay server": "Choisir le serveur relais",
     "The phone sends its audio to this computer through a relay server on the internet.": "Le téléphone envoie son audio à cet ordinateur via un serveur relais sur internet.",
     "Plumed relay ({{host}})": "Relais Plumed ({{host}})",
@@ -1045,5 +1039,6 @@
     "Plumed": "Plumed",
     "More info": "Plus d'infos",
     "Mic lost, try again": "Micro perdu, réessayez",
-    "Plumed already checked? Select it, remove it with the − button, add it again with +, then restart Plumed.": "Plumed est déjà coché ? Sélectionnez-le, retirez-le avec le bouton −, ajoutez-le de nouveau avec +, puis relancez Plumed."
+    "Plumed already checked? Select it, remove it with the − button, add it again with +, then restart Plumed.": "Plumed est déjà coché ? Sélectionnez-le, retirez-le avec le bouton −, ajoutez-le de nouveau avec +, puis relancez Plumed.",
+    "No microphone found. Plug in a USB or headset microphone: cheap ones do the job very well.": "Aucun micro détecté. Branchez un micro USB ou un casque micro : les modèles bon marché font très bien l'affaire."
 }

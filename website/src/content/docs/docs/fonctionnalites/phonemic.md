@@ -9,7 +9,7 @@ sidebar:
 Cette fonctionnalité est une préversion : attendez-vous à des bugs, et évitez d'y faire passer des contenus sensibles.
 :::
 
-PhoneMic permet d'utiliser Plumed même si votre ordinateur n'a pas de micro : le téléphone sert de micro, même s'il n'est pas sur le même réseau que l'ordinateur (4G, Wi-Fi invité d'un établissement). Si Plumed ne trouve aucun micro, il le propose de lui-même.
+PhoneMic permet d'utiliser Plumed même si votre ordinateur n'a pas de micro : le téléphone sert de micro, même s'il n'est pas sur le même réseau que l'ordinateur (4G, Wi-Fi invité d'un établissement). Sans micro, la source Microphone de Dicter et de Réunion est grisée : choisissez PhoneMic.
 
 PhoneMic est désactivé par défaut. Pour l'utiliser, choisissez la source **PhoneMic** sur la page **Dicter** (ou sur la page Réunion) : la première fois, Plumed demande quel relais utiliser, puis une fenêtre PhoneMic s'ouvre. Revenir à la source **Microphone** (page Dicter ou Réunion) désactive PhoneMic. Ensuite :
 

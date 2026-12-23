@@ -150,8 +150,6 @@ permissions = [
     "allow-remote-mic-confirm",
     "allow-get-remote-mic-state",
     "allow-get-remote-mic-relays",
-    "allow-remote-mic-prompt-due",
-    "allow-answer-remote-mic-prompt",
     "allow-is-telemetry-available",
     "allow-get-telemetry-preview",
     "allow-set-telemetry-enabled",
