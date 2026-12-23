@@ -42,4 +42,12 @@ describe('HomeInput', () => {
         expect(screen.getByTestId('home-source-mic').hasAttribute('disabled')).toBe(false);
         expect(screen.queryByTestId('no-microphone-note')).toBeNull();
     });
+
+    it('shows only the microphone icon on the record button', () => {
+        state.microphones = [{ id: 'usb', label: 'USB' }];
+        render(<HomeInput phone={phone} />);
+        const button = screen.getByRole('button', { name: 'Start recording' });
+        expect(button.textContent).toBe('');
+        expect(button.querySelector('svg')).not.toBeNull();
+    });
 });

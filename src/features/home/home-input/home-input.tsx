@@ -30,23 +30,32 @@ const RecordButton = ({ disabled }: { disabled: boolean }) => {
         };
     }, [t]);
 
+    // icon only (author's choice), the words stay for screen readers and the tooltip
     if (isProcessing) {
+        const label = t('Transcribing...');
         return (
-            <Page.PrimaryButton className={SOURCE_BUTTON} disabled data-testid="home-record-processing">
+            <Page.PrimaryButton
+                className={SOURCE_BUTTON}
+                disabled
+                aria-label={label}
+                title={label}
+                data-testid="home-record-processing"
+            >
                 <Loader2 className="animate-spin" />
-                {t('Transcribing...')}
             </Page.PrimaryButton>
         );
     }
+    const label = recording ? t('Stop recording') : t('Start recording');
     return (
         <Page.PrimaryButton
             className={SOURCE_BUTTON}
             onClick={() => void invoke('toggle_dictation_from_app')}
             disabled={disabled}
+            aria-label={label}
+            title={label}
             data-testid="home-record"
         >
             {recording ? <Square /> : <Mic />}
-            {recording ? t('Stop recording') : t('Start recording')}
         </Page.PrimaryButton>
     );
 };
