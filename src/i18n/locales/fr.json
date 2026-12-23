@@ -462,7 +462,6 @@
     "At startup, asks GitHub (or else the Plumed relay) whether newer signed rules exist for this model, and also newer dictation rules. Nothing is downloaded without your click, and your own edits are kept.": "Au démarrage, demande à GitHub (ou à défaut au relais Plumed) si des règles signées plus récentes existent pour ce modèle, ainsi que des règles de dictée plus récentes. Rien n'est téléchargé sans votre clic, et vos propres modifications sont conservées.",
     "Check for medical rules updates at startup and daily": "Rechercher les mises à jour des règles médicales au démarrage et chaque jour",
     "Check now": "Vérifier maintenant",
-    "A new version is available: install it from the sidebar button.": "Une nouvelle version est disponible : installez-la avec le bouton de la barre latérale.",
     "Plumed is up to date.": "Plumed est à jour.",
     "Plumed and its rules are up to date.": "Plumed et ses règles sont à jour.",
     "A new version may be being published right now: try again in a few minutes.": "Une nouvelle version est peut-être en cours de publication : réessayez dans quelques minutes.",

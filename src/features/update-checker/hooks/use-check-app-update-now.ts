@@ -5,6 +5,7 @@ import { useTranslation } from '@/i18n';
 import { medicalDataCheckErrorMessage } from '@/features/medical-data/medical-data.helpers';
 import { MedicalDataOffer, MedicalDataStatus } from '@/features/medical-data/types';
 import { useAppUpdate } from './use-app-update';
+import { openAppUpdateDialog } from '../app-update-dialog/app-update-dialog-store';
 
 /** A newer rules set when the build can check for one (it holds the signing public key), else `null`. */
 const findMedicalDataUpdate = async (): Promise<MedicalDataOffer | null> => {
@@ -13,9 +14,9 @@ const findMedicalDataUpdate = async (): Promise<MedicalDataOffer | null> => {
 };
 
 // Plumed fork (written with Claude Code): a check on demand that tells the
-// result in a toast, for Settings > Online and the sidebar version number.
-// A found update is installed from the sidebar button, which the Rust check
-// announces (`app_update::check`). With `alsoMedicalData` (the sidebar), an
+// result, for Settings > Online and the sidebar version number. A found
+// update opens the update popup, even after "Not now" or "Skip this version"
+// (the user clicked), and no toast, which would repeat it. With `alsoMedicalData` (the sidebar), an
 // up to date app also checks for newer medical and dictation rules, whatever
 // the automatic check setting: the user clicked. A found set is returned as
 // `medicalOffer`, for the caller's `MedicalDataUpdateDialog`.
@@ -28,7 +29,7 @@ export const useCheckAppUpdateNow = ({ alsoMedicalData = false } = {}) => {
     const checkNow = async () => {
         if (isChecking || isCheckingRules) return;
         if (await checkForUpdates(true)) {
-            toast.info(t('A new version is available: install it from the sidebar button.'));
+            openAppUpdateDialog();
             return;
         }
         if (!alsoMedicalData) {
