@@ -35,7 +35,6 @@ export const MeetingPage = () => {
             />
             <LogLevelWarning />
             <MeetingModelGate>
-                <MeetingControls meeting={meeting} phone={phone} />
                 {/* The microphone level, as on Dicter, to see that the recording hears something.
                     A file has no live level. */}
                 {meeting.file === null && (
@@ -43,6 +42,7 @@ export const MeetingPage = () => {
                         <AudioVisualizer className="h-24" />
                     </div>
                 )}
+                <MeetingControls meeting={meeting} phone={phone} />
                 <MeetingBackupSettings running={meeting.running} />
                 <MeetingTranscript lines={meeting.lines} anchors={meeting.anchors} />
                 <MeetingStatusBar meeting={meeting} />
