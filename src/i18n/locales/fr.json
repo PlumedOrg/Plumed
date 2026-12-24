@@ -1039,5 +1039,5 @@
     "More info": "Plus d'infos",
     "Mic lost, try again": "Micro perdu, réessayez",
     "Plumed already checked? Select it, remove it with the − button, add it again with +, then restart Plumed.": "Plumed est déjà coché ? Sélectionnez-le, retirez-le avec le bouton −, ajoutez-le de nouveau avec +, puis relancez Plumed.",
-    "No microphone found. Plug in a USB or headset microphone: cheap ones do the job very well.": "Aucun micro détecté. Branchez un micro USB ou un casque micro : les modèles bon marché font très bien l'affaire."
+    "No microphone found: plug one in, any microphone will do the job very well.": "Aucun micro détecté : branchez-en un, n'importe quel micro fera très bien l'affaire."
 }
