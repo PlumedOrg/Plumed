@@ -54,6 +54,33 @@ jobs:
               run: npm install -g pnpm@10.19.0 --ignore-scripts
               shell: pwsh
 
+            # ort's download-binaries build targets x86-64-v3 since ort rc.12 and
+            # crashes with 0xc000001d on CPUs without AVX2 (Murmure 9bd17e5d), so
+            # Windows links Microsoft's official DLL dynamically, as Linux does.
+            # Same zip as listed by GitHub for the release asset; same DLL as the
+            # NuGet package Murmure uses, at half the download size.
+            - name: Download ONNX Runtime 1.31.0 (Windows)
+              shell: pwsh
+              run: |
+                  $PSNativeCommandUseErrorActionPreference = $true
+                  $version = "1.31.0"
+                  $url = "https://github.com/microsoft/onnxruntime/releases/download/v$version/onnxruntime-win-x64-$version.zip"
+                  $sha256 = "3958d8a44984160692c1b4ffd0de3cb48f8c39f9d34bb31e433db06e30b82195"
+                  $zip = Join-Path $env:RUNNER_TEMP "onnxruntime-win-x64-$version.zip"
+                  Invoke-WebRequest -Uri $url -OutFile $zip
+                  if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha256) { throw "ONNX Runtime $version checksum mismatch" }
+                  $dest = Join-Path $env:RUNNER_TEMP "onnxruntime-win-x64-$version"
+                  7z e $zip "-o$dest" "onnxruntime-win-x64-$version/lib/onnxruntime.dll" "onnxruntime-win-x64-$version/lib/onnxruntime.lib" -y | Out-Null
+                  if (-not (Test-Path (Join-Path $dest "onnxruntime.lib"))) { throw "onnxruntime.lib not found in the archive" }
+                  # Shipped next to plumed.exe; already signed by Microsoft.
+                  Copy-Item (Join-Path $dest "onnxruntime.dll") -Destination "src-tauri/onnxruntime.dll"
+                  $resources = @((Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json).bundle.resources) + "onnxruntime.dll"
+                  $config = Join-Path $env:RUNNER_TEMP "tauri.onnxruntime.conf.json"
+                  @{ bundle = @{ resources = $resources } } | ConvertTo-Json -Depth 5 | Set-Content -Path $config
+                  "ORT_LIB_LOCATION=$dest" >> $env:GITHUB_ENV
+                  "ORT_PREFER_DYNAMIC_LINK=1" >> $env:GITHUB_ENV
+                  "ORT_TAURI_CONFIG=$config" >> $env:GITHUB_ENV
+
             - name: Download Grammalecte (grammar step)
               if: ${{ inputs.dry == false }}
               shell: bash
@@ -73,9 +100,43 @@ jobs:
               run: |
                   $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
                   $bundles = if ("${{ inputs.dry }}" -eq "true") { "--no-bundle" } elseif ($version.Contains("-")) { "--bundles nsis" } else { "" }
-                  Invoke-Expression "pnpm tauri build $bundles"
+                  Invoke-Expression "pnpm tauri build $bundles --config $env:ORT_TAURI_CONFIG"
                   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
               shell: pwsh
+
+            # Without onnxruntime.dll next to it plumed.exe must not start (proof
+            # it links the DLL, not ort's AVX2 static build); with it, and once
+            # installed by NSIS, it must. --version returns before Tauri boots.
+            - name: Check that plumed.exe links and ships onnxruntime.dll
+              shell: pwsh
+              run: |
+                  # No "DLL not found" dialog (inherited by child processes), which would hang the job.
+                  Add-Type -Namespace Win32 -Name Kernel -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);'
+                  [Win32.Kernel]::SetErrorMode(3) | Out-Null
+                  function Get-ExitCode([string]$exe, [string]$arguments) {
+                      $info = New-Object System.Diagnostics.ProcessStartInfo -Property @{ FileName = $exe; Arguments = $arguments; UseShellExecute = $false }
+                      $process = [System.Diagnostics.Process]::Start($info)
+                      if (-not $process.WaitForExit(120000)) { $process.Kill(); throw "$exe $arguments did not exit within 120 s" }
+                      return $process.ExitCode
+                  }
+
+                  $dir = Join-Path $env:RUNNER_TEMP "plumed-link-check"
+                  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+                  Copy-Item "src-tauri/target/release/plumed.exe" -Destination $dir
+                  $exe = Join-Path $dir "plumed.exe"
+                  if ((Get-ExitCode $exe "--version") -eq 0) { throw "plumed.exe started without onnxruntime.dll: ONNX Runtime is statically linked" }
+                  Copy-Item "src-tauri/onnxruntime.dll" -Destination $dir
+                  $code = Get-ExitCode $exe "--version"
+                  if ($code -ne 0) { throw "plumed.exe --version failed next to onnxruntime.dll: exit code $code" }
+
+                  if ("${{ inputs.dry }}" -eq "true") { exit 0 }
+                  $installer = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter *.exe | Select-Object -First 1
+                  $code = Get-ExitCode $installer.FullName "/S"
+                  if ($code -ne 0) { throw "Silent NSIS install failed: exit code $code" }
+                  $installed = Join-Path $env:LOCALAPPDATA "Plumed"
+                  if (-not (Test-Path (Join-Path $installed "onnxruntime.dll"))) { throw "onnxruntime.dll missing from $installed" }
+                  $code = Get-ExitCode (Join-Path $installed "plumed.exe") "--version"
+                  if ($code -ne 0) { throw "Installed plumed.exe --version failed: exit code $code" }
 
             - name: Prepare unsigned artifacts
               if: ${{ inputs.dry == false }}
