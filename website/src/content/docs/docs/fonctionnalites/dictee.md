@@ -21,6 +21,8 @@ Sous le spectrogramme, choisissez la source :
 | Coller la dernière transcription | `Ctrl+Maj+Espace` |
 | Annuler l'enregistrement en cours | `C` |
 
+Sous Windows, un raccourci enregistré distingue les touches de gauche et de droite : `Alt droit+X` ne se déclenche pas avec `Alt gauche+X`. Les raccourcis par défaut et ceux enregistrés avec une version plus ancienne marchent avec les deux côtés. La touche `Alt Gr` s'enregistre comme `Ctrl gauche+Alt droit`.
+
 ## Mode d'enregistrement
 
 Dans **Paramètres > Général > Mode d'enregistrement** :

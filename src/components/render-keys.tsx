@@ -52,6 +52,13 @@ const KEY_LABELS: Record<string, string> = {
     // Lock / pause keys
     pause: 'Pause',
     scrolllock: 'ScrLk',
+    // Sided modifiers
+    lctrl: 'Ctrl gauche',
+    rctrl: 'Ctrl droit',
+    lalt: 'Alt gauche',
+    ralt: 'Alt droit',
+    lshift: 'Shift gauche',
+    rshift: 'Shift droit',
     // OEM keys
     minus: '-',
     equal: '=',
