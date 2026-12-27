@@ -61,7 +61,7 @@ Plumed sait donc écrire de l'anglais courant (surtout avec la v2.1) et reste fi
 
 ## Que faire si je n'ai pas de micro ?
 
-Utilisez votre téléphone : avec [PhoneMic](/docs/fonctionnalites/phonemic/), il sert de micro pour Plumed après avoir scanné un QR code, sans rien installer sur le téléphone. Un casque ou un micro USB fonctionne aussi, et donne en général une meilleure reconnaissance qu'un micro intégré.
+Utilisez votre téléphone : avec [PhoneMic](/docs/fonctionnalites/phonemic/), il sert de micro pour Plumed après avoir scanné un QR code, sans rien installer sur le téléphone. Sinon, branchez un micro : n'importe lequel fera très bien l'affaire.
 
 ## Que faire si j'ai un problème ?
 
