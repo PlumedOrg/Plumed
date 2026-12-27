@@ -12,4 +12,11 @@ ignore = [
     # rkyv 0.7: in Cargo.lock but compiled for no target
     # (`cargo tree -i rkyv --target all` prints nothing). Checked 2026-11-29.
     "RUSTSEC-2026-0235",
+    # zbus 5 (fixed only in 6.9, which keepawake, tauri-plugin-opener and
+    # tauri-plugin-single-instance do not take yet): a local peer on the bus
+    # can make Plumed stop reading its D-Bus connection. Linux only, needs a
+    # local attacker, availability only: at worst a second launch no longer
+    # focuses the running Plumed, links stop opening and idle sleep is no
+    # longer blocked during a meeting. No text crosses D-Bus. Checked 2026-12-27.
+    "RUSTSEC-2026-0724",
 ]
