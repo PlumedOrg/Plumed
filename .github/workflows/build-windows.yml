@@ -124,7 +124,12 @@ jobs:
                   New-Item -ItemType Directory -Force -Path $dir | Out-Null
                   Copy-Item "src-tauri/target/release/plumed.exe" -Destination $dir
                   $exe = Join-Path $dir "plumed.exe"
-                  if ((Get-ExitCode $exe "--version") -eq 0) { throw "plumed.exe started without onnxruntime.dll: ONNX Runtime is statically linked" }
+                  # Imports onnxruntime.dll, so ONNX Runtime is not statically linked. Starting it
+                  # without the DLL proves nothing: Windows has its own in System32 (Windows ML).
+                  $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+                  if (-not $dumpbin) { throw "dumpbin.exe not found" }
+                  $imports = & $dumpbin /dependents $exe | Out-String
+                  if ($imports -notmatch "onnxruntime\.dll") { throw "plumed.exe does not import onnxruntime.dll: ONNX Runtime is statically linked`n$imports" }
                   Copy-Item "src-tauri/onnxruntime.dll" -Destination $dir
                   $code = Get-ExitCode $exe "--version"
                   if ($code -ne 0) { throw "plumed.exe --version failed next to onnxruntime.dll: exit code $code" }
