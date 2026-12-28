@@ -74,7 +74,13 @@ fn internal_record_audio(app: &AppHandle, my_gen: u64) {
         }
         Err(RecorderStartError::InitFailed) => {
             state.set_session_active(false);
-            notify_recording_error(app);
+            // Plumed fork (written with Mistral Vibe): no input device at all
+            // is not a broken microphone, the advice says what to do about it.
+            if crate::audio::microphone::get_mic_list().is_empty() {
+                notify_no_microphone(app);
+            } else {
+                notify_recording_error(app);
+            }
         }
         Err(RecorderStartError::Superseded) => {
             state.set_session_active(false);
@@ -173,6 +179,16 @@ fn notify_recording_error(app: &AppHandle) {
     let s = crate::settings::load_settings(app);
     let mic_name = s.mic_label.or(s.mic_id).unwrap_or_default();
     show_recording_notification(app, "recording-error", mic_name);
+}
+
+/// Plumed fork (written with Mistral Vibe): a recording was attempted without
+/// any microphone. The frontend words the advice (PhoneMic suggested unless
+/// the administrator's policy forbids it); the window is shown so a shortcut
+/// pressed in another application is answered, like the missing model.
+fn notify_no_microphone(app: &AppHandle) {
+    crate::telemetry::count_error(app, crate::telemetry::ErrorKind::Microphone);
+    crate::show_main_window(app);
+    let _ = app.emit("no-microphone", ());
 }
 
 pub fn stop_recording(app: &AppHandle) -> Option<std::path::PathBuf> {

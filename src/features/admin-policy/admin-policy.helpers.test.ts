@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     AdminPolicy,
     allowedSources,
+    allowsPhoneMic,
     allowsSpeechMike,
     brandingApplied,
     contrastForeground,
@@ -55,6 +56,14 @@ describe('allowedSources', () => {
         expect(allowedSources(sources, null)).toEqual(sources);
         expect(allowedSources(sources, OPEN)).toEqual(sources);
         expect(allowedSources(sources, { ...OPEN, allow_phone_mic: false })).toEqual([{ id: 'mic' }, { id: 'file' }]);
+    });
+});
+
+describe('allowsPhoneMic', () => {
+    it('allows PhoneMic unless the policy forbids it', () => {
+        expect(allowsPhoneMic(null)).toBe(true);
+        expect(allowsPhoneMic(OPEN)).toBe(true);
+        expect(allowsPhoneMic({ ...OPEN, allow_phone_mic: false })).toBe(false);
     });
 });
 

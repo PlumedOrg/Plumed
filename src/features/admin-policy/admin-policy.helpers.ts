@@ -86,9 +86,12 @@ const ALWAYS_SHOWN_TABS = new Set(['general', 'about']);
 export const hidesSettingsTab = (policy: AdminPolicy | null, tab: string): boolean =>
     policy != null && !ALWAYS_SHOWN_TABS.has(tab) && policy.hidden_settings_tabs.some((hidden) => hidden === tab);
 
+/** Whether PhoneMic can be offered (`null` policy: none could be read, forbids nothing). */
+export const allowsPhoneMic = (policy: AdminPolicy | null): boolean => policy == null || policy.allow_phone_mic;
+
 /** Audio source choices without PhoneMic when the policy forbids it. */
 export const allowedSources = <T extends { id: string }>(options: T[], policy: AdminPolicy | null): T[] =>
-    policy != null && !policy.allow_phone_mic ? options.filter((option) => option.id !== 'phone') : options;
+    allowsPhoneMic(policy) ? options : options.filter((option) => option.id !== 'phone');
 
 /** Whether the Philips SpeechMike switch shows (Windows only, decided by the caller): unless the policy forbids it. */
 export const allowsSpeechMike = (policy: AdminPolicy | null): boolean => policy == null || policy.allow_speechmike;
