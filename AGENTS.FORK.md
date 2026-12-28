@@ -9,7 +9,7 @@ Plumed (https://github.com/PlumedOrg/Plumed, links in `src/utils/plumed-links.ts
 ## 2. Mandatory at the start of every session: check upstream
 
 **Last checked upstream commit:** `9bd17e5d` (fix(windows): start on CPUs without AVX2 (#539)).
-**Date of check:** 2026-12-27
+**Date of check:** 2026-12-28
 
 1. `git fetch upstream` (`https://github.com/Kieirra/murmure.git`; add the remote if missing), then `git log --oneline <last checked commit>..upstream/main`.
 2. Summarize the commits with a merge/skip recommendation each, flagging those touching files our feature branches modify.
