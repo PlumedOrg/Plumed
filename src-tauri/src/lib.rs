@@ -134,6 +134,10 @@ pub fn run() {
         )
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        // The fs scope the dialog plugin fills with picked paths, checked by
+        // utils::picked_path before a write. No fs permission is granted to any
+        // window, so the plugin's own commands stay unreachable from the frontend.
+        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_updater::Builder::new().build());
 
     if !is_headless {

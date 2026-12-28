@@ -47,6 +47,9 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 text2num = "2.6.2"
 uuid = { version = "1", features = ["v4", "v5"] }
 tauri-plugin-dialog = "~2.9"
+# The fs scope the dialog plugin fills with every picked path, checked by
+# utils::picked_path before a write. Already in the tree via the dialog plugin.
+tauri-plugin-fs = "2"
 chrono = { version = "0.4", features = ["clock", "serde"] }
 tauri-plugin-store = "2"
 tauri-plugin-log = "2"
