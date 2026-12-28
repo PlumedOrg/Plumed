@@ -180,6 +180,23 @@ impl SortformerStream {
         self.chunks.run(runner, Some(num_frames))
     }
 
+    /// A fresh stream for the audio after a wall-clock gap (Réunion): the gap
+    /// itself produces no rows, but the speaker cache is kept, so the slots
+    /// (the speaker letters) survive. The rows of the audio heard so far must
+    /// have been pushed already: `finish` settles them.
+    pub fn after_gap(&self) -> Self {
+        Self {
+            front: MelFrontEnd::new(),
+            chunks: self.chunks.after_gap(),
+            factor: self.factor,
+            chunk_frames: self.chunk_frames,
+            pcm: Vec::new(),
+            pcm_start: 0,
+            total_samples: 0,
+            next_frame: 0,
+        }
+    }
+
     /// Embed mel frames `[next_frame, f_end)`, in slices of one chunk.
     fn embed_until(
         &mut self,

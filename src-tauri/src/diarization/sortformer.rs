@@ -299,6 +299,22 @@ impl ChunkLoop {
         self.frames_written
     }
 
+    /// The cache rows the next chunk will be prepended with (the speaker slots
+    /// learned so far).
+    pub fn cached_rows(&self) -> Vec<Row> {
+        self.cache.cached_rows()
+    }
+
+    /// A fresh loop for the audio after a wall-clock gap (Réunion): no row is
+    /// emitted for the gap, but the speaker cache is kept, so the slots (the
+    /// speaker letters) survive. The rows of the audio heard so far must have
+    /// been pushed already (`SortformerStream::finish` settles them).
+    pub fn after_gap(&self) -> Self {
+        let mut fresh = Self::new(self.config.clone(), self.cache.silence.clone());
+        fresh.cache = self.cache.clone();
+        fresh
+    }
+
     pub fn chunks_done(&self) -> usize {
         self.chunks_done
     }

@@ -142,6 +142,32 @@ fn chunk_loop_truncates_to_the_clip_when_the_last_embed_is_padding() {
     assert!(max_diff(&got, &fx.probs) < 1e-6);
 }
 
+// A wall-clock gap (Réunion): the loop restarts, no row is emitted for the
+// gap, and the speaker cache survives so the slots keep their identity.
+#[test]
+fn a_gap_restarts_the_loop_but_keeps_the_speaker_cache() {
+    let fx = cache_fixture();
+    let hidden = fx.config.hidden_size;
+    let mut chunks = ChunkLoop::new(fx.config.clone(), fx.silence.clone());
+    let mut step = FakeStep { hidden };
+    // hear the first half of the embeds so the cache learns slots
+    let half = fx.num_embeds / 2;
+    for rows in fx.embeds[..half * hidden].chunks(7 * hidden) {
+        chunks.push_embed_rows(rows.chunks_exact(hidden).map(<[f64]>::to_vec));
+        chunks.run(&mut step, None).expect("step");
+    }
+    assert!(chunks.frames_written() > 0);
+    assert!(!chunks.cached_rows().is_empty());
+    let fresh = chunks.after_gap();
+    assert_eq!(fresh.frames_written(), 0, "the gap itself emits no rows");
+    assert_eq!(fresh.chunks_done(), 0);
+    assert_eq!(
+        fresh.cached_rows(),
+        chunks.cached_rows(),
+        "the speaker cache (the slots) survives the gap"
+    );
+}
+
 fn read_wav(path: &Path) -> Vec<f32> {
     let mut reader = hound::WavReader::open(path).expect("wav");
     assert_eq!(reader.spec().sample_rate, 16000);
