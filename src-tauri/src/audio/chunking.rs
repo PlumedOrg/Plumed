@@ -77,6 +77,10 @@ pub enum ChunkJob {
         samples: Vec<f32>,
         sample_rate: u32,
         overlap_prefix: usize,
+        /// The cut that ended this chunk was clean (silence or end of stream):
+        /// the next chunk repeats nothing, so this chunk's last words cannot be
+        /// replaced and can be released at once (meeting `MeetingCore`).
+        tail_final: bool,
     },
     Finalize,
 }
@@ -212,6 +216,7 @@ fn spawn_worker(
                     samples,
                     sample_rate,
                     overlap_prefix,
+                    ..
                 } => {
                     debug_assert_eq!(seq, expected_seq, "chunk seq must be monotonic");
                     expected_seq = expected_seq.saturating_add(1);
@@ -526,7 +531,7 @@ impl Chunker {
             samples.len(),
             self.seq
         );
-        self.emit(samples, self.overlap_prefix);
+        self.emit(samples, self.overlap_prefix, true);
         self.overlap_prefix = 0;
         self.reset_silence_state();
     }
@@ -542,7 +547,7 @@ impl Chunker {
             self.seq
         );
         let prefix = self.overlap_prefix;
-        self.emit(samples, prefix);
+        self.emit(samples, prefix, false);
         // The retained tail becomes both the next chunk's head and its overlap.
         self.overlap_prefix = tail.len();
         self.samples = tail;
@@ -553,16 +558,17 @@ impl Chunker {
         if !self.samples.is_empty() {
             let samples = std::mem::take(&mut self.samples);
             let prefix = self.overlap_prefix;
-            self.emit(samples, prefix);
+            self.emit(samples, prefix, true);
         }
     }
 
-    fn emit(&mut self, samples: Vec<f32>, overlap_prefix: usize) {
+    fn emit(&mut self, samples: Vec<f32>, overlap_prefix: usize, tail_final: bool) {
         let job = ChunkJob::Audio {
             seq: self.seq,
             samples,
             sample_rate: self.sample_rate,
             overlap_prefix,
+            tail_final,
         };
         if let Err(e) = self.tx.send(job) {
             error!("Chunking: failed to push chunk (seq {}): {}", self.seq, e);

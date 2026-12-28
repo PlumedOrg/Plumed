@@ -182,6 +182,7 @@ impl Meeting {
         samples: Vec<f32>,
         sample_rate: u32,
         overlap_prefix: usize,
+        tail_final: bool,
     ) -> Result<()> {
         let audio = if sample_rate as usize == SAMPLE_RATE {
             samples
@@ -210,6 +211,7 @@ impl Meeting {
             chunk_start,
             self.processed_secs(),
             overlap as f64 / SAMPLE_RATE as f64,
+            tail_final,
         );
         Ok(())
     }
@@ -274,13 +276,16 @@ pub fn spawn(
                 samples,
                 sample_rate,
                 overlap_prefix,
+                tail_final,
                 ..
             } = job
             else {
                 break;
             };
             let mut meeting = meeting.lock();
-            if let Err(e) = meeting.add_chunk(&app, samples, sample_rate, overlap_prefix) {
+            if let Err(e) =
+                meeting.add_chunk(&app, samples, sample_rate, overlap_prefix, tail_final)
+            {
                 error!("Meeting chunk failed: {e:#}");
             }
             meeting.emit_released(&app);

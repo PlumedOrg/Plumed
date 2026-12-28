@@ -6,9 +6,10 @@ use super::transcript::{Line, Transcript};
 use super::voices::{Match, Target};
 use super::words::TimedWord;
 
-/// How long the end of each chunk is held back: a forced cut repeats this much
-/// audio at the head of the next chunk (see `audio::chunking`), whose words
-/// replace the held ones.
+/// How long the end of a chunk is held back when its cut may be repeated: a
+/// forced cut repeats this much audio at the head of the next chunk (see
+/// `audio::chunking`), whose words replace the held ones. A clean cut
+/// (`tail_final`) holds nothing.
 const HOLD_SECS: f64 = 1.0;
 
 pub struct MeetingCore {
@@ -55,19 +56,26 @@ impl MeetingCore {
     /// Adds the words of the chunk `[chunk_start, chunk_end)`, whose first
     /// `overlap_secs` repeat the end of the previous chunk. The two chunks
     /// split the overlap in its middle, so a word cut by the boundary of one
-    /// is taken whole from the other.
+    /// is taken whole from the other. `tail_final` marks a clean cut (silence
+    /// or end of stream): nothing repeats this chunk's end, so its held last
+    /// second is released at once instead of waiting for the next chunk.
     pub fn add_chunk(
         &mut self,
         words: Vec<TimedWord>,
         chunk_start: f64,
         chunk_end: f64,
         overlap_secs: f64,
+        tail_final: bool,
     ) {
         let boundary = chunk_start + overlap_secs / 2.0;
         self.pending.retain(|w| w.start < boundary);
         self.pending
             .extend(words.into_iter().filter(|w| w.start >= boundary));
-        self.stable_until = chunk_end - HOLD_SECS;
+        self.stable_until = if tail_final {
+            chunk_end
+        } else {
+            chunk_end - HOLD_SECS
+        };
         self.finished = false;
     }
 
@@ -209,6 +217,7 @@ mod tests {
             0.0,
             10.0,
             0.0,
+            false,
         );
         assert!(core.release().is_empty()); // no speakers known yet
         core.add_speaker_probs(0, &rows(0, 2.0));
@@ -222,7 +231,13 @@ mod tests {
     #[test]
     fn a_word_in_silence_goes_to_the_previous_speaker() {
         let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
-        core.add_chunk(vec![word(1.5, "Paul"), word(2.5, "hum")], 0.0, 10.0, 0.0);
+        core.add_chunk(
+            vec![word(1.5, "Paul"), word(2.5, "hum")],
+            0.0,
+            10.0,
+            0.0,
+            false,
+        );
         let mut probs = rows(1, 2.0);
         probs.extend(vec![0.0; 20 * 2]); // 2 s of silence
         core.add_speaker_probs(0, &probs);
@@ -235,10 +250,32 @@ mod tests {
     fn the_end_of_a_chunk_waits_for_the_next_one_or_the_finish() {
         let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
         core.add_speaker_probs(0, &rows(0, 30.0));
-        core.add_chunk(vec![word(1.0, "un"), word(9.5, "deux")], 0.0, 10.0, 0.0);
+        core.add_chunk(
+            vec![word(1.0, "un"), word(9.5, "deux")],
+            0.0,
+            10.0,
+            0.0,
+            false,
+        );
         core.release();
         assert_eq!(texts(&core), vec![(0, "un")]);
         core.finish();
+        core.release();
+        assert_eq!(texts(&core), vec![(0, "un deux")]);
+    }
+
+    #[test]
+    fn a_clean_cut_releases_its_tail_without_waiting_for_the_next_chunk() {
+        let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
+        core.add_speaker_probs(0, &rows(0, 30.0));
+        // silence cut: the next chunk repeats nothing, the tail is final
+        core.add_chunk(
+            vec![word(1.0, "un"), word(9.5, "deux")],
+            0.0,
+            10.0,
+            0.0,
+            true,
+        );
         core.release();
         assert_eq!(texts(&core), vec![(0, "un deux")]);
     }
@@ -253,12 +290,14 @@ mod tests {
             0.0,
             10.0,
             0.0,
+            false,
         );
         core.add_chunk(
             vec![word(9.2, "pareil"), word(9.8, "coupé"), word(11.0, "après")],
             9.0,
             20.0,
             1.0,
+            false,
         );
         core.finish();
         core.release();
@@ -280,6 +319,7 @@ mod tests {
             100.0,
             110.0,
             0.0,
+            false,
         );
         core.add_speaker_probs(1000, &rows(0, 2.0));
         core.add_speaker_probs(1020, &rows(1, 0.5));
@@ -306,6 +346,7 @@ mod tests {
             0.0,
             10.0,
             0.0,
+            false,
         );
         let mut probs = [0.9f32, 0.0, 0.0].repeat(20);
         probs.extend([0.0f32, 0.9, 0.0].repeat(20));
@@ -325,7 +366,7 @@ mod tests {
         assert!(!core.take_relabeled());
         assert_eq!(texts(&core), vec![(0, "Un."), (1, "Deux."), (0, "Trois.")]);
 
-        core.add_chunk(vec![word(6.5, "Quatre.")], 6.0, 16.0, 0.0);
+        core.add_chunk(vec![word(6.5, "Quatre.")], 6.0, 16.0, 0.0, false);
         core.add_speaker_probs(60, &[0.0f32, 0.0, 0.9].repeat(20));
         core.finish();
         core.release();
@@ -345,7 +386,13 @@ mod tests {
         assert_eq!(core.link(same(1, 2)), None);
         assert_eq!(core.link(same(0, 2)), None);
         assert!(!core.take_relabeled());
-        core.add_chunk(vec![word(0.5, "Un."), word(2.5, "Deux.")], 0.0, 10.0, 0.0);
+        core.add_chunk(
+            vec![word(0.5, "Un."), word(2.5, "Deux.")],
+            0.0,
+            10.0,
+            0.0,
+            false,
+        );
         let mut probs = [0.0f32, 0.9, 0.0].repeat(20);
         probs.extend([0.9f32, 0.0, 0.0].repeat(20));
         core.add_speaker_probs(0, &probs);
