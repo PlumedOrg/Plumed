@@ -14,11 +14,13 @@ import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
 import { allowedSources } from '@/features/admin-policy/admin-policy.helpers';
 import { useDictationRecording } from './use-dictation-recording';
 import { useHasMicrophone } from '@/components/hooks/use-has-microphone';
-import { NoMicrophoneNote } from '@/components/no-microphone-note';
 
 type HomeSource = 'mic' | 'phone' | 'file';
 
-const RecordButton = ({ disabled }: { disabled: boolean }) => {
+// Plumed fork (written with Mistral Vibe): the button stays clickable without
+// a microphone; the attempt reaches the backend, which shows the window and
+// emits no-microphone for the advice toast (useNoMicrophoneMessage).
+const RecordButton = () => {
     const { t } = useTranslation();
     const recording = useDictationRecording();
     const { isProcessing } = useProcessingState(0);
@@ -50,7 +52,6 @@ const RecordButton = ({ disabled }: { disabled: boolean }) => {
         <Page.PrimaryButton
             className={SOURCE_BUTTON}
             onClick={() => void invoke('toggle_dictation_from_app')}
-            disabled={disabled}
             aria-label={label}
             title={label}
             data-testid="home-record"
@@ -140,7 +141,7 @@ export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
         <div className="rounded-md border border-border bg-background p-4 space-y-4" data-testid="home-input">
             <SourceSelector options={options} value={source} onChange={choose} testIdPrefix="home-source" />
             <div className="flex flex-col items-center gap-2">
-                {source === 'mic' && <RecordButton disabled={!hasMicrophone} />}
+                {source === 'mic' && <RecordButton />}
                 {source === 'phone' && (
                     <Page.PrimaryButton
                         className={SOURCE_BUTTON}
@@ -152,7 +153,6 @@ export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
                     </Page.PrimaryButton>
                 )}
                 {source === 'file' && <FileButton />}
-                {source === 'mic' && !hasMicrophone && <NoMicrophoneNote />}
                 <Typography.Paragraph className="text-xs text-muted-foreground text-center">
                     {source === 'mic' &&
                         hasMicrophone &&

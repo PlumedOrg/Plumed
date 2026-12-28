@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FileAudio, Mic, MonitorSpeaker, RadioTower, Smartphone, Square, Trash2 } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { Page } from '@/components/page';
 import { SOURCE_BUTTON, SourceOption, SourceSelector } from '@/components/source-selector';
 import { Typography } from '@/components/typography';
@@ -11,7 +12,7 @@ import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
 import { allowedSources } from '@/features/admin-policy/admin-policy.helpers';
 import { useHasMicrophone } from '@/components/hooks/use-has-microphone';
-import { NoMicrophoneNote } from '@/components/no-microphone-note';
+import { useNoMicrophoneMessage } from '@/components/hooks/use-no-microphone-message';
 
 // Plumed fork (written with Claude Code): source, start / stop, progress and
 // "new meeting" of the Réunion page. Starting again continues the meeting.
@@ -43,6 +44,9 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
     const busy = running || starting;
     const missingMicrophone = !hasMicrophone && (source === 'mic' || source === 'system');
     const hasMeeting = lines.length > 0 || processedSecs > 0;
+    // Plumed fork (written with Mistral Vibe): the advice shown on a start
+    // attempt without a microphone, instead of a raw start error.
+    const noMicrophoneMessage = useNoMicrophoneMessage();
 
     const fileShare =
         file?.duration != null && file.duration > 0 ? Math.min(1, (processedSecs - file.base) / file.duration) : null;
@@ -74,7 +78,6 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
                 disabled={busy}
                 testIdPrefix="meeting-source"
             />
-            {missingMicrophone && <NoMicrophoneNote />}
             {source === 'system' && (
                 <Typography.Paragraph className="text-xs text-muted-foreground">
                     {t(
@@ -95,8 +98,14 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
                 ) : (
                     <Page.PrimaryButton
                         className={SOURCE_BUTTON}
-                        onClick={() => void meeting.start(source)}
-                        disabled={busy || missingMicrophone}
+                        onClick={() => {
+                            if (missingMicrophone) {
+                                toast.error(noMicrophoneMessage, { autoClose: 8000 });
+                                return;
+                            }
+                            void meeting.start(source);
+                        }}
+                        disabled={busy}
                         data-testid="meeting-start"
                     >
                         {source === 'file' ? <FileAudio /> : <Mic />}
