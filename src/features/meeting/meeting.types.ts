@@ -36,12 +36,20 @@ export type MeetingSource = 'mic' | 'system' | 'phone' | 'file';
 
 /**
  * When a recording started: the meeting audio from `audioSecs` on was said
- * from `wallMs` (Unix ms) on. `null` for a file or PhoneMic, whose audio has
- * no known clock time (PhoneMic only sends the recordings, with gaps between them).
+ * from `wallMs` (Unix ms) on. `null` for a file, whose audio has no known
+ * clock time. The live sources (microphone, PhoneMic) get their anchors from
+ * the backend's `meeting-anchor` events: it inserts the real time between
+ * recordings in the timeline.
  */
 export interface ClockAnchor {
     audioSecs: number;
     wallMs: number | null;
+}
+
+/** `meeting-anchor` event: the clock time of a meeting timeline position. */
+export interface WallAnchor {
+    audio_secs: number;
+    wall_ms: number;
 }
 
 export interface TimestampOptions {

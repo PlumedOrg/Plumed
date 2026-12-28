@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import { useTranslation } from '@/i18n';
 import { pickAudioFile } from '@/utils/pick-audio-file';
 import { setMeetingRunning, useMeetingRunning } from './use-meeting-running';
-import { ClockAnchor, IndexedLine, MeetingLine, MeetingSnapshot, MeetingSource } from '../meeting.types';
+import { ClockAnchor, IndexedLine, MeetingLine, MeetingSnapshot, MeetingSource, WallAnchor } from '../meeting.types';
 
 const FAILED = Symbol('failed');
 
@@ -69,6 +69,11 @@ export const useMeeting = () => {
             // voices were merged: past lines changed and joined
             listen<MeetingLine[]>('meeting-lines-reset', (event) => setLines(event.payload)),
             listen<number>('meeting-progress', (event) => setProcessedSecs(event.payload)),
+            // the backend inserts the real time between recordings in the
+            // timeline and re-syncs the wall-clock timestamps here
+            listen<WallAnchor>('meeting-anchor', (event) =>
+                addAnchor({ audioSecs: event.payload.audio_secs, wallMs: event.payload.wall_ms })
+            ),
             listen('meeting-idle', () => setStopping(false)),
             // Plumed: the backend forgot the transcript, idle for an hour (`retention.rs`)
             listen('meeting-forgotten', forgetLocally),
@@ -95,13 +100,13 @@ export const useMeeting = () => {
     const start = async (source: MeetingSource) => {
         if (source !== 'file') {
             setFile(null);
-            const live = source !== 'phone';
-            const anchor = { audioSecs: processedSecs, wallMs: live ? Date.now() : null };
-            const started = live
-                ? await run('meeting_start_mic', { systemAudio: source === 'system' })
-                : await run('meeting_start_phone');
-            if (started !== FAILED) {
-                addAnchor(anchor);
+            // no click-time anchor here: the backend emits `meeting-anchor`
+            // with the exact clock time (it inserts the real time between
+            // recordings in the timeline, which a click anchor would count twice)
+            if (source === 'phone') {
+                await run('meeting_start_phone');
+            } else {
+                await run('meeting_start_mic', { systemAudio: source === 'system' });
             }
             return;
         }

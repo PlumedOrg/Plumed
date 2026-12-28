@@ -38,6 +38,21 @@ describe('lineTimestamp', () => {
     it('falls back to the time since the start, shifted by the offset', () => {
         expect(lineTimestamp(65, options({ offsetSecs: 10 }))).toBe('00:01:15');
     });
+
+    it('maps the real time across a gap between recordings', () => {
+        // microphone 14:00:00-14:00:10 (10 s of timeline), a 30 s pause the
+        // backend inserted (timeline 10-40 s), then a recording from 14:00:40
+        const first = new Date(2026, 10, 29, 14, 0, 0).getTime();
+        const second = new Date(2026, 10, 29, 14, 0, 40).getTime();
+        const anchors = [
+            { audioSecs: 0, wallMs: first },
+            { audioSecs: 40, wallMs: second },
+        ];
+        // 5 s into the second recording: timeline 45 s, wall 14:00:45
+        expect(lineTimestamp(45, options({ anchors }))).toBe('14:00:45');
+        // still in the first recording
+        expect(lineTimestamp(5, options({ anchors }))).toBe('14:00:05');
+    });
 });
 
 describe('speakers', () => {
