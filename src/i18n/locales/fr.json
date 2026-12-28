@@ -394,7 +394,7 @@
     "The dictionary has been improved. Your words now enrich the recognition model directly during transcription, instead of being corrected in post-processing.": "Le dictionnaire personnel a été amélioré. Vos mots enrichissent maintenant directement le modèle de reconnaissance pendant la transcription, au lieu d'être corrigés en post-traitement.",
     "PhoneMic": "PhoneMic",
     "Dictate from your phone, even on a different network, through an encrypted relay.": "Dictez depuis votre téléphone, même sur un autre réseau, via un relais chiffré.",
-    "Enable PhoneMic": "Activer PhoneMic",
+    "OK": "OK",
     "Failed to save the PhoneMic setting": "Impossible d'enregistrer le réglage de PhoneMic",
     "A phone scanned the QR code. Connect it?": "Un téléphone a scanné le QR code. Le connecter ?",
     "Connect": "Connecter",

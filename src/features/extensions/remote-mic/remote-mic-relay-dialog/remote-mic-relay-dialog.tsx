@@ -134,7 +134,7 @@ export const RemoteMicRelayDialog = ({ open, onCancel, onConfirmed }: RemoteMicR
                         disabled={custom && customUrl.trim() === ''}
                         data-testid="remote-mic-relay-confirm"
                     >
-                        {t('Enable PhoneMic')}
+                        {t('OK')}
                     </Page.PrimaryButton>
                 </DialogFooter>
             </DialogContent>

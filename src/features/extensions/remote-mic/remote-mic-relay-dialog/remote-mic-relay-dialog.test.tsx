@@ -47,3 +47,10 @@ describe('RemoteMicRelayDialog HDS warning', () => {
         expect(screen.queryByTestId('remote-mic-relay-hds-warning')).toBeNull();
     });
 });
+
+describe('RemoteMicRelayDialog confirm button', () => {
+    it('confirms with a simple OK button', () => {
+        renderDialog();
+        expect(screen.getByTestId('remote-mic-relay-confirm').textContent).toBe('OK');
+    });
+});
