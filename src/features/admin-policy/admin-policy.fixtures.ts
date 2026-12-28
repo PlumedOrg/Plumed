@@ -32,3 +32,6 @@ export const OPEN_POLICY: AdminPolicy = {
     icon: null,
     primary_color: null,
 };
+
+/** The open policy with a PhoneMic relay imposed (or none), for tests. */
+export const policyWithRelay = (relay: string | null): AdminPolicy => ({ ...OPEN_POLICY, phone_mic_relay: relay });

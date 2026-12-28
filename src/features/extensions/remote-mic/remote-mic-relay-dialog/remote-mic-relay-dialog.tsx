@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ExternalLink } from '@/components/external-link';
 import { Input } from '@/components/input';
 import { Page } from '@/components/page';
+import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
 import { HDS_INFO_URL, PLUMED_RELAY_URL } from '@/utils/plumed-links';
 
 interface RemoteMicRelayDialogProps {
@@ -52,6 +53,9 @@ export const RemoteMicRelayDialog = ({ open, onCancel, onConfirmed }: RemoteMicR
     const { t } = useTranslation();
     const [custom, setCustom] = useState(false);
     const [customUrl, setCustomUrl] = useState('');
+    // Plumed fork (written with Mistral Vibe): no HDS warning when the
+    // administrator's policy imposes the relay, whose HDS status is unknown.
+    const imposed = useAdminPolicy()?.phone_mic_relay != null;
 
     const confirm = async () => {
         const url = custom ? customUrl.trim() : PLUMED_RELAY_URL;
@@ -110,14 +114,16 @@ export const RemoteMicRelayDialog = ({ open, onCancel, onConfirmed }: RemoteMicR
                         )}
                     </span>
                 </div>
-                <WarningNote>
-                    <span>
-                        {t(
-                            'The relay is not an HDS server (certified health data host). PhoneMic is an experimental feature: avoid sending sensitive content through it.'
-                        )}{' '}
-                        <ExternalLink href={HDS_INFO_URL}>{t('What is HDS?')}</ExternalLink>
-                    </span>
-                </WarningNote>
+                {!imposed && (
+                    <WarningNote data-testid="remote-mic-relay-hds-warning">
+                        <span>
+                            {t(
+                                'The default relay is not HDS (certified health data host). PhoneMic is an experimental feature: avoid sending sensitive content through it.'
+                            )}{' '}
+                            <ExternalLink href={HDS_INFO_URL}>{t('What is HDS?')}</ExternalLink>
+                        </span>
+                    </WarningNote>
+                )}
 
                 <DialogFooter>
                     <Page.SecondaryButton onClick={onCancel} data-testid="remote-mic-relay-cancel">

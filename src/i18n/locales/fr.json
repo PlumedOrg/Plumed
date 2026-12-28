@@ -418,7 +418,7 @@
     "Plumed relay ({{host}})": "Relais Plumed ({{host}})",
     "Another relay, for example your institution’s own server": "Un autre relais, par exemple le serveur de votre établissement",
     "The audio is encrypted on the phone: the relay forwards data it cannot read, only Plumed on this computer can decrypt it.": "L'audio est chiffré sur le téléphone : le relais transmet des données qu'il ne peut pas lire, seul Plumed sur cet ordinateur peut les déchiffrer.",
-    "The relay is not an HDS server (certified health data host). PhoneMic is an experimental feature: avoid sending sensitive content through it.": "Le relais n'est pas un serveur HDS (hébergeur de données de santé certifié). PhoneMic est une fonctionnalité expérimentale : évitez d'y faire passer des contenus sensibles.",
+    "The default relay is not HDS (certified health data host). PhoneMic is an experimental feature: avoid sending sensitive content through it.": "Le relais par défaut n'est pas HDS (hébergeur de données de santé certifié). PhoneMic est une fonctionnalité expérimentale : évitez d'y faire passer des contenus sensibles.",
     "What is HDS?": "Qu'est-ce que HDS ?",
     "Failed to build the usage statistics preview": "Impossible de préparer l'aperçu des statistiques d'utilisation",
     "Collected": "Collecté",

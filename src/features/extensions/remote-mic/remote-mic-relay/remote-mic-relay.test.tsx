@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { AdminPolicy } from '@/features/admin-policy/admin-policy.helpers';
 import { RemoteMicRelay } from './remote-mic-relay';
-import { OPEN_POLICY } from '@/features/admin-policy/admin-policy.fixtures';
+import { policyWithRelay } from '@/features/admin-policy/admin-policy.fixtures';
 
 const state = { policy: null as AdminPolicy | null };
 
@@ -15,8 +15,6 @@ vi.mock('@/features/admin-policy/hooks/use-admin-policy', () => ({
 vi.mock('@/i18n', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
-
-const policy = (relay: string | null): AdminPolicy => ({ ...OPEN_POLICY, phone_mic_relay: relay });
 
 const renderRelay = () =>
     render(
@@ -43,14 +41,14 @@ describe('RemoteMicRelay administrator policy', () => {
     });
 
     it('offers to change the relay when the policy imposes none', () => {
-        state.policy = policy(null);
+        state.policy = policyWithRelay(null);
         renderRelay();
         expect(screen.getByText('Change')).toBeTruthy();
         expect(screen.queryByTestId('admin-locked')).toBeNull();
     });
 
     it('hides the change button and says who set an imposed relay', () => {
-        state.policy = policy('https://relay.example');
+        state.policy = policyWithRelay('https://relay.example');
         renderRelay();
         expect(screen.queryByText('Change')).toBeNull();
         expect(screen.getByTestId('admin-locked')).toBeTruthy();
