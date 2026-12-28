@@ -21,10 +21,19 @@ const STOPPED: RemoteMicSnapshot = {
 export const useRemoteMic = () => {
     const { t } = useTranslation();
     const [snapshot, setSnapshot] = useState<RemoteMicSnapshot>(STOPPED);
+    // Plumed fork (written with Mistral Vibe): false until the first real
+    // state is known, so the popup never decides on the placeholder above.
+    const [loaded, setLoaded] = useState(false);
 
     useEffect(() => {
-        invoke<RemoteMicSnapshot>('get_remote_mic_state').then(setSnapshot);
-        const unlisten = listen<RemoteMicSnapshot>('remote-mic-state', (event) => setSnapshot(event.payload));
+        invoke<RemoteMicSnapshot>('get_remote_mic_state').then((state) => {
+            setSnapshot(state);
+            setLoaded(true);
+        });
+        const unlisten = listen<RemoteMicSnapshot>('remote-mic-state', (event) => {
+            setSnapshot(event.payload);
+            setLoaded(true);
+        });
         return () => {
             unlisten.then((fn) => fn());
         };
@@ -40,6 +49,7 @@ export const useRemoteMic = () => {
 
     return {
         snapshot,
+        loaded,
         start,
         stop: () => invoke('remote_mic_stop'),
         confirm: (fingerprint: string, accepted: boolean) => invoke('remote_mic_confirm', { fingerprint, accepted }),

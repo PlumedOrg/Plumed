@@ -16,16 +16,19 @@ export const usePhoneMicChoice = () => {
         if (settings.enabled) {
             setSessionOpen(true);
         } else if (imposedRelay != null) {
-            relayConfirmed(imposedRelay);
+            void relayConfirmed(imposedRelay);
         } else {
             setChoosingRelay(true);
         }
     };
 
-    const relayConfirmed = (origin: string) => {
+    // Plumed fork (written with Mistral Vibe): the enabled setting is saved
+    // before the popup opens, so the popup's automatic start never races the
+    // save (remote_mic_start refuses while PhoneMic is still disabled).
+    const relayConfirmed = async (origin: string) => {
         setChoosingRelay(false);
         settings.applySavedUrl(origin);
-        void settings.setEnabled(true);
+        await settings.setEnabled(true);
         setSessionOpen(true);
     };
 

@@ -20,7 +20,9 @@ pub fn set_remote_mic_enabled(
     crate::settings::save_settings(&app, &s)
 }
 
-/// Opens a room on the relay and shows its QR code. Only on an explicit click.
+/// Opens a room on the relay and shows its QR code. Only from an explicit
+/// click: the popup's connect button, or the popup opening on a stopped
+/// session (the popup itself is always clicked open).
 #[command]
 pub fn remote_mic_start(app: AppHandle, state: State<'_, RemoteMicState>) -> Result<(), String> {
     let s = crate::settings::load_settings(&app);

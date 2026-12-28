@@ -1,6 +1,7 @@
 import { FlaskConical, RadioTower } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog';
 import { useTranslation } from '@/i18n';
+import { useAutoConnect } from '../hooks/use-auto-connect';
 import { useRemoteMic } from '../hooks/use-remote-mic';
 import { useRemoteMicRelays } from '../hooks/use-remote-mic-relays';
 import { PhoneMicChoice } from '../hooks/use-phone-mic-choice';
@@ -8,10 +9,12 @@ import { RemoteMicRelayDialog } from '../remote-mic-relay-dialog/remote-mic-rela
 import { RemoteMicSession } from '../remote-mic-session/remote-mic-session';
 import { RemoteMicRelay } from '../remote-mic-relay/remote-mic-relay';
 
-/** Mounted only while the popup is open, so it follows the session only then. */
+/** Mounted only while the popup is open, so it follows the session only then;
+ * each open re-evaluates the automatic start (useAutoConnect). */
 const SessionContent = ({ choice }: { choice: PhoneMicChoice }) => {
     const session = useRemoteMic();
     const relays = useRemoteMicRelays(choice.settings.savedUrl);
+    useAutoConnect(session);
     return (
         <>
             <RemoteMicSession
