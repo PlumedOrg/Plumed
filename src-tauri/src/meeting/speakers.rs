@@ -45,8 +45,19 @@ impl SpeakerTrack {
         self.probs.extend_from_slice(&rows[skip..]);
     }
 
-    fn frames_end(&self) -> usize {
+    /// Absolute frame up to which rows were received.
+    pub fn frames_end(&self) -> usize {
         self.first_frame + self.probs.len() / self.num_speakers
+    }
+
+    /// Extends the rows with silence up to absolute frame `frame`: a
+    /// wall-clock gap where no audio was captured (Réunion). The next real
+    /// rows land at `frame`, where `push_at` would otherwise see a gap in
+    /// the rows.
+    pub fn fill_silence_to(&mut self, frame: usize) {
+        let missing = frame.saturating_sub(self.frames_end()) * self.num_speakers;
+        let new_len = self.probs.len() + missing;
+        self.probs.resize(new_len, 0.0);
     }
 
     /// Time up to which the speakers are known.
@@ -136,5 +147,18 @@ mod tests {
         track.push_at(20, &[0.9, 0.0].repeat(15));
         assert!((track.covered_secs() - 3.5).abs() < 1e-9);
         assert_eq!(track.speaker_of(2.6, 3.4), Some(0));
+    }
+
+    #[test]
+    fn a_wall_clock_gap_is_filled_with_silence_and_the_next_rows_land_at_their_frame() {
+        let mut track = SpeakerTrack::new(2, 0.1);
+        track.push_at(0, &[0.9, 0.05].repeat(10)); // 1 s of speaker 0
+        track.fill_silence_to(30); // a 2 s gap, up to 3 s
+        assert!((track.covered_secs() - 3.0).abs() < 1e-9);
+        assert_eq!(track.speaker_of(1.2, 1.8), None, "the gap is silence");
+        // the next rows land at their absolute frame (no gap in the rows)
+        track.push_at(30, &[0.1, 0.8].repeat(10));
+        assert_eq!(track.speaker_of(3.2, 3.8), Some(1));
+        assert!((track.covered_secs() - 4.0).abs() < 1e-9);
     }
 }

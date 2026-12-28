@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
 /// A file or PhoneMic source is read at most this far ahead of the
@@ -28,6 +28,10 @@ const MAX_AHEAD_SECS: f64 = 180.0;
 const BLOCK_SECS: usize = 1;
 /// PhoneMic recordings are resampled to this rate (`finalize_buffer`).
 const PHONE_SAMPLE_RATE: u32 = 16000;
+/// Below this, the wall-clock gap between two recordings is not inserted in
+/// the timeline (invisible at the timestamp resolution) and the diarization
+/// stream goes on.
+const MIN_GAP_SECS: f64 = 1.0;
 
 #[derive(Default)]
 pub struct MeetingState {
@@ -35,6 +39,11 @@ pub struct MeetingState {
     recording: Mutex<Option<Recording>>,
     /// Set while PhoneMic is the source: its recordings go to the meeting.
     phone: Mutex<Option<Sender<Block>>>,
+    /// The wall instant up to which the timeline is synced (the last live
+    /// audio ended then); None when it is not wall-synced (a file, a fresh
+    /// or forgotten meeting). The next live recording measures its gap from
+    /// here.
+    synced_at: Mutex<Option<Instant>>,
 }
 
 /// Decoded audio for the feeder.
@@ -42,6 +51,9 @@ struct Block {
     samples: Vec<f32>,
     /// The last block of a recording: its tail is transcribed right away.
     ends_recording: bool,
+    /// The wall-clock gap before this block (PhoneMic), sent to the worker
+    /// first: it inserts the real time passed in the timeline.
+    gap: Option<ChunkJob>,
 }
 
 struct Recording {
@@ -72,8 +84,13 @@ impl MeetingState {
     pub fn start_mic(&self, app: &AppHandle, system_audio: bool) -> Result<()> {
         self.start(app, |tx, _, _| {
             let mut recorder =
-                AudioRecorder::open(app.clone(), None, Some(tx), false, system_audio)?;
+                AudioRecorder::open(app.clone(), None, Some(tx.clone()), false, system_audio)?;
             recorder.start(false, std::time::Instant::now())?;
+            // the real time since the last live audio ended goes into the
+            // timeline, measured once the capture has started
+            if let Some(job) = self.gap_job(true) {
+                let _ = tx.send(job);
+            }
             Ok(Some(recorder))
         })
     }
@@ -87,9 +104,12 @@ impl MeetingState {
         let blocks = crate::audio::helpers::mono_blocks(decoder, BLOCK_SECS).map(|samples| Block {
             samples,
             ends_recording: false,
+            gap: None,
         });
         self.start(app, move |tx, meeting, cancel| {
             spawn_feeder(tx, meeting, cancel, blocks, sample_rate);
+            // a file's audio has no clock time: the timeline is not wall-synced
+            *self.synced_at.lock() = None;
             Ok(None)
         })?;
         Ok(duration)
@@ -99,7 +119,18 @@ impl MeetingState {
     pub fn start_phone(&self, app: &AppHandle) -> Result<()> {
         self.start(app, |tx, meeting, cancel| {
             let (phone, blocks) = mpsc::channel();
-            spawn_feeder(tx, meeting, cancel, blocks.into_iter(), PHONE_SAMPLE_RATE);
+            spawn_feeder(
+                tx.clone(),
+                meeting,
+                cancel,
+                blocks.into_iter(),
+                PHONE_SAMPLE_RATE,
+            );
+            // sent before the phone sender is stored: no recording can
+            // overtake the gap
+            if let Some(job) = self.gap_job(true) {
+                let _ = tx.send(job);
+            }
             *self.phone.lock() = Some(phone);
             Ok(None)
         })
@@ -112,11 +143,46 @@ impl MeetingState {
     /// A PhoneMic recording (16 kHz) while the phone is the source.
     pub fn push_phone(&self, samples: Vec<f32>) {
         if let Some(phone) = self.phone.lock().as_ref() {
+            // The phone only sends finished recordings, with no timestamps:
+            // the real time since the previous one runs from the previous
+            // arrival (its end, roughly) to this recording's start (now
+            // minus its duration); a constant network latency cancels out.
+            let duration = Duration::from_secs_f64(samples.len() as f64 / PHONE_SAMPLE_RATE as f64);
+            let mut synced = self.synced_at.lock();
+            let now = Instant::now();
+            let start = now.checked_sub(duration).unwrap_or(now);
+            let secs = synced.map_or(0.0, |t| start.saturating_duration_since(t).as_secs_f64());
+            *synced = Some(now);
+            let gap = ChunkJob::Gap {
+                secs: if secs >= MIN_GAP_SECS { secs } else { 0.0 },
+                wall_ms: unix_ms() - duration.as_millis() as i64,
+            };
             let _ = phone.send(Block {
                 samples,
                 ends_recording: true,
+                gap: Some(gap),
             });
         }
+    }
+
+    /// The wall-clock gap since the last live audio ended, as a job for the
+    /// meeting worker: it inserts the real time passed in the timeline and
+    /// re-syncs the page's clock anchors. None for a file (its audio has no
+    /// clock time). Below `MIN_GAP_SECS` the gap is not inserted (invisible
+    /// at the timestamp resolution) and the diarization stream goes on.
+    fn gap_job(&self, live: bool) -> Option<ChunkJob> {
+        let mut synced = self.synced_at.lock();
+        if !live {
+            *synced = None;
+            return None;
+        }
+        let now = Instant::now();
+        let secs = synced.map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
+        *synced = Some(now);
+        Some(ChunkJob::Gap {
+            secs: if secs >= MIN_GAP_SECS { secs } else { 0.0 },
+            wall_ms: unix_ms(),
+        })
     }
 
     /// Opens a recording: loads the meeting on first use, waits for the
@@ -174,6 +240,10 @@ impl MeetingState {
         if let Some(recording) = recording.as_mut() {
             recording.cancel.store(true, Ordering::SeqCst);
             if let Some(mut recorder) = recording.recorder.take() {
+                // the microphone's audio ends now: the timeline is
+                // wall-synced up to here, and the next live recording
+                // measures its gap from here
+                *self.synced_at.lock() = Some(Instant::now());
                 if let Err(e) = recorder.stop(false) {
                     warn!("Meeting: stopping the microphone failed: {e:#}");
                 }
@@ -188,6 +258,7 @@ impl MeetingState {
             let _ = recording.worker.join();
         }
         *self.meeting.lock() = None;
+        *self.synced_at.lock() = None;
     }
 
     /// Forgets the meeting (stopped first) and its backup: the next
@@ -249,6 +320,7 @@ impl MeetingState {
             return;
         }
         if self.meeting.lock().take().is_some() {
+            *self.synced_at.lock() = None;
             let _ = app.emit(worker::FORGOTTEN_EVENT, ());
         }
     }
@@ -286,6 +358,13 @@ impl MeetingState {
             },
         }
     }
+}
+
+/// Unix milliseconds, for the page's wall-clock anchors.
+fn unix_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 /// Plumed fork (written with Claude Code): the computer does not fall asleep
@@ -336,6 +415,11 @@ fn spawn_feeder(
             }
             if cancel.load(Ordering::SeqCst) {
                 break;
+            }
+            // a PhoneMic block carries the wall-clock gap before it: the
+            // worker must insert it before this block's audio
+            if let Some(job) = block.gap {
+                let _ = tx.send(job);
             }
             chunker.push_ticked(&block.samples);
             fed += block.samples.len();

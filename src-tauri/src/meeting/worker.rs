@@ -42,6 +42,18 @@ pub const RUNNING_EVENT: &str = "meeting-running";
 pub const IDLE_EVENT: &str = "meeting-idle";
 /// Plumed fork: the idle transcript was forgotten after an hour (retention).
 pub const FORGOTTEN_EVENT: &str = "meeting-forgotten";
+/// The wall-clock time of a timeline position, for the page's timestamps:
+/// the backend inserts the real time between recordings in the timeline.
+pub const ANCHOR_EVENT: &str = "meeting-anchor";
+
+/// `meeting-anchor`: the clock time of a meeting timeline position.
+#[derive(Serialize, Clone)]
+pub struct WallAnchor {
+    /// Seconds on the meeting timeline.
+    pub audio_secs: f64,
+    /// Unix milliseconds that `audio_secs` corresponds to.
+    pub wall_ms: i64,
+}
 
 #[derive(Serialize, Clone)]
 pub struct IndexedLine {
@@ -135,16 +147,22 @@ impl Meeting {
         } else {
             self.stream.push(&mut self.model.runner, audio)?
         };
-        self.core.add_speaker_probs(frame, &rows);
+        self.push_rows(frame, &rows);
+        Ok(())
+    }
+
+    /// The speaker rows at absolute frame `frame`: the core's speakers, the
+    /// voice tracker, and the merges they trigger.
+    fn push_rows(&mut self, frame: usize, rows: &[f32]) {
+        self.core.add_speaker_probs(frame, rows);
         if let Some(voices) = self.voices.as_mut() {
-            for found in voices.add_rows(frame, &rows) {
+            for found in voices.add_rows(frame, rows) {
                 if let Some((from, into)) = self.core.link(found) {
                     info!("Meeting: speaker {from} has the voice of speaker {into}, merged");
                     voices.merged(from, into);
                 }
             }
         }
-        Ok(())
     }
 
     /// Transcribes one chunk and places its words on the meeting timeline.
@@ -223,6 +241,35 @@ impl Meeting {
         Ok(())
     }
 
+    /// Inserts `secs` of wall-clock time without audio (between two
+    /// recordings): the timeline jumps by the real time passed, the
+    /// diarization starts a fresh stream that keeps the speaker cache (the
+    /// slots survive), and the gap gets silence rows so the next rows land
+    /// at their absolute frame. The backup audio gets the silence too, so
+    /// it stays 1:1 with the timeline.
+    fn advance_gap(&mut self, secs: f64) -> Result<()> {
+        // settle the audio heard so far on the stream itself: the gap ends
+        // this stretch, and every pre-gap row must be out before the frames
+        // jump
+        let frame = self.frame_offset + self.stream.frames_written();
+        let rows = self.stream.finish(&mut self.model.runner)?;
+        self.push_rows(frame, &rows);
+        let settled_end = self.core.covered_frame();
+        self.stream = self.stream.after_gap();
+        let before = self.timeline;
+        let (timeline, frame) = after_gap_timeline(before, secs, settled_end);
+        self.timeline = timeline;
+        self.frame_offset = frame;
+        self.core.fill_silence_to(frame);
+        if let Some(voices) = self.voices.as_mut() {
+            voices.add_gap(self.timeline, frame);
+        }
+        if let Some(backup) = self.backup.as_mut() {
+            backup.add_silence(self.timeline - before);
+        }
+        Ok(())
+    }
+
     fn emit_released(&mut self, app: &AppHandle) {
         let changed = self.core.release();
         if self.core.take_relabeled() {
@@ -252,6 +299,21 @@ impl Meeting {
     }
 }
 
+/// The timeline (16 kHz samples) and absolute frame after a wall-clock gap:
+/// the timeline jumps by the gap, snapped to a frame boundary so rows and
+/// word times stay aligned (see `Meeting::open`), and never before the rows
+/// already received (`settled_end`).
+fn after_gap_timeline(timeline: usize, gap_secs: f64, settled_end: usize) -> (usize, usize) {
+    let gap_samples = (gap_secs * SAMPLE_RATE as f64).round() as usize;
+    let frame = (((timeline + gap_samples) as f64 / SAMPLE_RATE as f64 / FRAME_SEC).round()
+        as usize)
+        .max(settled_end);
+    (
+        (frame as f64 * FRAME_SEC * SAMPLE_RATE as f64).round() as usize,
+        frame,
+    )
+}
+
 /// The voice model, when downloaded and loadable.
 fn voice_model(app: &AppHandle) -> Option<VoiceModel> {
     let Some(dir) = crate::model::manager::auxiliary_dir(app, &VOICE) else {
@@ -272,23 +334,40 @@ pub fn spawn(
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
         for job in rx.iter() {
-            let ChunkJob::Audio {
-                samples,
-                sample_rate,
-                overlap_prefix,
-                tail_final,
-                ..
-            } = job
-            else {
-                break;
-            };
             let mut meeting = meeting.lock();
-            if let Err(e) =
-                meeting.add_chunk(&app, samples, sample_rate, overlap_prefix, tail_final)
-            {
-                error!("Meeting chunk failed: {e:#}");
+            match job {
+                ChunkJob::Audio {
+                    samples,
+                    sample_rate,
+                    overlap_prefix,
+                    tail_final,
+                    ..
+                } => {
+                    if let Err(e) =
+                        meeting.add_chunk(&app, samples, sample_rate, overlap_prefix, tail_final)
+                    {
+                        error!("Meeting chunk failed: {e:#}");
+                    }
+                    meeting.emit_released(&app);
+                }
+                ChunkJob::Gap { secs, wall_ms } => {
+                    if secs > 0.0 {
+                        if let Err(e) = meeting.advance_gap(secs) {
+                            error!("Meeting gap failed: {e:#}");
+                        }
+                    }
+                    // the page's wall-clock timestamps re-sync here
+                    let _ = app.emit(
+                        ANCHOR_EVENT,
+                        WallAnchor {
+                            audio_secs: meeting.processed_secs(),
+                            wall_ms,
+                        },
+                    );
+                    meeting.emit_released(&app);
+                }
+                ChunkJob::Finalize => break,
             }
-            meeting.emit_released(&app);
         }
         let mut meeting = meeting.lock();
         if let Err(e) = meeting.pause() {
@@ -299,4 +378,33 @@ pub fn spawn(
         crate::utils::memory::release_freed_memory();
         let _ = app.emit(IDLE_EVENT, ());
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gap_jumps_the_timeline_to_a_frame_boundary() {
+        // 10 s of audio, a 5 s gap: the timeline lands on 15 s, frame 1500
+        let (timeline, frame) = after_gap_timeline(10 * SAMPLE_RATE, 5.0, 0);
+        assert_eq!((timeline, frame), (15 * SAMPLE_RATE, 1500));
+    }
+
+    #[test]
+    fn a_gap_never_goes_back_before_the_rows_received() {
+        // the settled stream ends one padding row past the audio (frame 1001
+        // for 10 s): even a tiny gap starts the new stream after it
+        let (timeline, frame) = after_gap_timeline(10 * SAMPLE_RATE, 0.001, 1001);
+        assert_eq!(frame, 1001);
+        assert_eq!(timeline, 1001 * 160);
+    }
+
+    #[test]
+    fn a_gap_snaps_the_timeline_to_the_frame_grid() {
+        // 10.003 s of audio and a 5 s gap: 15.003 s is not on the 10 ms grid,
+        // the timeline snaps to the nearest frame (15.00 s, frame 1500)
+        let (timeline, frame) = after_gap_timeline(10 * SAMPLE_RATE + 48, 5.0, 0);
+        assert_eq!((timeline, frame), (15 * SAMPLE_RATE, 1500));
+    }
 }

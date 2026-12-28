@@ -101,6 +101,17 @@ impl MeetingCore {
         self.speakers.push_at(frame, rows);
     }
 
+    /// Silence rows up to absolute frame `frame`: a wall-clock gap where no
+    /// audio was captured (see `SpeakerTrack::fill_silence_to`).
+    pub fn fill_silence_to(&mut self, frame: usize) {
+        self.speakers.fill_silence_to(frame);
+    }
+
+    /// The absolute frame up to which the speakers are known.
+    pub fn covered_frame(&self) -> usize {
+        self.speakers.frames_end()
+    }
+
     /// The audio has ended (for now): no chunk will replace the held words.
     /// A later recording continues the meeting through `add_chunk`.
     pub fn finish(&mut self) {
@@ -247,6 +258,20 @@ mod tests {
         core.add_speaker_probs(20, &rows(1, 3.0));
         assert_eq!(core.release(), vec![1]);
         assert_eq!(texts(&core), vec![(0, "Bonjour."), (1, "Salut. Ça va ?")]);
+    }
+
+    #[test]
+    fn a_word_waiting_for_the_diarization_is_released_by_a_wall_clock_gap() {
+        let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
+        core.add_chunk(vec![word(8.0, "avant")], 0.0, 10.0, 0.0, true);
+        core.add_speaker_probs(0, &rows(0, 5.0)); // the diarization is only up to 5 s
+        assert!(core.release().is_empty(), "8 s is not covered yet");
+        // a 10 s wall-clock gap: silence rows up to 20 s (frame 200)
+        core.fill_silence_to(200);
+        assert_eq!(core.covered_frame(), 200);
+        assert_eq!(core.release(), vec![0]);
+        // no one is heard in the gap: the word goes to the previous speaker
+        assert_eq!(texts(&core), vec![(0, "avant")]);
     }
 
     #[test]

@@ -82,6 +82,15 @@ pub enum ChunkJob {
         /// replaced and can be released at once (meeting `MeetingCore`).
         tail_final: bool,
     },
+    /// Wall-clock time passed without audio between two recordings of a
+    /// meeting (Réunion only, never sent to a dictation): the meeting inserts
+    /// `secs` of real time in its timeline, and `wall_ms` (Unix milliseconds)
+    /// is the clock time of the timeline position right after the gap, emitted
+    /// as a `meeting-anchor` so the page's timestamps stay on the wall clock.
+    Gap {
+        secs: f64,
+        wall_ms: i64,
+    },
     Finalize,
 }
 
@@ -270,6 +279,10 @@ fn spawn_worker(
                             );
                         }
                     }
+                }
+                ChunkJob::Gap { .. } => {
+                    // Réunion only: a dictation never receives a wall-clock gap.
+                    debug_assert!(false, "no wall-clock gap in a dictation");
                 }
                 ChunkJob::Finalize => break,
             }
@@ -653,7 +666,7 @@ mod tests {
             .iter()
             .filter_map(|job| match job {
                 ChunkJob::Audio { samples, .. } => Some(samples.len()),
-                ChunkJob::Finalize => None,
+                ChunkJob::Gap { .. } | ChunkJob::Finalize => None,
             })
             .collect();
 

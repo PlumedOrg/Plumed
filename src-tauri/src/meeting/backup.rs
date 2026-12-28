@@ -393,6 +393,31 @@ impl Backup {
         }
     }
 
+    /// Wall-clock silence (a gap between recordings, Réunion), so the audio
+    /// stays 1:1 with the meeting timeline. Written in 1 s blocks: a long
+    /// gap must not sit in memory.
+    pub fn add_silence(&mut self, samples: usize) {
+        let Some(writer) = self.audio.as_mut() else {
+            return;
+        };
+        let block = vec![0i16; SAMPLE_RATE as usize];
+        let mut left = samples;
+        let written = loop {
+            if left == 0 {
+                break writer.flush();
+            }
+            let n = left.min(block.len());
+            if let Err(e) = block[..n].iter().try_for_each(|&s| writer.write_sample(s)) {
+                break Err(e);
+            }
+            left -= n;
+        };
+        if let Err(e) = written {
+            warn!("Meeting backup: silence not saved, stopping its backup: {e}");
+            self.audio = None;
+        }
+    }
+
     /// The transcript and how far the meeting went.
     pub fn save(&self, lines: &[Line], processed_secs: f64) {
         if self.parts.text {
@@ -659,6 +684,32 @@ mod tests {
         // audio turned on halfway: it does not start with the meeting
         backup.save(&lines, 10.0);
         assert_eq!(restored_in(&dir, lines, read_metadata(&dir)).audio, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_wall_clock_gap_is_written_as_silence() {
+        let dir = scratch("silence");
+        let mut backup = Backup::open_in(dir.clone(), ALL).unwrap();
+        backup.add_audio(&[0.5; 8000]);
+        backup.add_silence(2 * SAMPLE_RATE as usize + 100);
+        backup.add_audio(&[-0.5; 8000]);
+        let total = 8000 + 2 * SAMPLE_RATE as usize + 100 + 8000;
+        let lines = vec![line(0, 0.0, 0.5, "bonjour")];
+        backup.save(&lines, total as f64 / SAMPLE_RATE as f64);
+        drop(backup); // finalize the WAV header
+
+        let mut reader = WavReader::open(dir.join(AUDIO)).unwrap();
+        let samples: Vec<i16> = reader.samples::<i16>().map(Result::unwrap).collect();
+        assert_eq!(samples.len(), total);
+        assert!(samples[..8000].iter().all(|&s| s > 0));
+        assert!(samples[8000..total - 8000].iter().all(|&s| s == 0));
+        assert!(samples[total - 8000..].iter().all(|&s| s < 0));
+        // the audio stays 1:1 with the timeline: the whole meeting is there
+        assert_eq!(
+            restored_in(&dir, lines, read_metadata(&dir)).audio,
+            Some(dir.join(AUDIO))
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

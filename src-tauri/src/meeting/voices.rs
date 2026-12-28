@@ -105,6 +105,16 @@ impl<E: Embedder> VoiceTracker<E> {
         self.audio.extend_from_slice(samples);
     }
 
+    /// A wall-clock gap (Réunion): the audio buffer restarts at
+    /// `timeline_sample` (the gap's end, 16 kHz samples) and the rows at
+    /// `frame` on. The audio before the gap is covered by rows already (the
+    /// stream was settled), so the buffer is dropped.
+    pub fn add_gap(&mut self, timeline_sample: usize, frame: usize) {
+        self.audio.clear();
+        self.audio_start = timeline_sample;
+        self.next_frame = self.next_frame.max(frame);
+    }
+
     /// Speaker rows (`[frames][num_speakers]`) from `frame` on. Returns the
     /// slots that now sound like another slot or a known voice.
     pub fn add_rows(&mut self, frame: usize, rows: &[f32]) -> Vec<Match> {
@@ -304,6 +314,25 @@ mod tests {
         voices.add_rows(800, &rows(0, 2));
         assert_eq!(voices.slots[0].audio.len(), 5 * SAMPLE_RATE);
         assert_eq!(voices.embedder.calls, 1);
+    }
+
+    #[test]
+    fn a_wall_clock_gap_restarts_the_audio_mapping() {
+        let mut voices = tracker();
+        voices.add_audio(&level(0.1, 5));
+        voices.add_rows(0, &rows(0, 5)); // slot 0 speaks over the first 5 s
+        assert_eq!(voices.embedder.calls, 1);
+        // a 10 s gap: the next audio starts at sample 15 s, frame 1500
+        voices.add_gap(15 * SAMPLE_RATE, 1500);
+        voices.add_audio(&level(0.1, 5));
+        // slot 1 speaks over the post-gap audio: it sounds like slot 0
+        assert_eq!(
+            voices.add_rows(1500, &rows(1, 5)),
+            vec![Match {
+                slot: 1,
+                like: Target::Slot(0)
+            }]
+        );
     }
 
     #[test]
