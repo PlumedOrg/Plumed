@@ -10,7 +10,7 @@ import { formatDuration } from '../meeting.helpers';
 import { MeetingSource } from '../meeting.types';
 import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone-mic-choice';
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
-import { allowedSources } from '@/features/admin-policy/admin-policy.helpers';
+import { allowedSources, allowsPhoneMic } from '@/features/admin-policy/admin-policy.helpers';
 import { useHasMicrophone } from '@/components/hooks/use-has-microphone';
 import { useNoMicrophoneMessage } from '@/components/hooks/use-no-microphone-message';
 
@@ -37,8 +37,10 @@ export const MeetingControls = ({ meeting, phone }: { meeting: Meeting; phone: P
         policy
     );
     const [picked, setPicked] = useState<MeetingSource>('mic');
-    // PhoneMic chosen but its relay choice cancelled: back to the microphone
-    const source = picked === 'phone' && !phone.enabled && !phone.choosingRelay ? 'mic' : picked;
+    // PhoneMic chosen but its relay choice cancelled, or forbidden by the
+    // policy: back to the microphone, so no phone icon shows either.
+    const source =
+        picked === 'phone' && (!allowsPhoneMic(policy) || (!phone.enabled && !phone.choosingRelay)) ? 'mic' : picked;
     const [confirmingReset, setConfirmingReset] = useState(false);
     const { running, starting, stopping, file, processedSecs, lines } = meeting;
     const busy = running || starting;

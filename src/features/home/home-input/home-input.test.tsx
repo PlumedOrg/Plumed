@@ -67,4 +67,20 @@ describe('HomeInput', () => {
         expect(button.textContent).toBe('');
         expect(button.querySelector('svg')).not.toBeNull();
     });
+
+    it('hides the PhoneMic icon when the policy forbids it, even if PhoneMic was enabled before', async () => {
+        state.microphones = [{ id: 'usb', label: 'USB' }];
+        state.policy = { allow_phone_mic: false };
+        const phoneEnabled = {
+            enabled: true,
+            selectPhone: () => {},
+            disablePhone: () => {},
+            setSessionOpen: () => {},
+        } as unknown as PhoneMicChoice;
+        render(<HomeInput phone={phoneEnabled} />);
+        await waitFor(() => expect(screen.getByTestId('home-source-mic').hasAttribute('disabled')).toBe(false));
+        expect(screen.queryByTestId('home-source-phone')).toBeNull();
+        expect(screen.queryByTestId('home-phone')).toBeNull();
+        expect(screen.getByTestId('home-source-mic').getAttribute('aria-checked')).toBe('true');
+    });
 });

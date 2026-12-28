@@ -11,7 +11,7 @@ import { PhoneMicChoice } from '@/features/extensions/remote-mic/hooks/use-phone
 import { useProcessingState } from '../audio-visualizer/hooks/use-processing-state';
 import { pickAudioFile } from '@/utils/pick-audio-file';
 import { useAdminPolicy } from '@/features/admin-policy/hooks/use-admin-policy';
-import { allowedSources } from '@/features/admin-policy/admin-policy.helpers';
+import { allowedSources, allowsPhoneMic } from '@/features/admin-policy/admin-policy.helpers';
 import { useDictationRecording } from './use-dictation-recording';
 import { useHasMicrophone } from '@/components/hooks/use-has-microphone';
 
@@ -112,12 +112,14 @@ const FileButton = () => {
 // from, with a button for those who prefer it to the keyboard shortcut.
 export const HomeInput = ({ phone }: { phone: PhoneMicChoice }) => {
     const { t } = useTranslation();
+    const policy = useAdminPolicy();
     // the file is picked here; the microphone and PhoneMic follow the PhoneMic setting
     const [fileSource, setFileSource] = useState(false);
-    const source: HomeSource = fileSource ? 'file' : phone.enabled ? 'phone' : 'mic';
+    // Plumed fork (written with Mistral Vibe): a PhoneMic enabled before the
+    // policy forbade it must not keep showing the phone source and its icon.
+    const source: HomeSource = fileSource ? 'file' : phone.enabled && allowsPhoneMic(policy) ? 'phone' : 'mic';
 
     const hasMicrophone = useHasMicrophone();
-    const policy = useAdminPolicy();
     // Plumed fork: PhoneMic is left out when the administrator's policy.json forbids it
     const options: SourceOption<HomeSource>[] = allowedSources(
         [

@@ -81,4 +81,13 @@ describe('MeetingControls', () => {
         expect(start).toHaveBeenCalledWith('mic');
         expect(error).not.toHaveBeenCalled();
     });
+
+    it('hides the PhoneMic source when the policy forbids it', async () => {
+        state.microphones = [{ id: 'usb', label: 'USB' }];
+        state.policy = { allow_phone_mic: false };
+        render(<MeetingControls meeting={meeting} phone={phone} />);
+        await waitFor(() => expect(screen.getByTestId('meeting-source-mic').hasAttribute('disabled')).toBe(false));
+        expect(screen.queryByTestId('meeting-source-phone')).toBeNull();
+        expect(screen.queryByTestId('meeting-phone')).toBeNull();
+    });
 });
