@@ -54,11 +54,13 @@ impl MeetingCore {
     }
 
     /// Adds the words of the chunk `[chunk_start, chunk_end)`, whose first
-    /// `overlap_secs` repeat the end of the previous chunk. The two chunks
-    /// split the overlap in its middle, so a word cut by the boundary of one
-    /// is taken whole from the other. `tail_final` marks a clean cut (silence
-    /// or end of stream): nothing repeats this chunk's end, so its held last
-    /// second is released at once instead of waiting for the next chunk.
+    /// `overlap_secs` repeat the end of the previous chunk. A word heard by
+    /// both chunks (their times overlap) is kept from the new chunk when that
+    /// one heard it finish after the previous chunk's audio end (the old chunk
+    /// truncated it at the cut), otherwise from the old one (heard whole, with
+    /// more left context). `tail_final` marks a clean cut (silence or end of
+    /// stream): nothing repeats this chunk's end, so its held last second is
+    /// released at once instead of waiting for the next chunk.
     pub fn add_chunk(
         &mut self,
         words: Vec<TimedWord>,
@@ -67,10 +69,25 @@ impl MeetingCore {
         overlap_secs: f64,
         tail_final: bool,
     ) {
-        let boundary = chunk_start + overlap_secs / 2.0;
-        self.pending.retain(|w| w.start < boundary);
-        self.pending
-            .extend(words.into_iter().filter(|w| w.start >= boundary));
+        // Audio end of the previous chunk: the new chunk repeats up to here.
+        let previous_end = chunk_start + overlap_secs;
+        let overlaps = |a: &TimedWord, b: &TimedWord| a.start < b.end && b.start < a.end;
+        // Drop old words starting in the previous chunk's trailing pad, and the
+        // old versions a new word proves truncated (it finishes after the
+        // previous chunk's audio end).
+        self.pending.retain(|old| {
+            old.start < previous_end
+                && !words
+                    .iter()
+                    .any(|new| new.end > previous_end && overlaps(old, new))
+        });
+        // Drop the new duplicates of old words still held (heard whole by both).
+        let new_words: Vec<TimedWord> = words
+            .into_iter()
+            .filter(|new| !self.pending.iter().any(|old| overlaps(old, new)))
+            .collect();
+        self.pending.extend(new_words);
+        self.pending.sort_by(|a, b| a.start.total_cmp(&b.start));
         self.stable_until = if tail_final {
             chunk_end
         } else {
@@ -181,9 +198,13 @@ mod tests {
     const FRAME: f64 = 0.1;
 
     fn word(start: f64, text: &str) -> TimedWord {
+        timed(start, start + 0.4, text)
+    }
+
+    fn timed(start: f64, end: f64, text: &str) -> TimedWord {
         TimedWord {
             start,
-            end: start + 0.4,
+            end,
             text: text.into(),
         }
     }
@@ -302,6 +323,38 @@ mod tests {
         core.finish();
         core.release();
         assert_eq!(texts(&core), vec![(0, "avant pareil coupé après")]);
+    }
+
+    #[test]
+    fn a_long_word_straddling_a_forced_cut_is_taken_whole_from_the_next_chunk() {
+        let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
+        core.add_speaker_probs(0, &rows(0, 30.0));
+        // the first chunk ends at 10 s mid-word: the word starts at 9.3 s and
+        // the cut truncates it; the second chunk starts at 9 s (1 s overlap)
+        // and hears it whole, to 10.4 s
+        core.add_chunk(
+            vec![word(8.0, "avant"), timed(9.3, 10.0, "électro")],
+            0.0,
+            10.0,
+            0.0,
+            false,
+        );
+        core.add_chunk(
+            vec![
+                timed(9.3, 10.4, "électroencéphalogramme"),
+                word(11.0, "après"),
+            ],
+            9.0,
+            20.0,
+            1.0,
+            true,
+        );
+        core.finish();
+        core.release();
+        assert_eq!(
+            texts(&core),
+            vec![(0, "avant électroencéphalogramme après")]
+        );
     }
 
     #[test]
