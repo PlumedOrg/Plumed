@@ -19,9 +19,10 @@ interface RemoteMicRelayProps {
     editable: boolean;
 }
 
-/** Names the relay in use (or tried first) and its backups, so a fallback to
- * another domain is never silent; the relay URL is edited behind "Change",
- * unless the administrator policy imposes it. */
+/** Names the relays concisely (hosts only): the candidates in order, the one
+ * in use, or the backup with what did not answer, so a fallback to another
+ * domain is never silent; the relay URL is edited behind "Change", unless
+ * the administrator policy imposes it. */
 export const RemoteMicRelay = ({ relays, inUse, url, setUrl, saveUrl, editable }: RemoteMicRelayProps) => {
     const { t } = useTranslation();
     const imposed = useAdminPolicy()?.phone_mic_relay != null;
@@ -35,20 +36,14 @@ export const RemoteMicRelay = ({ relays, inUse, url, setUrl, saveUrl, editable }
         }
         switch (state.kind) {
             case 'planned':
-                if (state.backups.length > 0) {
-                    return t(
-                        'Relay: {{relay}}. If it does not answer: {{backups}} (the same server under another domain).',
-                        { relay: state.first, backups: state.backups.join(', ') }
-                    );
-                }
-                return t('Relay: {{relay}}.', { relay: state.first });
+                return t('Relay: {{relays}}', { relays: [state.first, ...state.backups].join(', ') });
             case 'first':
-                return t('Relay in use: {{relay}}.', { relay: state.relay });
+                return t('Relay: {{relay}} (in use)', { relay: state.relay });
             case 'backup':
-                return t(
-                    'Relay in use: {{relay}}, the backup, because {{failed}} did not answer (the same server under another domain).',
-                    { relay: state.relay, failed: state.failed.join(', ') }
-                );
+                return t('Relay: {{relay}} (backup, no answer from {{failed}})', {
+                    relay: state.relay,
+                    failed: state.failed.join(', '),
+                });
         }
     };
 
