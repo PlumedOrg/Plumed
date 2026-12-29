@@ -307,7 +307,8 @@ mod tests {
         assert_eq!(texts(&core), vec![(0, "un")]);
         core.finish();
         core.release();
-        assert_eq!(texts(&core), vec![(0, "un deux")]);
+        // the 8.5 s pause between the words splits them into two lines
+        assert_eq!(texts(&core), vec![(0, "un"), (0, "deux")]);
     }
 
     #[test]
@@ -323,7 +324,8 @@ mod tests {
             true,
         );
         core.release();
-        assert_eq!(texts(&core), vec![(0, "un deux")]);
+        // the 8.5 s pause between the words splits them into two lines
+        assert_eq!(texts(&core), vec![(0, "un"), (0, "deux")]);
     }
 
     #[test]
