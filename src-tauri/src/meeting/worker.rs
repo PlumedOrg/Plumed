@@ -100,9 +100,11 @@ impl Meeting {
     }
 
     /// Continues a backed up transcript. The timeline goes on from a frame
-    /// boundary near where it stopped; the diarization starts anew, so the
-    /// speakers get new letters until their voices are recognized (which
-    /// needs the voice model and the backed up audio).
+    /// boundary near where it stopped. When the backup has a diarization
+    /// state made with the same model, the speaker cache and the slot
+    /// voices are restored, so the letters survive the restart; otherwise
+    /// the speakers get new letters until their voices are recognized
+    /// (which needs the voice model and the backed up audio).
     pub fn resume(app: &AppHandle, restored: Restored) -> Result<Self> {
         Self::open(app, Some(restored))
     }
@@ -112,7 +114,7 @@ impl Meeting {
             .ok_or_else(|| anyhow!("the speaker diarization model is not downloaded"))?;
         let stamp = model_stamp(&dir, DIARIZATION_STEP);
         let model = DiarizationModel::load(&dir, DIARIZATION_STEP, None)?;
-        let stream = model.stream();
+        let mut stream = model.stream();
         let num_speakers = model.config.num_speakers;
         let resumed = restored.is_some();
         let frame = restored
@@ -125,7 +127,29 @@ impl Meeting {
                 // before the backup appends to the file
                 voices.learn_voices(wav, &restored.lines);
             }
-            core.resume(restored.lines, frame, None);
+            // the backed up diarization state, when the model is unchanged:
+            // the slots and their letters survive the restart
+            let mut slot_voice = None;
+            if let Some(state) = restored.diarization {
+                let DiarizationState {
+                    stamp: saved,
+                    slot_voice: mapping,
+                    cache,
+                } = *state;
+                if saved == stamp {
+                    if stream.restore_cache(cache) {
+                        slot_voice = Some(mapping);
+                        info!("Meeting: diarization state restored, speaker letters kept");
+                    } else {
+                        warn!(
+                            "Meeting: backed up diarization cache does not match the model, discarded"
+                        );
+                    }
+                } else {
+                    info!("Meeting: diarization model changed since the backup, letters restart");
+                }
+            }
+            core.resume(restored.lines, frame, slot_voice);
         }
         Ok(Self {
             core,
