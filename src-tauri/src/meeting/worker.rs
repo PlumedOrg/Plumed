@@ -122,7 +122,7 @@ impl Meeting {
                 // before the backup appends to the file
                 voices.learn_voices(wav, &restored.lines);
             }
-            core.resume(restored.lines, frame);
+            core.resume(restored.lines, frame, None);
         }
         Ok(Self {
             core,

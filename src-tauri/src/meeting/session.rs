@@ -44,11 +44,32 @@ impl MeetingCore {
     }
 
     /// Continues a backed up transcript: the next audio comes from frame
-    /// `frame` of the timeline on. New slots get new voices (unless
-    /// `link` finds them among the old ones).
-    pub fn resume(&mut self, lines: Vec<Line>, frame: usize) {
+    /// `frame` of the timeline on. `slot_voice` is the backed up voice of
+    /// each slot, when the diarization model is unchanged: the slots keep
+    /// their voices and new ones get ids above every restored voice.
+    /// Otherwise new slots get new voices (unless `link` finds them among
+    /// the old ones).
+    pub fn resume(
+        &mut self,
+        lines: Vec<Line>,
+        frame: usize,
+        slot_voice: Option<Vec<Option<usize>>>,
+    ) {
         self.last_speaker = lines.last().map_or(0, |line| line.speaker);
         self.next_voice = lines.iter().map(|line| line.speaker + 1).max().unwrap_or(0);
+        if let Some(mapping) = slot_voice {
+            if mapping.len() == self.slot_voice.len() {
+                self.next_voice = self.next_voice.max(
+                    mapping
+                        .iter()
+                        .flatten()
+                        .map(|voice| voice + 1)
+                        .max()
+                        .unwrap_or(0),
+                );
+                self.slot_voice = mapping;
+            }
+        }
         self.transcript.lines = lines;
         self.speakers.skip_to(frame);
     }
@@ -385,6 +406,70 @@ mod tests {
     }
 
     #[test]
+    fn a_resumed_transcript_keeps_its_slot_voices() {
+        let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
+        let before = vec![
+            Line {
+                speaker: 0,
+                start: 0.0,
+                end: 5.0,
+                text: "Un.".into(),
+            },
+            Line {
+                speaker: 1,
+                start: 6.0,
+                end: 9.0,
+                text: "Deux.".into(),
+            },
+        ];
+        // before the crash, slot 0 was voice 1 and slot 1 was voice 0
+        core.resume(before, 500, Some(vec![Some(1), Some(0)]));
+        core.add_chunk(vec![word(50.5, "Après.")], 50.0, 60.0, 0.0, false);
+        core.add_speaker_probs(500, &rows(0, 2.0));
+        core.finish();
+        core.release();
+        // slot 0 keeps its old voice 1, instead of a fresh id
+        assert_eq!(texts(&core), vec![(0, "Un."), (1, "Deux."), (1, "Après.")]);
+    }
+
+    #[test]
+    fn a_resumed_mapping_raises_the_next_voice() {
+        let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
+        let before = vec![Line {
+            speaker: 0,
+            start: 0.0,
+            end: 5.0,
+            text: "Un.".into(),
+        }];
+        // slot 0 had voice 3 (a merge), slot 1 never spoke
+        core.resume(before, 500, Some(vec![Some(3), None]));
+        core.add_chunk(vec![word(50.5, "Après.")], 50.0, 60.0, 0.0, false);
+        core.add_speaker_probs(500, &rows(1, 2.0));
+        core.finish();
+        core.release();
+        // the unmapped slot takes a voice above every restored one
+        assert_eq!(texts(&core), vec![(0, "Un."), (4, "Après.")]);
+    }
+
+    #[test]
+    fn a_resumed_mapping_of_the_wrong_size_is_discarded() {
+        let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
+        let before = vec![Line {
+            speaker: 0,
+            start: 0.0,
+            end: 5.0,
+            text: "Un.".into(),
+        }];
+        core.resume(before, 500, Some(vec![Some(7)])); // one slot, not two
+        core.add_chunk(vec![word(50.5, "Après.")], 50.0, 60.0, 0.0, false);
+        core.add_speaker_probs(500, &rows(0, 2.0));
+        core.finish();
+        core.release();
+        // ignored: slot 0 gets a fresh voice above the lines'
+        assert_eq!(texts(&core), vec![(0, "Un."), (1, "Après.")]);
+    }
+
+    #[test]
     fn a_resumed_transcript_goes_on_from_its_frame() {
         let mut core = MeetingCore::new(SpeakerTrack::new(2, FRAME));
         let before = Line {
@@ -393,7 +478,7 @@ mod tests {
             end: 99.0,
             text: "Avant la coupure.".into(),
         };
-        core.resume(vec![before], 1000); // 100 s
+        core.resume(vec![before], 1000, None); // 100 s
         core.add_chunk(
             vec![word(100.5, "Après."), word(102.5, "Oui.")],
             100.0,
