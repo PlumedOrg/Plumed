@@ -93,37 +93,42 @@ jobs:
             - name: Add Intel Rust target
               run: rustup target add x86_64-apple-darwin
 
-            - name: Cache ONNX Runtime 1.31.0 (Intel)
+            - name: Cache ONNX Runtime 1.23.2 (Intel)
               id: ort-cache
               uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
               with:
-                  path: ${{ runner.temp }}/onnxruntime-osx-x86_64-1.31.0
-                  key: ort-1.31.0-osx-x86_64-unpatched
+                  path: ${{ runner.temp }}/onnxruntime-osx-x86_64-1.23.2
+                  key: ort-1.23.2-osx-x86_64-${{ hashFiles('.github/ort/*.patch') }}
 
             # The source comes from github.com/microsoft/onnxruntime. It answered 404
             # from 2026-11 to 2026-12-07 (closed after a key leak), so it falls back to
-            # PlumedOrg's own backup fork (PlumedOrg/onnxruntime-backup, tag v1.31.0-msft-402979ac), pinned
-            # to the commit Microsoft built 1.31.0 from (the commit attribute of the
-            # repository element in the Microsoft.ML.OnnxRuntime 1.31.0 nuspec on
-            # nuget.org). Git checks every object against that hash, and the step
-            # also checks the tree hash, so a mirror can only serve Microsoft's code
-            # or nothing. Never bump ORT through the backup: a new version needs a
-            # commit taken from Microsoft's nuspec.
-            # No patch needed: since 1.31.0 MLAS compiles its AVX2 kernels without
-            # -mavxvnni (the VNNI ones live in sqnbitgemm_kernel_avx2vnni.cpp), so
-            # a plain build has no AVX-VNNI in AVX2 code; the check step verifies it.
-            - name: Build ONNX Runtime 1.31.0 (Intel)
+            # PlumedOrg's own backup fork (PlumedOrg/onnxruntime-backup, tag v1.23.2-msft-a83fc4d5), pinned
+            # to the commit Microsoft built 1.23.2 from (the commit attribute of the
+            # repository element in the Microsoft.ML.OnnxRuntime 1.23.2 nuspec on
+            # nuget.org, which is also the v1.23.2 tag). Git checks every object against
+            # that hash, and the step also checks the tree hash, so a mirror can only
+            # serve Microsoft's code or nothing. Never bump ORT through the backup: a
+            # new version needs a commit taken from Microsoft's nuspec.
+            # 1.23.2 is the last ORT whose macOS binaries run on 13.4: later releases
+            # reference libc++ pmr symbols that only exist from macOS 14 (issue #9).
+            # The MLAS patch keeps AVX-VNNI out of the AVX2 kernels (old Intel Macs
+            # SIGILL on it); 1.23.2 needs it again, unlike 1.31.0 which fixed it
+            # upstream. The deployment target must be passed through CMake:
+            # build.py only forwards --apple_deploy_target to iOS/Catalyst builds,
+            # so without CMAKE_OSX_DEPLOYMENT_TARGET the dylib inherits the runner's
+            # own macOS version and refuses to load on older systems.
+            - name: Build ONNX Runtime 1.23.2 (Intel)
               if: steps.ort-cache.outputs.cache-hit != 'true'
               shell: bash
               run: |
                   set -euo pipefail
-                  version="1.31.0"
+                  version="1.23.2"
                   src="$RUNNER_TEMP/ort-src"
                   build="$RUNNER_TEMP/ort-build"
                   dest="$RUNNER_TEMP/onnxruntime-osx-x86_64-${version}"
                   # Must match the nuspec of Microsoft.ML.OnnxRuntime ${version}.
-                  commit="402979ac1bef89dcd55add41eaa7277c407599eb"
-                  tree="6ebffa882d87ca25e05568f369892e4036124e14"
+                  commit="a83fc4d58cb48eb68890dd689f94f28288cf2278"
+                  tree="b5dda94ef2878d4682e18d1b0c5f150b09054f42"
                   git init -q "$src"
                   # Backup fallback, see the comment above the step.
                   for mirror in https://github.com/microsoft/onnxruntime.git https://github.com/PlumedOrg/onnxruntime-backup.git; do
@@ -132,11 +137,12 @@ jobs:
                   git -C "$src" checkout -q FETCH_HEAD
                   test "$(git -C "$src" rev-parse HEAD)" = "$commit"
                   test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = "$tree"
+                  git -C "$src" apply "$GITHUB_WORKSPACE/.github/ort/0001-mlas-avx2-without-avxvnni.patch"
                   cd "$src"
                   python3 tools/ci_build/build.py --build_dir "$build" --config Release --build_shared_lib --parallel \
                     --skip_tests --skip_submodule_sync --compile_no_warning_as_error \
-                    --osx_arch x86_64 --apple_deploy_target 13.4 \
-                    --cmake_extra_defines CMAKE_OSX_ARCHITECTURES=x86_64 onnxruntime_BUILD_UNIT_TESTS=OFF
+                    --osx_arch x86_64 \
+                    --cmake_extra_defines CMAKE_OSX_ARCHITECTURES=x86_64 CMAKE_OSX_DEPLOYMENT_TARGET=13.4 onnxruntime_BUILD_UNIT_TESTS=OFF
                   dylib="$build/Release/libonnxruntime.${version}.dylib"
                   if [ ! -f "$dylib" ]; then
                     echo "::error::$dylib not found"
@@ -154,11 +160,39 @@ jobs:
               shell: bash
               run: |
                   set -euo pipefail
-                  version="1.31.0"
+                  version="1.23.2"
                   dest="$RUNNER_TEMP/onnxruntime-osx-x86_64-${version}"
                   echo "ORT_LIB_LOCATION=$dest/lib" >> "$GITHUB_ENV"
                   echo "ORT_PREFER_DYNAMIC_LINK=1" >> "$GITHUB_ENV"
                   echo "ORT_DYLIB_PATH=$dest/lib/libonnxruntime.${version}.dylib" >> "$GITHUB_ENV"
+
+            # Issue #9: the dylib must load on macOS 13.4. Two static checks on
+            # the built dylib, since the runner itself is too new to prove it:
+            # its deployment target must not exceed 13.4, and it must not
+            # reference libc++ pmr symbols, which only exist from macOS 14.
+            - name: Check ONNX Runtime loads on macOS 13.4 (Intel)
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  minos=$(otool -l "$ORT_DYLIB_PATH" | grep -A4 "cmd LC_BUILD_VERSION" | awk '/minos/{print $2}')
+                  if [ -z "$minos" ]; then
+                    minos=$(otool -l "$ORT_DYLIB_PATH" | grep -A3 "cmd LC_VERSION_MIN_MACOSX" | awk '/version/{print $2}')
+                  fi
+                  echo "Deployment target: $minos"
+                  python3 - "$minos" <<'EOF'
+                  import sys
+                  parts = [int(x) for x in sys.argv[1].split(".")]
+                  while len(parts) < 2:
+                      parts.append(0)
+                  if tuple(parts[:2]) > (13, 4):
+                      sys.exit(f"::error::deployment target {sys.argv[1]} is above macOS 13.4")
+                  EOF
+                  if nm -u "$ORT_DYLIB_PATH" | grep -q "__ZNSt3__13pmr"; then
+                    echo "::error::$ORT_DYLIB_PATH references libc++ pmr symbols, absent before macOS 14:"
+                    nm -u "$ORT_DYLIB_PATH" | grep "__ZNSt3__13pmr" | head -5
+                    exit 1
+                  fi
+                  echo "::notice::$ORT_DYLIB_PATH targets macOS $minos and references no pmr symbol"
 
             - name: Check ONNX Runtime has no AVX-VNNI in AVX2 kernels
               shell: bash
@@ -284,7 +318,7 @@ jobs:
                   fi
                   bin="$app/Contents/MacOS/plumed"
                   file "$bin"
-                  file "$app/Contents/Frameworks/libonnxruntime.1.31.0.dylib"
+                  file "$app/Contents/Frameworks/libonnxruntime.1.23.2.dylib"
                   # This run passes even without it, but on users' Macs the hardened
                   # runtime then refuses the bundled dylib ("different Team IDs")
                   if ! codesign -d --entitlements - "$app" 2>/dev/null | grep -q disable-library-validation; then
