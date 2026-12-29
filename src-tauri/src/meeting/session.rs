@@ -74,6 +74,11 @@ impl MeetingCore {
         self.speakers.skip_to(frame);
     }
 
+    /// The voice id of each slot, to back up with the transcript.
+    pub fn slot_voice(&self) -> &[Option<usize>] {
+        &self.slot_voice
+    }
+
     /// Adds the words of the chunk `[chunk_start, chunk_end)`, whose first
     /// `overlap_secs` repeat the end of the previous chunk. A word heard by
     /// both chunks (their times overlap) is kept from the new chunk when that

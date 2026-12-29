@@ -6,6 +6,7 @@
 //! the app data folder when persistent, and is deleted by "New meeting".
 
 use super::transcript::Line;
+use crate::diarization::sortformer::SpeakerCache;
 use anyhow::{Context, Result};
 use hound::{WavReader, WavSpec, WavWriter};
 use log::{info, warn};
@@ -19,6 +20,9 @@ use tauri::{AppHandle, Manager};
 const AUDIO: &str = "audio.wav";
 const TEXT: &str = "transcript.json";
 const METADATA: &str = "meeting.json";
+/// The diarization state (speaker cache and slot voices), saved with the
+/// transcript so a resume keeps the speaker letters.
+const DIARIZATION: &str = "diarization.json";
 const DIR_NAME: &str = "plumed-meeting-backup";
 /// The audio of a backup resumed without its transcript is moved into this
 /// private folder of the temporary root and transcribed again like a file,
@@ -66,6 +70,18 @@ pub struct Found {
     pub updated_at: Option<u64>,
 }
 
+/// The diarization state of a meeting in progress: enough to continue with
+/// the same speaker slots, and their letters, after a restart.
+#[derive(Serialize, Deserialize)]
+pub struct DiarizationState {
+    /// The model folder and step graph the cache was built with.
+    pub stamp: String,
+    /// Voice id of each diarization slot.
+    pub slot_voice: Vec<Option<usize>>,
+    /// The speaker cache, the slots' memory.
+    pub cache: SpeakerCache,
+}
+
 /// A transcript to continue.
 pub struct Restored {
     pub lines: Vec<Line>,
@@ -73,6 +89,10 @@ pub struct Restored {
     /// The meeting's audio from its start, when backed up all along (to
     /// recognize its voices).
     pub audio: Option<PathBuf>,
+    /// The diarization state, when the backup has one. Read only when the
+    /// backup is actually resumed, not when the startup dialog lists it:
+    /// the cache file is megabytes. Boxed to keep `Restored` small.
+    pub diarization: Option<Box<DiarizationState>>,
 }
 
 /// The backup of the meeting in progress.
@@ -260,6 +280,7 @@ fn restored_in(dir: &Path, lines: Vec<Line>, metadata: Option<Metadata>) -> Rest
         lines,
         processed_secs,
         audio: whole.then_some(audio),
+        diarization: None,
     }
 }
 
@@ -273,6 +294,13 @@ fn read_lines(dir: &Path) -> Option<Vec<Line>> {
 fn read_metadata(dir: &Path) -> Option<Metadata> {
     let text = std::fs::read_to_string(dir.join(METADATA)).ok()?;
     serde_json::from_str(&text).ok()
+}
+
+fn read_diarization(dir: &Path) -> Option<DiarizationState> {
+    let text = std::fs::read_to_string(dir.join(DIARIZATION)).ok()?;
+    serde_json::from_str(&text)
+        .map_err(|e| warn!("Meeting backup: unreadable diarization state: {e}"))
+        .ok()
 }
 
 fn audio_secs(path: &Path) -> Option<f64> {
@@ -296,11 +324,10 @@ pub fn take(app: &AppHandle) -> Result<Option<Resume>> {
     };
     if found.has_text {
         let lines = read_lines(&found.dir).unwrap_or_default();
-        return Ok(Some(Resume::Text(restored_in(
-            &found.dir,
-            lines,
-            read_metadata(&found.dir),
-        ))));
+        let mut restored = restored_in(&found.dir, lines, read_metadata(&found.dir));
+        // megabytes: read only now that the backup is really resumed
+        restored.diarization = read_diarization(&found.dir).map(Box::new);
+        return Ok(Some(Resume::Text(restored)));
     }
     move_to_resumed(&found.dir.join(AUDIO), &temp_root().join(RESUMED_DIR))
         .map(|resumed| Some(Resume::Audio(resumed)))
@@ -354,6 +381,7 @@ impl Backup {
             (parts.audio, AUDIO),
             (parts.text, TEXT),
             (parts.metadata, METADATA),
+            (parts.text, DIARIZATION),
         ] {
             if !on {
                 let _ = std::fs::remove_file(dir.join(name));
@@ -433,6 +461,14 @@ impl Backup {
         }
     }
 
+    /// The diarization state, saved with the transcript part: a resume then
+    /// keeps the speaker slots and their letters.
+    pub fn save_diarization(&self, state: &DiarizationState) {
+        if self.parts.text {
+            self.write(DIARIZATION, state);
+        }
+    }
+
     /// Written aside then renamed, so a crash leaves the previous version.
     fn write(&self, name: &str, value: &impl Serialize) {
         let path = self.dir.join(name);
@@ -457,6 +493,7 @@ fn wav_spec() -> WavSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diarization::types::SortformerConfig;
 
     fn line(speaker: usize, start: f64, end: f64, text: &str) -> Line {
         Line {
@@ -625,6 +662,79 @@ mod tests {
             .sum();
         assert_eq!(samples, SAMPLE_RATE as usize * 3);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // A tiny diarization model for the state round-trip tests.
+    fn diarization_state(stamp: &str) -> DiarizationState {
+        let config: SortformerConfig = serde_json::from_str(
+            r#"{
+                "hidden_size": 2,
+                "subsampling_factor": 8,
+                "num_speakers": 2,
+                "offline": {
+                    "chunk_length": 4,
+                    "chunk_right_context": 2,
+                    "fifo_length": 2,
+                    "speaker_cache_update_period": 3
+                },
+                "speaker_cache": {
+                    "length": 8,
+                    "silence_frames_per_speaker": 1,
+                    "prediction_score_threshold": 0.25,
+                    "latest_frames_score_boost": 0.05,
+                    "min_positive_scores_rate": 0.5,
+                    "strong_boost_rate": 0.75,
+                    "weak_boost_rate": 1.5
+                }
+            }"#,
+        )
+        .unwrap();
+        DiarizationState {
+            stamp: stamp.into(),
+            slot_voice: vec![Some(0), None],
+            cache: SpeakerCache::new(&config, vec![0.1, 0.2]),
+        }
+    }
+
+    #[test]
+    fn the_diarization_state_round_trips() {
+        let dir = scratch("diarization");
+        let backup = Backup::open_in(dir.clone(), ALL).unwrap();
+        let state = diarization_state("diarization-int8-abc:step.int8.onnx");
+        backup.save_diarization(&state);
+
+        let read = read_diarization(&dir).unwrap();
+        assert_eq!(read.stamp, state.stamp);
+        assert_eq!(read.slot_voice, state.slot_voice);
+        assert_eq!(read.cache.cached_rows(), state.cache.cached_rows());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_diarization_state_is_saved_with_the_transcript_part() {
+        let dir = scratch("diarization-part");
+        // metadata without text: no state, it only serves a transcript resume
+        let metadata_only = Parts {
+            metadata: true,
+            ..Parts::default()
+        };
+        Backup::open_in(dir.clone(), metadata_only)
+            .unwrap()
+            .save_diarization(&diarization_state("s"));
+        assert!(!dir.join(DIARIZATION).exists());
+        // text on: saved, and deleted when the part is turned off
+        Backup::open_in(dir.clone(), ALL)
+            .unwrap()
+            .save_diarization(&diarization_state("s"));
+        assert!(dir.join(DIARIZATION).exists());
+        let text_off = Parts {
+            audio: true,
+            metadata: true,
+            ..Parts::default()
+        };
+        let _backup = Backup::open_in(dir.clone(), text_off).unwrap();
+        assert!(!dir.join(DIARIZATION).exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! `Chunker`, PhoneMic, file), feeds the new audio to the diarization and the
 //! whole chunk to the speech engine, and emits the transcript lines.
 
-use super::backup::{Backup, Restored};
+use super::backup::{Backup, DiarizationState, Restored};
 use super::session::MeetingCore;
 use super::speakers::SpeakerTrack;
 use super::transcript::Line;
@@ -83,6 +83,8 @@ pub struct Meeting {
     pub core: MeetingCore,
     model: DiarizationModel,
     stream: SortformerStream,
+    /// What identifies the diarization model, stamped into the backup.
+    stamp: String,
     /// 16 kHz samples of meeting audio so far.
     timeline: usize,
     /// Diarization frames before this meeting's stream (a resumed backup).
@@ -108,6 +110,7 @@ impl Meeting {
     fn open(app: &AppHandle, restored: Option<Restored>) -> Result<Self> {
         let dir = crate::model::manager::auxiliary_dir(app, &DIARIZATION)
             .ok_or_else(|| anyhow!("the speaker diarization model is not downloaded"))?;
+        let stamp = model_stamp(&dir, DIARIZATION_STEP);
         let model = DiarizationModel::load(&dir, DIARIZATION_STEP, None)?;
         let stream = model.stream();
         let num_speakers = model.config.num_speakers;
@@ -128,6 +131,7 @@ impl Meeting {
             core,
             model,
             stream,
+            stamp,
             timeline: (frame as f64 * FRAME_SEC * SAMPLE_RATE as f64).round() as usize,
             frame_offset: frame,
             voices,
@@ -294,6 +298,11 @@ impl Meeting {
         }
         if let Some(backup) = &self.backup {
             backup.save(&self.core.transcript.lines, self.processed_secs());
+            backup.save_diarization(&DiarizationState {
+                stamp: self.stamp.clone(),
+                slot_voice: self.core.slot_voice().to_vec(),
+                cache: self.stream.cache_snapshot(),
+            });
         }
         let _ = app.emit(PROGRESS_EVENT, self.processed_secs());
     }
@@ -312,6 +321,17 @@ fn after_gap_timeline(timeline: usize, gap_secs: f64, settled_end: usize) -> (us
         (frame as f64 * FRAME_SEC * SAMPLE_RATE as f64).round() as usize,
         frame,
     )
+}
+
+/// What identifies the diarization model a speaker cache was built with:
+/// its folder (the pinned revision) and the step graph. A backup made with
+/// another model keeps neither its cache nor its slot voices.
+fn model_stamp(dir: &std::path::Path, step_file: &str) -> String {
+    let folder = dir
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| dir.to_string_lossy().into_owned());
+    format!("{folder}:{step_file}")
 }
 
 /// The voice model, when downloaded and loadable.
@@ -383,6 +403,15 @@ pub fn spawn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_model_stamp_names_the_folder_and_the_step_graph() {
+        let stamp = model_stamp(
+            std::path::Path::new("/models/diarization-int8-dc7ddd23a224"),
+            "step.int8.onnx",
+        );
+        assert_eq!(stamp, "diarization-int8-dc7ddd23a224:step.int8.onnx");
+    }
 
     #[test]
     fn a_gap_jumps_the_timeline_to_a_frame_boundary() {
