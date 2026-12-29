@@ -54,9 +54,9 @@ fn main_set_toml(commands: &[String]) -> String {
     out
 }
 
-/// ONNX Runtime 1.31's prebuilt macOS library (ort 2.0.0-rc.15) calls
-/// `__isPlatformVersionAtLeast`, which lives in clang's runtime library;
-/// rustc links without clang's default libraries, so link it explicitly.
+/// ONNX Runtime's prebuilt macOS library can call `__isPlatformVersionAtLeast`,
+/// which lives in clang's runtime library; rustc links without clang's default
+/// libraries, so link it explicitly.
 fn link_clang_runtime_on_macos() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
         return;

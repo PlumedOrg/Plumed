@@ -1,16 +1,15 @@
 use ndarray::{Array, Array1, Array2, ArrayD, ArrayView1, ArrayViewD, Axis, IxDyn};
 use once_cell::sync::Lazy;
-use ort::environment::Environment;
 use ort::ep::CPU;
 use ort::inputs;
-use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel};
+use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::TensorRef;
 use regex::Regex;
 
 use std::fs;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::Once;
 
 use super::boost_tree::{BiasCandidate, BoostTree};
 use super::decoding_details::{DecodingDetails, GuardDetail};
@@ -180,17 +179,16 @@ pub(super) fn argmax_index(logits: &[f32]) -> usize {
     best
 }
 
-static ORT_ENVIRONMENT: OnceLock<Environment> = OnceLock::new();
+static ORT_INIT: Once = Once::new();
 
-/// The one ONNX Runtime environment every session is built in, created on
-/// first use. Telemetry is turned off explicitly: Microsoft's builds enable
-/// it by default on Windows, and nothing may leave the machine.
-fn ort_environment() -> Result<&'static Environment, ParakeetError> {
-    if let Some(environment) = ORT_ENVIRONMENT.get() {
-        return Ok(environment);
-    }
-    let environment = ort::init().with_telemetry(false).build()?;
-    Ok(ORT_ENVIRONMENT.get_or_init(|| environment))
+/// ort rc.11 builds every session in one global environment, created on first
+/// use from the configuration committed here. Telemetry is turned off
+/// explicitly: Microsoft's builds enable it by default on Windows, and nothing
+/// may leave the machine. Must run before the first session is built.
+fn init_ort() {
+    ORT_INIT.call_once(|| {
+        ort::init().with_telemetry(false).commit();
+    });
 }
 
 /// A CPU session with the settings every Plumed graph runs with (the speech
@@ -199,11 +197,13 @@ pub(crate) fn build_session(
     path: &Path,
     intra_threads: Option<usize>,
 ) -> Result<Session, ParakeetError> {
+    init_ort();
     let providers = vec![CPU::default().build()];
-    let mut builder = Session::builder(ort_environment()?)?
+    // No with_auto_device: rc.11 has no EP selection policy, and Plumed
+    // registers the CPU provider alone, so there is nothing to choose between.
+    let mut builder = Session::builder()?
         .with_config_entry("session.log_severity_level", "3")?
         .with_optimization_level(GraphOptimizationLevel::Level3)?
-        .with_auto_device(AutoDevicePolicy::PreferCPU)?
         .with_execution_providers(providers)?
         .with_memory_pattern(false)?
         .with_parallel_execution(false)?;

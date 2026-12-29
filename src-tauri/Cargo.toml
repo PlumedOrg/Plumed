@@ -30,7 +30,15 @@ cpal = "0.17.3"
 rodio = "0.22"
 once_cell = "1"
 anyhow = "1.0"
-ort = { version = "=2.0.0-rc.15", features = ["download-binaries"] }
+# ONNX Runtime (issue #9): ort rc.11 drives ORT 1.23.2, the last release whose
+# macOS binaries run on 13.4; ORT >= 1.27 references libc++ pmr symbols that
+# only exist from macOS 14 and crashes at launch on macOS 13. Linux and
+# Windows keep linking Microsoft's ORT 1.31 archives (ORT_LIB_LOCATION in
+# build-linux.yml / build-windows.yml), which serve rc.11's older API version;
+# only macOS runs 1.23.2 (Apple Silicon: download-binaries below; Intel:
+# build-macos-intel.yml compiles it). Cargo cannot pin two pre-releases of the
+# same base version per target, hence one crate version everywhere.
+ort = { version = "=2.0.0-rc.11", features = ["download-binaries"] }
 ndarray = "0.17.2"
 # Plumed fork: FFT of the diarization model's mel front end (already in the
 # tree through rubato).
