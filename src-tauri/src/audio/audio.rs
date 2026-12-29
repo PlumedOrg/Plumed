@@ -1,4 +1,4 @@
-use crate::audio::clean_recording::has_speech;
+use crate::audio::clean_recording::has_content;
 use crate::audio::helpers::{cleanup_recordings, ensure_recordings_dir, generate_unique_wav_name};
 use crate::audio::pipeline::DictationAudio;
 use crate::audio::recorder::AudioRecorder;
@@ -312,7 +312,7 @@ fn finalize_chunked_session(
         processing_started.elapsed(),
     );
     let paste_outcome = write_transcription(app, &text, copy_only);
-    let has_text = has_speech(&text);
+    let has_text = has_content(&text);
     crate::audio::helpers::log_dictation_done(
         "standard",
         "keyboard",
@@ -460,7 +460,7 @@ pub fn write_transcription(
     transcription: &str,
     copy_only: bool,
 ) -> Option<PasteOutcome> {
-    if !has_speech(transcription) {
+    if !has_content(transcription) {
         debug!("Empty transcription, skipping paste");
         if let Err(e) = cleanup_recordings(app) {
             warn!("Failed to cleanup recordings: {}", e);

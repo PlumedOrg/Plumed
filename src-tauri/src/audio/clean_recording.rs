@@ -19,8 +19,18 @@ fn is_drawn_out_ah(lower: &str) -> bool {
     rest.len() < lower.len() && !rest.is_empty() && rest.chars().all(|c| c == 'h')
 }
 
-pub(crate) fn has_speech(text: &str) -> bool {
+/// Text before the formatting rules counts as speech when it holds a letter
+/// or a digit: punctuation-only model noise is not a dictation.
+pub(super) fn has_speech(text: &str) -> bool {
     text.chars().any(char::is_alphanumeric)
+}
+
+/// Text after the formatting rules counts as content when it holds anything
+/// but whitespace: a rule result made only of punctuation (the user dictated
+/// "point", the rules wrote ".") must still be pasted, shown and saved
+/// (upstream Murmure #545).
+pub(crate) fn has_content(text: &str) -> bool {
+    !text.trim().is_empty()
 }
 
 pub(super) fn clean_transcription(text: &str, remove_hesitations: bool) -> String {
@@ -66,6 +76,20 @@ mod tests {
     fn punctuation_only_text_has_no_speech() {
         for text in [".", " ? ", "…", "", "   "] {
             assert!(!has_speech(text), "{:?}", text);
+        }
+    }
+
+    #[test]
+    fn punctuation_only_final_text_has_content() {
+        for text in [".", " ? ", "…", ".,;"] {
+            assert!(has_content(text), "{:?}", text);
+        }
+    }
+
+    #[test]
+    fn whitespace_only_final_text_has_no_content() {
+        for text in ["", "   ", "\n\t"] {
+            assert!(!has_content(text), "{:?}", text);
         }
     }
 

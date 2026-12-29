@@ -482,7 +482,7 @@ fn present_result_overlay(app_handle: &AppHandle) {
 }
 
 fn should_show_result_panel(app: &AppHandle, text: &str) -> bool {
-    if !crate::audio::clean_recording::has_speech(text) {
+    if !crate::audio::clean_recording::has_content(text) {
         return false;
     }
     let s = settings::load_settings(app);
