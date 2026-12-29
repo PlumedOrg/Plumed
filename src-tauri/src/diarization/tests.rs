@@ -4,7 +4,7 @@
 
 use super::diarization::{SortformerStream, FRAME_SEC, STEP_FILE_FP32};
 use super::segments::{probs_to_segments, SegmentOptions};
-use super::sortformer::ChunkLoop;
+use super::sortformer::{ChunkLoop, SpeakerCache};
 use super::types::{SortformerConfig, SortformerRunner};
 use base64::Engine;
 use std::path::{Path, PathBuf};
@@ -166,6 +166,104 @@ fn a_gap_restarts_the_loop_but_keeps_the_speaker_cache() {
         chunks.cached_rows(),
         "the speaker cache (the slots) survives the gap"
     );
+}
+
+// A resumed meeting backup: the speaker cache goes through JSON into a fresh
+// loop, which then continues the same. The cache is the only state the
+// continuation needs (the rows count from zero, the caller positions them on
+// the timeline), so the embeds are re-fed from the split point on, like the
+// new audio of a resumed meeting. serde_json parses some floats 1 ulp off,
+// so the comparisons are tight but not bit-exact.
+#[test]
+fn a_restored_cache_continues_the_loop() {
+    let fx = cache_fixture();
+    let hidden = fx.config.hidden_size;
+    let factor = fx.config.subsampling_factor;
+    let chunk = fx.config.offline.chunk_length;
+    let num_frames = fx.num_embeds * factor;
+    let reference = run_cache_fixture(&fx, num_frames, 7);
+
+    // the first half, then the cache snapshotted through JSON
+    let mut step = FakeStep { hidden };
+    let mut chunks = ChunkLoop::new(fx.config.clone(), fx.silence.clone());
+    let half = fx.num_embeds / 2;
+    for rows in fx.embeds[..half * hidden].chunks(7 * hidden) {
+        chunks.push_embed_rows(rows.chunks_exact(hidden).map(<[f64]>::to_vec));
+        chunks.run(&mut step, None).expect("step");
+    }
+    let consumed = chunks.chunks_done() * chunk;
+    assert!(consumed > 0 && consumed < fx.num_embeds);
+    let json = serde_json::to_string(&chunks.cache_snapshot()).expect("json");
+    let cache: SpeakerCache = serde_json::from_str(&json).expect("cache");
+
+    // a fresh loop restored from it, fed with the embeds from the split on
+    let mut restored = ChunkLoop::new(fx.config.clone(), fx.silence.clone());
+    assert!(restored.restore_cache(cache), "same model: restored");
+    let got_rows = restored.cached_rows();
+    let want_rows = chunks.cached_rows();
+    assert_eq!(got_rows.len(), want_rows.len());
+    let diff = got_rows
+        .iter()
+        .zip(&want_rows)
+        .flat_map(|(a, b)| a.iter().zip(b.iter()))
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f64::max);
+    assert!(diff < 1e-12, "cache round-trip: max |d| {diff}");
+
+    let mut got = Vec::new();
+    for rows in fx.embeds[consumed * hidden..].chunks(7 * hidden) {
+        restored.push_embed_rows(rows.chunks_exact(hidden).map(<[f64]>::to_vec));
+        got.extend(restored.run(&mut step, None).expect("step"));
+    }
+    // the finished clip is shorter by the frames already emitted
+    got.extend(
+        restored
+            .run(&mut step, Some(num_frames - consumed * factor))
+            .expect("step"),
+    );
+    let want: Vec<f64> = reference[consumed * factor * 8..]
+        .iter()
+        .map(|&v| v as f64)
+        .collect();
+    assert_eq!(got.len(), want.len());
+    let diff = max_diff(&got, &want);
+    assert!(diff < 1e-9, "max |dp| {diff}");
+}
+
+#[test]
+fn a_cache_from_another_model_is_refused() {
+    let fx = cache_fixture();
+    let hidden = fx.config.hidden_size;
+    let mut step = FakeStep { hidden };
+    let mut chunks = ChunkLoop::new(fx.config.clone(), fx.silence.clone());
+    for rows in fx.embeds.chunks(7 * hidden) {
+        chunks.push_embed_rows(rows.chunks_exact(hidden).map(<[f64]>::to_vec));
+        chunks.run(&mut step, None).expect("step");
+    }
+    let cache = chunks.cache_snapshot();
+    assert!(!cache.cached_rows().is_empty());
+
+    // another model: a different speaker count
+    let raw: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(fixture("sortformer-cache.json")).expect("fixture"))
+            .expect("json");
+    let mut other = raw["config"].clone();
+    other["num_speakers"] = serde_json::json!(4);
+    let other: SortformerConfig = serde_json::from_value(other).expect("config");
+    let mut other_loop = ChunkLoop::new(other, fx.silence.clone());
+    assert!(
+        !other_loop.restore_cache(cache.clone()),
+        "another model: refused"
+    );
+    assert!(
+        other_loop.cached_rows().is_empty(),
+        "the fresh cache is kept"
+    );
+
+    // the same model: accepted
+    let mut same_loop = ChunkLoop::new(fx.config.clone(), fx.silence.clone());
+    assert!(same_loop.restore_cache(cache));
+    assert_eq!(same_loop.cached_rows(), chunks.cached_rows());
 }
 
 fn read_wav(path: &Path) -> Vec<f32> {

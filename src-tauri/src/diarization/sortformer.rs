@@ -8,6 +8,7 @@
 //! gives exactly the probabilities of one whole-clip pass.
 
 use super::types::{SortformerConfig, SortformerRunner};
+use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 
 type Row = Vec<f64>;
@@ -21,7 +22,13 @@ fn by_score_desc(x: f64, y: f64) -> Ordering {
     y.partial_cmp(&x).unwrap_or(Ordering::Equal)
 }
 
-#[derive(Clone)]
+/// f64 config values survive a JSON round-trip up to 1 ulp (serde_json's
+/// parser is not always correctly rounded), so compare them loosely.
+fn same_float(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0)
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SpeakerCache {
     num_speakers: usize,
     factor: usize,
@@ -73,6 +80,33 @@ impl SpeakerCache {
             .chain(self.fifo.iter())
             .cloned()
             .collect()
+    }
+
+    /// Whether this cache was built with `config` and its `silence` row: a
+    /// cache from another model would misassign the slots, so it is refused.
+    pub fn matches_config(&self, config: &SortformerConfig, silence: &Row) -> bool {
+        let fresh = SpeakerCache::new(config, silence.clone());
+        self.num_speakers == fresh.num_speakers
+            && self.factor == fresh.factor
+            && self.fifo_length == fresh.fifo_length
+            && self.update_period == fresh.update_period
+            && self.cache_length == fresh.cache_length
+            && self.num_silence == fresh.num_silence
+            && same_float(self.threshold, fresh.threshold)
+            && same_float(self.latest_boost, fresh.latest_boost)
+            && self.min_positive == fresh.min_positive
+            && self.num_strong == fresh.num_strong
+            && self.num_weak == fresh.num_weak
+            && self.silence.len() == fresh.silence.len()
+            && self
+                .cache_embeds
+                .iter()
+                .chain(self.fifo.iter())
+                .all(|row| row.len() == fresh.silence.len())
+            && self
+                .cache_probs
+                .iter()
+                .all(|row| row.len() == self.num_speakers)
     }
 
     /// Speaker probabilities at the encoder frame rate: sigmoid then mean over
@@ -313,6 +347,26 @@ impl ChunkLoop {
         let mut fresh = Self::new(self.config.clone(), self.cache.silence.clone());
         fresh.cache = self.cache.clone();
         fresh
+    }
+
+    /// The speaker cache, to persist it (a meeting backup) and restore it.
+    pub fn cache_snapshot(&self) -> SpeakerCache {
+        self.cache.clone()
+    }
+
+    /// Continues from a restored speaker cache (a resumed meeting backup)
+    /// when it matches this loop's model; false when it was discarded. Only
+    /// the learned rows are taken, the model's own constants stay, and rows
+    /// keep counting from zero: the caller positions them on the timeline.
+    pub fn restore_cache(&mut self, cache: SpeakerCache) -> bool {
+        if !cache.matches_config(&self.config, &self.cache.silence) {
+            return false;
+        }
+        self.cache.cache_embeds = cache.cache_embeds;
+        self.cache.cache_probs = cache.cache_probs;
+        self.cache.fifo = cache.fifo;
+        self.cache.is_compressed = cache.is_compressed;
+        true
     }
 
     pub fn chunks_done(&self) -> usize {

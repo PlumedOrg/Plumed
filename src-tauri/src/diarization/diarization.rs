@@ -10,7 +10,7 @@
 //! of look-ahead) is complete, identical to one pass over the whole clip.
 
 use super::mel::{num_mel_frames, MelFrontEnd, HOP, MEL_MARGIN_FRAMES, N_MELS};
-use super::sortformer::ChunkLoop;
+use super::sortformer::{ChunkLoop, SpeakerCache};
 use super::types::{SortformerConfig, SortformerRunner};
 use crate::engine::engine::build_session;
 use anyhow::{anyhow, Context, Result};
@@ -195,6 +195,17 @@ impl SortformerStream {
             total_samples: 0,
             next_frame: 0,
         }
+    }
+
+    /// The speaker cache, to persist it (a meeting backup) and restore it.
+    pub fn cache_snapshot(&self) -> SpeakerCache {
+        self.chunks.cache_snapshot()
+    }
+
+    /// Continues from a restored speaker cache (a resumed meeting backup)
+    /// when it matches this stream's model; false when it was discarded.
+    pub fn restore_cache(&mut self, cache: SpeakerCache) -> bool {
+        self.chunks.restore_cache(cache)
     }
 
     /// Embed mel frames `[next_frame, f_end)`, in slices of one chunk.
