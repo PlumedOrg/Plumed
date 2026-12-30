@@ -9,7 +9,7 @@ Plumed (https://github.com/PlumedOrg/Plumed, links in `src/utils/plumed-links.ts
 ## 2. Mandatory at the start of every session: check upstream
 
 **Last checked upstream commit:** `b478a8c8` (fix(transcription): paste rule results that only contain punctuation (#545)).
-**Date of check:** 2026-12-29
+**Date of check:** 2026-12-30
 
 1. `git fetch upstream` (`https://github.com/Kieirra/murmure.git`; add the remote if missing), then `git log --oneline <last checked commit>..upstream/main`.
 2. Summarize the commits with a merge/skip recommendation each, flagging those touching files our feature branches modify.
