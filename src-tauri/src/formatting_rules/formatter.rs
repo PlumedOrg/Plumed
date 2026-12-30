@@ -80,9 +80,10 @@ pub fn apply_formatting_traced(
     };
     trace.record(PipelineStep::ShortText, &result);
 
-    // 2. Custom rules (find/replace with punctuation handling)
+    // 2. Ordinary custom rules (find/replace with punctuation handling).
+    // Flagged rules wait for the post-number-conversion phase below.
     for rule in &settings.rules {
-        if rule.enabled && !rule.trigger.is_empty() {
+        if rule.enabled && !rule.after_number_conversion && !rule.trigger.is_empty() {
             result = apply_custom_rule(&result, &rule.trigger, &rule.replacement, &rule.match_mode);
         }
     }
@@ -95,18 +96,25 @@ pub fn apply_formatting_traced(
         result = add_space_before_punctuation(&result);
     }
 
-    // 4. Apply built-in option: convert text numbers to digits
-    if settings.built_in.convert_text_numbers {
+    // 4. Convert text numbers to digits, then run the post-conversion rules.
+    // Flagged rules run even when conversion is disabled or leaves the text unchanged.
+    let conversion_changed = if settings.built_in.convert_text_numbers {
         let converted = convert_text_numbers(
             &result,
             &settings.built_in.text_numbers_language,
             settings.built_in.text_numbers_threshold,
         );
-        // Plumed: rules about digits also see the digits just written
-        if converted != result {
-            result = super::digit_rules::rerun_digit_rules(converted, &settings.rules);
-        }
-    }
+        let changed = converted != result;
+        result = converted;
+        changed
+    } else {
+        false
+    };
+    result = super::digit_rules::apply_post_conversion_rules(
+        result,
+        &settings.rules,
+        conversion_changed,
+    );
 
     // 5. Apply built-in option: trailing space (skip for short texts inserted mid-sentence)
     if !is_short_text

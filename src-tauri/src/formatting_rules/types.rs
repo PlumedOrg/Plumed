@@ -13,6 +13,10 @@ pub enum MatchMode {
     Regex,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// A single formatting rule that defines a find/replace operation
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct FormattingRule {
@@ -30,6 +34,10 @@ pub struct FormattingRule {
     /// `None` means "fallback on trigger". Empty strings are normalized to `None` by the frontend.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Run only in the post-number-conversion phase, never in the ordinary rule pass.
+    /// That phase runs even when conversion changes nothing or is disabled.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub after_number_conversion: bool,
 }
 
 /// Intermediate struct for backward-compatible deserialization
@@ -46,6 +54,8 @@ struct FormattingRuleRaw {
     exact_match: Option<bool>,
     #[serde(default)]
     name: Option<String>,
+    #[serde(default)]
+    after_number_conversion: bool,
 }
 
 impl From<FormattingRuleRaw> for FormattingRule {
@@ -61,6 +71,7 @@ impl From<FormattingRuleRaw> for FormattingRule {
             enabled: raw.enabled,
             match_mode,
             name: raw.name,
+            after_number_conversion: raw.after_number_conversion,
         }
     }
 }
@@ -165,7 +176,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn deserialize_legacy_rule_without_name() {
+    fn deserialize_legacy_rule_without_optional_fields() {
         let json = r#"{
             "id": "abc",
             "trigger": "foo",
@@ -175,6 +186,7 @@ mod tests {
         }"#;
         let rule: FormattingRule = serde_json::from_str(json).unwrap();
         assert_eq!(rule.name, None);
+        assert!(!rule.after_number_conversion);
     }
 
     #[test]
@@ -192,7 +204,23 @@ mod tests {
     }
 
     #[test]
-    fn serialize_rule_without_name_omits_field() {
+    fn after_number_conversion_survives_serde_roundtrip() {
+        let json = r#"{
+            "id": "abc",
+            "trigger": "foo",
+            "replacement": "bar",
+            "enabled": true,
+            "match_mode": "regex",
+            "after_number_conversion": true
+        }"#;
+        let rule: FormattingRule = serde_json::from_str(json).unwrap();
+        assert!(rule.after_number_conversion);
+        let serialized = serde_json::to_string(&rule).unwrap();
+        assert!(serialized.contains("\"after_number_conversion\":true"));
+    }
+
+    #[test]
+    fn serialize_rule_without_optional_fields_omits_them() {
         let rule = FormattingRule {
             id: "abc".to_string(),
             trigger: "foo".to_string(),
@@ -200,8 +228,10 @@ mod tests {
             enabled: true,
             match_mode: MatchMode::Smart,
             name: None,
+            after_number_conversion: false,
         };
         let json = serde_json::to_string(&rule).unwrap();
         assert!(!json.contains("\"name\""));
+        assert!(!json.contains("\"after_number_conversion\""));
     }
 }

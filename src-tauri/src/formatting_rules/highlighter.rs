@@ -29,11 +29,13 @@ pub fn apply_formatting_with_highlights_and_original(
 // A word is highlighted if it belongs to the dictionary OR it is part of the
 // replacement of a formatting rule that fired. Dictionary covers boosting +
 // post-correction; rule replacements cover the full multi-word output.
+// Only the ordinary first pass is simulated here: firing a post-conversion
+// rule on raw text could highlight a match that the real pipeline never makes.
 fn rule_changed_words(raw_text: &str, settings: &FormattingSettings) -> HashSet<String> {
     let mut current = raw_text.to_string();
     let mut changed = HashSet::new();
     for rule in &settings.rules {
-        if rule.enabled && !rule.trigger.is_empty() {
+        if rule.enabled && !rule.after_number_conversion && !rule.trigger.is_empty() {
             let before = current.clone();
             current =
                 apply_custom_rule(&current, &rule.trigger, &rule.replacement, &rule.match_mode);
@@ -294,5 +296,28 @@ mod tests {
         );
         assert_eq!(result.text, "Claude code here");
         assert_eq!(result.highlights.len(), 2);
+    }
+
+    #[test]
+    fn post_conversion_rule_is_not_fired_on_raw_text_for_highlights() {
+        let settings = FormattingSettings {
+            built_in: BuiltInOptions {
+                short_text_correction: 0,
+                trailing_space: false,
+                ..Default::default()
+            },
+            rules: vec![FormattingRule {
+                id: "post".to_string(),
+                trigger: "un à deux".to_string(),
+                replacement: "un".to_string(),
+                enabled: true,
+                match_mode: MatchMode::Exact,
+                after_number_conversion: true,
+                ..Default::default()
+            }],
+        };
+        let result = apply_formatting_with_highlights("un à deux".to_string(), &settings);
+        assert_eq!(result.text, "un à 2");
+        assert!(result.highlights.is_empty());
     }
 }

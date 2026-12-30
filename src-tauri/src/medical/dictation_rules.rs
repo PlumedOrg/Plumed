@@ -8,10 +8,12 @@
 //! and read here, as is a newer one downloaded from the `dictation-rules`
 //! release. Written with Claude Code.
 //!
-//! CSV format: columns `id,remplacement,regex,example_pre,example_post`
-//! and an optional `name` (display label, empty for most rules), blank lines
-//! and `#` comment lines ignored, `\n` in a replacement or an example is a
-//! newline. Rows whose replacement ends in `\u` (uppercase the next letter)
+//! CSV format: columns `id,remplacement,regex,example_pre,example_post`,
+//! optional `name` (display label, empty for most rules) and
+//! `after_number_conversion` (`true` skips the ordinary pass and runs the rule
+//! only after number conversion), blank lines and `#` comment lines ignored,
+//! `\n` in a replacement or an example is a newline. Rows whose replacement
+//! ends in `\u` (uppercase the next letter)
 //! are skipped: Plumed's formatter cannot do that. Lookarounds are fine, the
 //! formatter falls back to `fancy_regex` for them (`RuleRegex`).
 
@@ -39,6 +41,7 @@ struct DictationRule {
     example_pre: String,
     example_post: String,
     name: Option<String>,
+    after_number_conversion: bool,
 }
 
 /// Splits CSV `text` into records of fields (RFC 4180: a field in double
@@ -98,6 +101,7 @@ fn parse(text: &str) -> Vec<DictationRule> {
         return Vec::new();
     };
     let name_at = column("name");
+    let after_number_conversion_at = column("after_number_conversion");
     let newlines = |s: &str| s.replace("\\n", "\n");
     records
         .filter_map(|record| {
@@ -113,6 +117,9 @@ fn parse(text: &str) -> Vec<DictationRule> {
             let (example_pre, example_post) = (newlines(field(pre_at)), newlines(field(post_at)));
             let id_source = format!("{ID_SOURCE_NAME}\0{example_pre}\0{example_post}");
             let name = name_at.map(field).map(str::trim).filter(|n| !n.is_empty());
+            let after_number_conversion = after_number_conversion_at
+                .map(field)
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"));
             Some(DictationRule {
                 id: uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, id_source.as_bytes())
                     .to_string(),
@@ -121,6 +128,7 @@ fn parse(text: &str) -> Vec<DictationRule> {
                 example_pre,
                 example_post,
                 name: name.map(str::to_string),
+                after_number_conversion,
             })
         })
         .collect()
@@ -137,6 +145,7 @@ pub(crate) fn rules_of(text: &str) -> Vec<FormattingRule> {
             enabled: true,
             match_mode: MatchMode::Regex,
             name: rule.name,
+            after_number_conversion: rule.after_number_conversion,
         })
         .collect()
 }
@@ -240,6 +249,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_optional_after_number_conversion_column_marks_rules() {
+        let csv = "id,remplacement,regex,example_pre,example_post,name,after_number_conversion\n\
+                   a,X,x,x,X,,true\n\
+                   b,Y,y,y,Y,,false\n\
+                   c,Z,z,z,Z\n";
+        let flags: Vec<bool> = rules_of(csv)
+            .into_iter()
+            .map(|rule| rule.after_number_conversion)
+            .collect();
+        assert_eq!(flags, [true, false, false]);
+        // Without the column (older sets), every rule stays ordinary.
+        assert!(
+            !rules_of("id,remplacement,regex,example_pre,example_post\na,X,x,x,X\n")[0]
+                .after_number_conversion
+        );
+    }
+
     /// Rules writing a temporary form that a later rule undoes on purpose, so
     /// their own example never survives the whole list: "à la ligne de base"
     /// becomes "à la-ligne de base" to hide it from the line break rule, then
@@ -317,6 +344,75 @@ mod tests {
             out("on pose trois points de suture"),
             "on pose 3 points de suture "
         );
+    }
+
+    #[test]
+    fn default_settings_write_numeric_ranges_with_one_as_a_digit() {
+        let out = |text: &str| {
+            apply_formatting(text.to_string(), &FormattingSettings::default())
+                .trim_end()
+                .to_string()
+        };
+        for (pre, post) in [
+            ("un à 2", "1 à 2"),
+            ("un à 10", "1 à 10"),
+            ("un à deux", "1 à 2"),
+            ("un à vingt-trois", "1 à 23"),
+            ("Un à 2,5", "1 à 2,5"),
+            ("1 à 2", "1 à 2"),
+            ("une à 2", "une à 2"),
+        ] {
+            assert_eq!(out(pre), post, "input: {pre}");
+        }
+        assert_eq!(out("un frère et deux milligrammes"), "un frère et 2 mg");
+    }
+
+    #[test]
+    fn numeric_range_rule_runs_after_the_formatting_rules_step() {
+        let settings = FormattingSettings::default();
+        for (pre, post) in [
+            ("un à 2", "1 à 2"),
+            ("un à 10", "1 à 10"),
+            ("un à deux", "1 à 2"),
+        ] {
+            let mut trace = crate::history::StepTrace::on();
+            let result = crate::formatting_rules::apply_formatting_traced(
+                pre.to_string(),
+                &settings,
+                &mut trace,
+            );
+            let steps = trace.into_steps();
+            let formatting = steps
+                .iter()
+                .find(|step| step.step_id == crate::history::PipelineStep::FormattingRules)
+                .unwrap();
+            assert_eq!(formatting.text_after, pre, "input: {pre}");
+            assert_eq!(result, post, "input: {pre}");
+        }
+    }
+
+    #[test]
+    fn numeric_range_rule_still_waits_for_digits_when_conversion_is_disabled() {
+        let rule = rules_of(BUNDLED_CSV)
+            .into_iter()
+            .find(|rule| rule.trigger == r"\b[Uu]n(\s+à\s+\d)")
+            .unwrap();
+        assert!(rule.after_number_conversion);
+        let settings = rules_only(vec![rule]);
+        let out = |text: &str| apply_formatting(text.to_string(), &settings);
+        // The post-conversion phase runs even when conversion is a no-op.
+        assert_eq!(out("un à 2"), "1 à 2");
+        assert_eq!(out("un à 10"), "1 à 10");
+        for kept in [
+            "un à deux",
+            "un à cinq",
+            "1 à 2",
+            "un frère",
+            "une à 2",
+            "un à la ligne",
+        ] {
+            assert_eq!(out(kept), kept);
+        }
     }
 
     #[test]

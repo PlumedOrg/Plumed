@@ -7,6 +7,8 @@ export interface FormattingRule {
     enabled: boolean;
     match_mode: MatchMode;
     name?: string;
+    /** Skip the ordinary pass and run only after number conversion. */
+    after_number_conversion?: boolean;
 }
 
 export interface BuiltInOptions {
@@ -67,5 +69,6 @@ export function migrateRule(raw: Record<string, unknown>): FormattingRule {
         enabled: raw.enabled as boolean,
         match_mode: raw.exact_match === true ? 'exact' : 'smart',
         name: raw.name as string | undefined,
+        after_number_conversion: raw.after_number_conversion as boolean | undefined,
     };
 }

@@ -2,10 +2,10 @@
 //! seeded at install (see `medical::dictation_rules`) up to date with the
 //! bundled ones, at each startup, without touching the user's own work:
 //!
-//! - a seeded rule the user never edited (same id, trigger and replacement
-//!   as a version Plumed offered) gets the bundled trigger and replacement,
-//!   or is removed when the bundled rules dropped it (its "enabled" switch
-//!   and name are kept);
+//! - a seeded rule the user never edited (same id, trigger, replacement and
+//!   post-conversion flag as a version Plumed offered) gets the bundled
+//!   trigger, replacement and flag, or is removed when the bundled rules
+//!   dropped it (its "enabled" switch and name are kept);
 //! - a bundled rule never offered before is added, after the bundled rule
 //!   that precedes it (the rules run in order);
 //! - an edited rule, or one the user deleted, stays as it is.
@@ -25,6 +25,10 @@ pub struct OfferedRule {
     pub id: String,
     pub trigger: String,
     pub replacement: String,
+    /// Part of the offered identity so a flag-only update reaches untouched rules.
+    /// Snapshots written before this field existed default to false.
+    #[serde(default)]
+    pub after_number_conversion: bool,
 }
 
 impl OfferedRule {
@@ -33,11 +37,15 @@ impl OfferedRule {
             id: rule.id.clone(),
             trigger: rule.trigger.clone(),
             replacement: rule.replacement.clone(),
+            after_number_conversion: rule.after_number_conversion,
         }
     }
 
     fn matches(&self, rule: &FormattingRule) -> bool {
-        self.id == rule.id && self.trigger == rule.trigger && self.replacement == rule.replacement
+        self.id == rule.id
+            && self.trigger == rule.trigger
+            && self.replacement == rule.replacement
+            && self.after_number_conversion == rule.after_number_conversion
     }
 }
 
@@ -55,6 +63,7 @@ fn past_defaults() -> Vec<OfferedRule> {
             id,
             trigger,
             replacement,
+            after_number_conversion: false,
         })
         .collect()
 }
@@ -91,6 +100,7 @@ pub fn update(
                 rule.trigger = default.trigger.clone();
                 rule.replacement = default.replacement.clone();
                 rule.match_mode = MatchMode::Regex;
+                rule.after_number_conversion = default.after_number_conversion;
                 true
             }
             None => false,
@@ -133,6 +143,7 @@ mod tests {
             enabled: true,
             match_mode: MatchMode::Regex,
             name: None,
+            after_number_conversion: false,
         }
     }
 
@@ -197,6 +208,32 @@ mod tests {
         let mut rules = vec![rule("b", "2", ""), rule("a", "edited", "")];
         update(&mut rules, Some(&offered(&defaults)), &defaults);
         assert_eq!(summary(&rules), vec![("b", "2"), ("a", "edited")]);
+    }
+
+    #[test]
+    fn only_untouched_rules_follow_post_conversion_flag_changes() {
+        let before = [rule("a", "un", "1"), rule("b", "une", "1")];
+        let mut edited = before[1].clone();
+        edited.trigger = "edited".to_string();
+        let mut rules = vec![before[0].clone(), edited];
+        let mut default_a = before[0].clone();
+        default_a.after_number_conversion = true;
+        let mut default_b = before[1].clone();
+        default_b.after_number_conversion = true;
+        let defaults = [default_a, default_b];
+
+        update(&mut rules, Some(&offered(&before)), &defaults);
+
+        assert!(rules[0].after_number_conversion);
+        assert_eq!(rules[1].trigger, "edited");
+        assert!(!rules[1].after_number_conversion);
+    }
+
+    #[test]
+    fn offered_snapshots_without_the_phase_field_remain_ordinary() {
+        let offered: OfferedRule =
+            serde_json::from_str(r#"{"id":"a","trigger":"un","replacement":"1"}"#).unwrap();
+        assert!(!offered.after_number_conversion);
     }
 
     /// An install seeded with UltiMed rules v2.1.7 (Plumed 1.4.0, before the

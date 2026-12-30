@@ -59,7 +59,7 @@ Deux options, activées par défaut, écrivent les noms des médicaments comme d
 - **Substances actives en majuscules** : les dénominations communes internationales (DCI) de la base de données publique des médicaments sont écrites en majuscules, avec leurs accents : « paracétamol » devient « PARACÉTAMOL ».
 - **Marques suivies de leurs substances** : un nom de marque reçoit ® et ses substances actives entre parenthèses : « doliprane » devient « Doliprane® (PARACÉTAMOL) ». Les marques qui sont aussi des mots courants, des prénoms ou des lieux ne sont pas touchées, et une marque déjà suivie de ® ou de ses substances n'est pas modifiée une seconde fois.
 
-Trois de ces options s'appliquent en fait plus loin, ce qui est indiqué à côté d'elles : la correction des textes courts après l'étape 5, la mise en forme après l'étape 6, et les noms des médicaments après l'étape 7. Comme les nombres sont écrits en chiffres après les règles de formatage, les règles qui portent sur des chiffres sont appliquées une seconde fois juste après : « J cinq » devient « J 5 », puis « J5 ».
+Trois de ces options s'appliquent en fait plus loin, ce qui est indiqué à côté d'elles : la correction des textes courts après l'étape 5, la mise en forme après l'étape 6, et les noms des médicaments après l'étape 7. Comme les nombres sont écrits en chiffres après les règles de formatage, les règles qui portent sur des chiffres sont appliquées une seconde fois juste après, si la conversion a changé le texte : « J cinq » devient « J 5 », puis « J5 ». Les règles marquées `after_number_conversion` ne s'appliquent qu'après cette conversion, même si elle est désactivée ou ne change rien : « un à 2 » devient « 1 à 2 », et « un à deux » devient « 1 à 2 » une fois les nombres convertis.
 
 ## Erreurs résiduelles
 
@@ -112,13 +112,14 @@ Vos règles de mise en forme : « dire ceci » donne « écrire cela ». Au dép
 
 ### Règles de dictée
 
-Une nouvelle installation contient 80 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
+Une nouvelle installation contient 81 règles de dictée médicale : unités, constantes, ponctuation et mise en page dictées. Quelques exemples :
 
 | Vous dites | Plumed écrit |
 | --- | --- |
 | 15 mg par kilo par jour | 15 mg/kg/j |
 | 3 fois par jour | 3/j |
 | une heure par nuit | 1h/nuit |
+| un à 2 ou un à deux | 1 à 2 |
 | EVA 5 sur 10 | EVA 5/10 |
 | J 5 | J5 |
 | 2 comprimés | 2 cp |

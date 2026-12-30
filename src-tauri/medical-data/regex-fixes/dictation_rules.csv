@@ -1,4 +1,4 @@
-id,remplacement,regex,example_pre,example_post,name
+id,remplacement,regex,example_pre,example_post,name,after_number_conversion
 # === constante ===
 
 192c715c-d03c,mg/kg/j,\b(?:mg|milligrammes?)\s?par\s?kilo\s?par\s?jour\b,15 mg par kilo par jour,15 mg/kg/j
@@ -35,6 +35,7 @@ b5abebfa-c3ae, 1h, +une\s+heures?\b,pendant une heure,pendant 1h
 012235aa-ccc5,$1/$2,(?i)\b(\d+|z[eé]ro|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?)\s+sur\s+(\d+|z[eé]ro|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?)\b,EVA 5 sur 10,EVA 5/10
 dd75543f-5838,J$1,\bJ\s+(\d+)\b,J 5,J5
 4fa12e22-330d,1 $1,\b[Uu]ne?\s+(g|mg|µg|mL|UI|cp|l/min|m2|mmHg)\b,un g,1 g
+06fa227c-6e9a,1$1,\b[Uu]n(\s+à\s+\d),un à 2,1 à 2,,true
 413b1174-2ebc,$1$2,"\b(\d+(?:[.,]\d+)?)\s+(h)\b",2 h,2h
 cc4927e7-30e4,$1 min,"\b(\d+(?:[.,]\d+)?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?)\s+minutes?\b",quarante minutes,quarante min
 8aee709e-140e,1min,\b[Uu]ne\s+minute\b,une minute,1min
