@@ -5,7 +5,7 @@ import { SettingsUI } from '@/components/settings-ui';
 import { ExternalLink } from '@/components/external-link';
 import { useTranslation } from '@/i18n';
 import { CliCommandRow } from './cli-command-row/cli-command-row';
-import { CLI_COMMANDS, CLI_DOC_URL } from './cli-commands-panel.helpers';
+import { APPIMAGE_CLI_EXAMPLE, CLI_COMMANDS, CLI_DOC_URL } from './cli-commands-panel.helpers';
 
 export const CliCommandsPanel = () => {
     const { t } = useTranslation();
@@ -31,6 +31,14 @@ export const CliCommandsPanel = () => {
                             }}
                         />
                     </Typography.Paragraph>
+                    <Typography.Paragraph className="text-foreground text-xs">
+                        {t(
+                            'With an AppImage, replace `plumed` with the full path to your AppImage in every command. Replace the example path below with yours:'
+                        )}
+                    </Typography.Paragraph>
+                    <code className="block overflow-x-auto rounded bg-surface-header px-2 py-1 font-mono text-[11px]">
+                        {APPIMAGE_CLI_EXAMPLE}
+                    </code>
                     <ExternalLink href={CLI_DOC_URL} className="text-xs font-semibold">
                         {t('Setup guide')}
                     </ExternalLink>

@@ -48,7 +48,9 @@ plumed --cancel          # annule l'enregistrement en cours
 
 Toutes les commandes : [Ligne de commande](/docs/fonctionnalites/ligne-de-commande/).
 
-La saisie directe du texte demande l'accès à `/dev/uinput`, par une règle udev que Plumed propose d'installer.
+Avec l'AppImage, remplacez `plumed` par le chemin complet de votre fichier dans chaque commande, par exemple `/home/alice/Downloads/Plumed_amd64.AppImage --transcription`. Ce chemin est un exemple fictif : adaptez-le à l'emplacement de votre AppImage.
+
+Sous Wayland, le collage standard (`Ctrl+V`), le collage pour terminal (`Ctrl+Maj+V`) et la saisie directe utilisent tous `/dev/uinput` pour injecter les touches. Plumed propose d'installer la règle udev si l'accès manque. Sans cet accès, la dictée reste disponible dans l'historique de Dicter, mais le collage automatique échoue.
 
 ## Longues pauses
 

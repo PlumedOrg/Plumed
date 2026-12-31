@@ -17,6 +17,7 @@ import { CommandPill } from '../command-pill/command-pill';
 import {
     DEFAULT_SHORTCUT_PATH,
     DESKTOP_ENV_SHORTCUT_PATH,
+    WAYLAND_APPIMAGE_SETUP_COMMAND,
     WAYLAND_CLI_SETUP_COMMAND,
 } from '../wayland-cli-onboarding-card.helpers';
 import { SetupStep } from './setup-step/setup-step';
@@ -65,6 +66,14 @@ export const WaylandCliSetupDialog = ({ open, onClose }: WaylandCliSetupDialogPr
                             {t('Copy this command', { context: 'step' })}
                         </Typography.Paragraph>
                         <CommandPill command={WAYLAND_CLI_SETUP_COMMAND} />
+                        <Typography.Paragraph className="text-xs">
+                            {t(
+                                'With an AppImage, use this command instead. Replace this example with the full path to your own AppImage:'
+                            )}
+                        </Typography.Paragraph>
+                        <div className="max-w-full overflow-x-auto">
+                            <CommandPill command={WAYLAND_APPIMAGE_SETUP_COMMAND} />
+                        </div>
                     </SetupStep>
                     <SetupStep number={2}>
                         <Typography.Paragraph className="text-foreground">{instruction}</Typography.Paragraph>

@@ -10,7 +10,7 @@
 # the root group itself only holds root.
 #
 # Not shipped in the packages: it is installed only when the user runs the
-# command shown by the app when direct typing on Wayland is unavailable
+# command shown by the app when Wayland keystroke injection is unavailable
 # (the "Copy command" button of the `wayland-inject-unavailable` toast,
 # `src/features/layout/listeners/wayland-listener.tsx`, which builds the
 # command from this file's rule lines, so this file is the one copy).
