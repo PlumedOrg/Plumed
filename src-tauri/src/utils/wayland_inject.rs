@@ -12,6 +12,7 @@ use input_linux::{
 use log::{debug, warn};
 use serde::Serialize;
 use std::fs::{File, OpenOptions};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -34,16 +35,25 @@ const CHORD_HOLD_DELAY: Duration = Duration::from_millis(16);
 // when typed frequently across word boundaries.
 const SPACE_HOLD_DELAY: Duration = Duration::from_millis(24);
 
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WaylandInjectErrorKind {
+    Init,
+    Write,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct WaylandInjectState {
     pub available: bool,
     pub last_error: Option<String>,
+    pub last_error_kind: Option<WaylandInjectErrorKind>,
 }
 
 #[derive(Default)]
 struct DeviceSlot {
     handle: Option<UInputHandle<File>>,
     last_error: Option<String>,
+    last_error_kind: Option<WaylandInjectErrorKind>,
 }
 
 impl DeviceSlot {
@@ -51,6 +61,7 @@ impl DeviceSlot {
         WaylandInjectState {
             available: self.handle.is_some(),
             last_error: self.last_error.clone(),
+            last_error_kind: self.last_error_kind,
         }
     }
 }
@@ -60,6 +71,7 @@ static DEVICE: OnceLock<Mutex<DeviceSlot>> = OnceLock::new();
 // 500 ms kernel enumeration delay. State queries and paste retries can
 // therefore observe the last result while another attempt is running.
 static INIT_LOCK: Mutex<()> = Mutex::new(());
+static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 
 fn device_slot() -> &'static Mutex<DeviceSlot> {
     DEVICE.get_or_init(|| Mutex::new(DeviceSlot::default()))
@@ -76,11 +88,15 @@ fn init_error(error: std::io::Error) -> String {
 fn init_slot(
     slot: &Mutex<DeviceSlot>,
     init_lock: &Mutex<()>,
+    shutting_down: &AtomicBool,
     build: impl FnOnce() -> std::io::Result<UInputHandle<File>>,
 ) -> Result<(), String> {
     let _initializing = init_lock
         .lock()
         .map_err(|e| format!("uinput init mutex poisoned: {}", e))?;
+    if shutting_down.load(Ordering::SeqCst) {
+        return Err("wayland_inject: shutting down".to_string());
+    }
     {
         let guard = slot
             .lock()
@@ -101,11 +117,13 @@ fn init_slot(
             debug!("wayland_inject: /dev/uinput virtual keyboard ready");
             guard.handle = Some(handle);
             guard.last_error = None;
+            guard.last_error_kind = None;
             Ok(())
         }
         Err(error) => {
             let message = init_error(error);
             guard.last_error = Some(message.clone());
+            guard.last_error_kind = Some(WaylandInjectErrorKind::Init);
             Err(message)
         }
     }
@@ -189,7 +207,7 @@ fn build_device() -> std::io::Result<UInputHandle<File>> {
 }
 
 pub fn init() -> Result<(), String> {
-    init_slot(device_slot(), &INIT_LOCK, build_device)
+    init_slot(device_slot(), &INIT_LOCK, &SHUTTING_DOWN, build_device)
 }
 
 // Rehydrates a failure that happened before the frontend listener mounted.
@@ -359,27 +377,60 @@ fn io_err(e: std::io::Error) -> TypeTextError {
     TypeTextError::IoError(e.to_string())
 }
 
-// Called from Tauri's `RunEvent::Exit` so `UI_DEV_DESTROY` fires
-// promptly instead of waiting for the OS to reap the fds. Idempotent.
-pub fn shutdown() {
-    // Same lock order as init_slot: a late initialization cannot recreate the
-    // device after the exit path destroyed it.
-    let Ok(_initializing) = INIT_LOCK.lock() else {
+fn destroy_handle(guard: &mut DeviceSlot, context: &str) {
+    if let Some(handle) = guard.handle.take() {
+        if let Err(e) = handle.dev_destroy() {
+            warn!("wayland_inject {}: dev_destroy failed: {}", context, e);
+        } else {
+            debug!("wayland_inject: virtual keyboard destroyed ({})", context);
+        }
+    }
+}
+
+fn mark_slot_unavailable(slot: &Mutex<DeviceSlot>, message: String) -> WaylandInjectState {
+    let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+    let kind = if guard.handle.is_some() {
+        WaylandInjectErrorKind::Write
+    } else {
+        WaylandInjectErrorKind::Init
+    };
+    guard.last_error = Some(message);
+    guard.last_error_kind = Some(kind);
+    destroy_handle(&mut guard, "after inject failure");
+    guard.state()
+}
+
+/// Records an actual injection failure and destroys the current handle so the
+/// next paste builds a fresh device instead of reusing a dead one.
+pub fn mark_unavailable(message: String) -> WaylandInjectState {
+    mark_slot_unavailable(device_slot(), message)
+}
+
+fn shutdown_slot(
+    slot: Option<&Mutex<DeviceSlot>>,
+    init_lock: &Mutex<()>,
+    shutting_down: &AtomicBool,
+) {
+    // Set the flag before waiting for INIT_LOCK. An init that acquires the lock
+    // afterwards sees it and returns without building; one already building
+    // finishes before this function destroys the handle.
+    shutting_down.store(true, Ordering::SeqCst);
+    let Ok(_initializing) = init_lock.lock() else {
         return;
     };
-    let Some(cell) = DEVICE.get() else {
+    let Some(cell) = slot else {
         return;
     };
     let Ok(mut guard) = cell.lock() else {
         return;
     };
-    if let Some(handle) = guard.handle.take() {
-        if let Err(e) = handle.dev_destroy() {
-            warn!("wayland_inject shutdown: dev_destroy failed: {}", e);
-        } else {
-            debug!("wayland_inject: virtual keyboard destroyed");
-        }
-    }
+    destroy_handle(&mut guard, "shutdown");
+}
+
+// Called from Tauri's `RunEvent::Exit` so `UI_DEV_DESTROY` fires
+// promptly instead of waiting for the OS to reap the fds. Idempotent.
+pub fn shutdown() {
+    shutdown_slot(DEVICE.get(), &INIT_LOCK, &SHUTTING_DOWN);
 }
 
 #[cfg(test)]
@@ -401,8 +452,8 @@ mod tests {
     use std::cell::Cell;
 
     fn fake_handle() -> UInputHandle<File> {
-        // No ioctl is called: this only lets the state machine store a handle
-        // without requiring the test runner to have access to /dev/uinput.
+        // Store a handle without requiring access to /dev/uinput. Tests that
+        // destroy it accept the expected ioctl error from /dev/null.
         UInputHandle::new(File::open("/dev/null").expect("open /dev/null"))
     }
 
@@ -410,9 +461,10 @@ mod tests {
     fn failed_init_is_recorded_and_retried_without_rebuilding_a_ready_device() {
         let slot = Mutex::new(DeviceSlot::default());
         let init_lock = Mutex::new(());
+        let shutting_down = AtomicBool::new(false);
         let attempts = Cell::new(0);
 
-        let first = init_slot(&slot, &init_lock, || {
+        let first = init_slot(&slot, &init_lock, &shutting_down, || {
             attempts.set(attempts.get() + 1);
             Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
@@ -422,9 +474,14 @@ mod tests {
         assert!(first.unwrap_err().contains("denied"));
         let failed = slot.lock().unwrap().state();
         assert!(!failed.available);
-        assert!(failed.last_error.unwrap().contains("TAG+=\"uaccess\""));
+        assert!(failed
+            .last_error
+            .as_deref()
+            .unwrap()
+            .contains("TAG+=\"uaccess\""));
+        assert_eq!(failed.last_error_kind, Some(WaylandInjectErrorKind::Init));
 
-        let second = init_slot(&slot, &init_lock, || {
+        let second = init_slot(&slot, &init_lock, &shutting_down, || {
             attempts.set(attempts.get() + 1);
             Ok(fake_handle())
         });
@@ -432,17 +489,85 @@ mod tests {
         let ready = slot.lock().unwrap().state();
         assert!(ready.available);
         assert_eq!(ready.last_error, None);
+        assert_eq!(ready.last_error_kind, None);
         assert_eq!(attempts.get(), 2);
 
         let third = init_slot(
             &slot,
             &init_lock,
+            &shutting_down,
             || -> std::io::Result<UInputHandle<File>> {
                 panic!("a ready device must not be rebuilt")
             },
         );
         assert!(third.is_ok());
         assert_eq!(attempts.get(), 2);
+    }
+
+    #[test]
+    fn inject_failure_destroys_the_handle_and_the_next_init_rebuilds_it() {
+        let slot = Mutex::new(DeviceSlot {
+            handle: Some(fake_handle()),
+            last_error: None,
+            last_error_kind: None,
+        });
+        let failed = mark_slot_unavailable(&slot, "write failed".to_string());
+
+        assert!(!failed.available);
+        assert_eq!(failed.last_error.as_deref(), Some("write failed"));
+        assert_eq!(failed.last_error_kind, Some(WaylandInjectErrorKind::Write));
+        let wire = serde_json::to_value(&failed).unwrap();
+        assert_eq!(wire["last_error_kind"], "write");
+
+        let init_lock = Mutex::new(());
+        let shutting_down = AtomicBool::new(false);
+        let attempts = Cell::new(0);
+        let retry = init_slot(&slot, &init_lock, &shutting_down, || {
+            attempts.set(attempts.get() + 1);
+            Ok(fake_handle())
+        });
+        assert!(retry.is_ok());
+        assert_eq!(attempts.get(), 1);
+        let ready = slot.lock().unwrap().state();
+        assert!(ready.available);
+        assert_eq!(ready.last_error, None);
+        assert_eq!(ready.last_error_kind, None);
+    }
+
+    #[test]
+    fn shutdown_flag_stops_an_init_waiting_for_the_lock() {
+        let slot = Mutex::new(DeviceSlot::default());
+        let init_lock = Mutex::new(());
+        let shutting_down = AtomicBool::new(false);
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+        let guard = init_lock.lock().unwrap();
+
+        std::thread::scope(|scope| {
+            let init_thread = scope.spawn(|| {
+                init_slot(&slot, &init_lock, &shutting_down, || {
+                    attempts.fetch_add(1, Ordering::SeqCst);
+                    Ok(fake_handle())
+                })
+            });
+            let shutdown_thread = scope.spawn(|| {
+                shutdown_slot(Some(&slot), &init_lock, &shutting_down);
+            });
+
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while !shutting_down.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+                std::thread::yield_now();
+            }
+            let flag_set = shutting_down.load(Ordering::SeqCst);
+            drop(guard);
+            assert!(flag_set, "shutdown did not set its flag before locking");
+
+            let result = init_thread.join().unwrap();
+            shutdown_thread.join().unwrap();
+            assert!(result.unwrap_err().contains("shutting down"));
+        });
+
+        assert_eq!(attempts.load(Ordering::SeqCst), 0);
+        assert!(!slot.lock().unwrap().state().available);
     }
 
     #[test]

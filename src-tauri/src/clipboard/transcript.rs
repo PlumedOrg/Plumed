@@ -55,10 +55,10 @@ fn write_with_hints(text: &str) -> Result<(), arboard::Error> {
 /// whatever the paste gave, so a failed Ctrl+V does not leave the transcript in
 /// the clipboard against the user's setting. The paste error wins over a
 /// restore error, which is then only logged.
-pub(crate) fn finish_paste(
-    paste_result: Result<(), String>,
-    restore: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
+pub(crate) fn finish_paste<E: std::fmt::Display>(
+    paste_result: Result<(), E>,
+    restore: impl FnOnce() -> Result<(), E>,
+) -> Result<(), E> {
     let restored = restore();
     match (paste_result, restored) {
         (Err(paste), Err(restore)) => {
@@ -98,6 +98,6 @@ mod tests {
             finish_paste(Ok(()), || Err("busy".into())),
             Err("busy".to_string())
         );
-        assert_eq!(finish_paste(Ok(()), || Ok(())), Ok(()));
+        assert_eq!(finish_paste(Ok(()), || Ok::<(), String>(())), Ok(()));
     }
 }

@@ -24,10 +24,28 @@ export const RecordingErrorListener = () => {
                     : t('Microphone unavailable. Please check your device connection.')
             );
         });
+        const unlistenPasteFailed = listen('paste-failed', () => {
+            toast.error(
+                t(
+                    'Automatic paste failed. The transcription is saved in Dicter history, where you can copy it manually.'
+                ),
+                { toastId: 'paste-failed', autoClose: 8000 }
+            );
+        });
+        const unlistenClipboardRestoreFailed = listen('clipboard-restore-failed', () => {
+            toast.warning(
+                t(
+                    'The text was pasted, but Plumed could not restore the previous clipboard content. The transcript may still be in the clipboard.'
+                ),
+                { toastId: 'clipboard-restore-failed', autoClose: 8000 }
+            );
+        });
 
         return () => {
             unlistenNoMicrophone.then((fn) => fn());
             unlistenRecordingError.then((fn) => fn());
+            unlistenPasteFailed.then((fn) => fn());
+            unlistenClipboardRestoreFailed.then((fn) => fn());
         };
     }, [t, noMicrophoneMessage]);
 

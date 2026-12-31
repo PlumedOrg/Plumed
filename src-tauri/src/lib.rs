@@ -439,7 +439,10 @@ pub fn run() {
                     if let Err(e) = crate::utils::wayland_inject::init() {
                         warn!("wayland_inject init failed: {}", e);
                         use tauri::Emitter;
-                        if let Err(err) = startup_handle.emit("wayland-inject-unavailable", ()) {
+                        if let Err(err) = startup_handle.emit(
+                            "wayland-inject-unavailable",
+                            crate::utils::wayland_inject::current_state(),
+                        ) {
                             warn!("failed to emit wayland-inject-unavailable event: {}", err);
                         }
                     }

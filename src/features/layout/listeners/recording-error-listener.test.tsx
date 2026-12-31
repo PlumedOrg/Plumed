@@ -7,6 +7,7 @@ import { act, cleanup, render } from '@testing-library/react';
 
 const handlers = new Map<string, (event: { payload: string }) => void>();
 const error = vi.fn();
+const warning = vi.fn();
 const state: { policy: { allow_phone_mic: boolean } | null } = { policy: null };
 
 vi.mock('@tauri-apps/api/event', () => ({
@@ -16,7 +17,10 @@ vi.mock('@tauri-apps/api/event', () => ({
     },
 }));
 vi.mock('react-toastify', () => ({
-    toast: { error: (...args: unknown[]) => error(...args) },
+    toast: {
+        error: (...args: unknown[]) => error(...args),
+        warning: (...args: unknown[]) => warning(...args),
+    },
 }));
 vi.mock('@/i18n', () => ({
     useTranslation: () => ({
@@ -30,6 +34,7 @@ const { RecordingErrorListener } = await import('./recording-error-listener');
 
 beforeEach(() => {
     error.mockClear();
+    warning.mockClear();
     handlers.clear();
     state.policy = null;
 });
@@ -60,5 +65,24 @@ describe('RecordingErrorListener', () => {
         render(<RecordingErrorListener />);
         act(() => handlers.get('recording-error')?.({ payload: 'USB' }));
         expect(error).toHaveBeenCalledWith('Microphone "USB" is unavailable.');
+    });
+
+    it('points to history when automatic paste fails', () => {
+        render(<RecordingErrorListener />);
+        act(() => handlers.get('paste-failed')?.({ payload: 'no keyboard' }));
+        expect(error).toHaveBeenCalledWith(
+            'Automatic paste failed. The transcription is saved in Dicter history, where you can copy it manually.',
+            { toastId: 'paste-failed', autoClose: 8000 }
+        );
+    });
+
+    it('distinguishes a clipboard restore failure after a successful paste', () => {
+        render(<RecordingErrorListener />);
+        act(() => handlers.get('clipboard-restore-failed')?.({ payload: 'clipboard busy' }));
+        expect(warning).toHaveBeenCalledWith(
+            'The text was pasted, but Plumed could not restore the previous clipboard content. The transcript may still be in the clipboard.',
+            { toastId: 'clipboard-restore-failed', autoClose: 8000 }
+        );
+        expect(error).not.toHaveBeenCalled();
     });
 });

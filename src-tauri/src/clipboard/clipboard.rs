@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 #[cfg(target_os = "linux")]
 use std::sync::OnceLock;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 /// Held by every clipboard write and paste. Two pastes at once (a phone
@@ -34,7 +34,7 @@ pub fn paste(text: &str, app_handle: &tauri::AppHandle) -> Result<PasteOutcome, 
             }
             return Ok(PasteOutcome::Pasted);
         }
-        paste_with_delay(text, app_handle, &app_settings, 100)
+        paste_with_delay(text, app_handle, &app_settings, 100).map_err(|failure| failure.message)
     })
 }
 
@@ -43,20 +43,156 @@ pub fn paste_last_transcript(
     app_handle: &tauri::AppHandle,
 ) -> Result<PasteOutcome, String> {
     let app_settings = settings::load_settings(app_handle);
-    one_at_a_time(|| paste_with_delay(text, app_handle, &app_settings, 400))
+    one_at_a_time(|| {
+        paste_with_delay(text, app_handle, &app_settings, 400).map_err(|failure| failure.message)
+    })
 }
 
 pub fn copy_to_clipboard(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {
     one_at_a_time(|| write_transcript(text, app_handle))
 }
 
-#[allow(unused_variables)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PasteErrorOrigin {
+    WaylandInject,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PasteFailureStage {
+    Paste,
+    ClipboardRestore,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PasteFailure {
+    message: String,
+    origin: PasteErrorOrigin,
+    stage: PasteFailureStage,
+}
+
+impl PasteFailure {
+    fn wayland_inject(message: String) -> Self {
+        Self {
+            message,
+            origin: PasteErrorOrigin::WaylandInject,
+            stage: PasteFailureStage::Paste,
+        }
+    }
+
+    fn other(message: String) -> Self {
+        Self {
+            message,
+            origin: PasteErrorOrigin::Other,
+            stage: PasteFailureStage::Paste,
+        }
+    }
+
+    fn clipboard_restore(message: String) -> Self {
+        Self {
+            message,
+            origin: PasteErrorOrigin::Other,
+            stage: PasteFailureStage::ClipboardRestore,
+        }
+    }
+}
+
+impl From<String> for PasteFailure {
+    fn from(message: String) -> Self {
+        Self::other(message)
+    }
+}
+
+impl std::fmt::Display for PasteFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PasteNotification {
+    InjectAvailable,
+    InjectUnavailable,
+    PasteFailed,
+    ClipboardRestoreFailed,
+    None,
+}
+
+fn paste_notification(
+    result: &Result<PasteOutcome, PasteFailure>,
+    wayland_session: bool,
+) -> PasteNotification {
+    match result {
+        Ok(PasteOutcome::Pasted) if wayland_session => PasteNotification::InjectAvailable,
+        Ok(_) => PasteNotification::None,
+        Err(failure) if failure.stage == PasteFailureStage::ClipboardRestore => {
+            PasteNotification::ClipboardRestoreFailed
+        }
+        Err(failure) => match failure.origin {
+            PasteErrorOrigin::WaylandInject => PasteNotification::InjectUnavailable,
+            PasteErrorOrigin::Other => PasteNotification::PasteFailed,
+        },
+    }
+}
+
 fn paste_with_delay(
     text: &str,
     app_handle: &tauri::AppHandle,
     app_settings: &settings::AppSettings,
     macos_delay_ms: u64,
-) -> Result<PasteOutcome, String> {
+) -> Result<PasteOutcome, PasteFailure> {
+    let result = paste_with_delay_inner(text, app_handle, app_settings, macos_delay_ms);
+    emit_paste_result(app_handle, &result);
+    result
+}
+
+// Local dictation, paste-last and PhoneMic all come through this wrapper, so
+// none of their callers can silently swallow an automatic paste failure.
+fn emit_paste_result(app_handle: &tauri::AppHandle, result: &Result<PasteOutcome, PasteFailure>) {
+    #[cfg(target_os = "linux")]
+    let wayland_session = crate::utils::platform::is_wayland_session();
+    #[cfg(not(target_os = "linux"))]
+    let wayland_session = false;
+
+    match (paste_notification(result, wayland_session), result) {
+        (PasteNotification::InjectAvailable, _) => {
+            // Idempotent recovery notice: a successful retry dismisses the
+            // persistent udev warning, and no prior warning makes this a no-op.
+            let _ = app_handle.emit("wayland-inject-available", ());
+        }
+        (PasteNotification::InjectUnavailable, Err(failure)) => {
+            // Only an actual injection error invalidates the handle. Stored
+            // state must never decide the origin of a newer clipboard error.
+            #[cfg(target_os = "linux")]
+            let payload = crate::utils::wayland_inject::mark_unavailable(failure.message.clone());
+            #[cfg(not(target_os = "linux"))]
+            let payload = failure.message.clone();
+            // The toast also says that the dictation is in history.
+            // Do not stack a second generic error on the same failure.
+            let _ = app_handle.emit("wayland-inject-unavailable", payload);
+        }
+        (PasteNotification::ClipboardRestoreFailed, Err(failure)) => {
+            // Reaching the restore stage means the Wayland paste itself
+            // succeeded, so an older injection warning is stale too.
+            if wayland_session {
+                let _ = app_handle.emit("wayland-inject-available", ());
+            }
+            let _ = app_handle.emit("clipboard-restore-failed", failure.message.clone());
+        }
+        (PasteNotification::PasteFailed, Err(failure)) => {
+            let _ = app_handle.emit("paste-failed", failure.message.clone());
+        }
+        _ => {}
+    }
+}
+
+#[allow(unused_variables)]
+fn paste_with_delay_inner(
+    text: &str,
+    app_handle: &tauri::AppHandle,
+    app_settings: &settings::AppSettings,
+    macos_delay_ms: u64,
+) -> Result<PasteOutcome, PasteFailure> {
     if crate::utils::platform::foreground_window_is_elevated() {
         write_transcript(text, app_handle)?;
         warn!("Foreground window runs as administrator, the text was left in the clipboard");
@@ -107,9 +243,9 @@ fn paste_with_delay(
         if app_settings.copy_to_clipboard {
             return Ok(());
         }
-        snapshot
-            .restore(app_handle)
-            .map_err(|e| format!("Failed to restore clipboard: {}", e))
+        snapshot.restore(app_handle).map_err(|e| {
+            PasteFailure::clipboard_restore(format!("Failed to restore clipboard: {}", e))
+        })
     })
     .map(|()| PasteOutcome::Pasted)
 }
@@ -270,17 +406,18 @@ const MACOS_TEXT_CHUNK_CHARS: usize = 20;
 const MACOS_TEXT_CHUNK_PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
 
 #[allow(unused_variables)]
-fn paste_direct(text: &str, app_handle: &tauri::AppHandle) -> Result<(), String> {
+fn paste_direct(text: &str, app_handle: &tauri::AppHandle) -> Result<(), PasteFailure> {
     let text = &typable_text(text);
     #[cfg(target_os = "linux")]
     {
         if crate::utils::platform::is_wayland_session() {
-            return paste_direct_wayland(text);
+            return paste_direct_wayland(text).map_err(PasteFailure::wayland_inject);
         }
     }
 
     log::debug!("paste_direct: enigo path (len={})", text.len());
     crate::utils::enigo_session::with_enigo(app_handle, |enigo| type_text(enigo, text))
+        .map_err(PasteFailure::other)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -350,7 +487,10 @@ fn wayland_post_clipboard_delay_ms() -> u64 {
 }
 
 #[allow(unused_variables)]
-fn send_paste(paste_method: &PasteMethod, app_handle: &tauri::AppHandle) -> Result<(), String> {
+fn send_paste(
+    paste_method: &PasteMethod,
+    app_handle: &tauri::AppHandle,
+) -> Result<(), PasteFailure> {
     #[cfg(target_os = "linux")]
     {
         if crate::utils::platform::is_wayland_session() {
@@ -359,7 +499,8 @@ fn send_paste(paste_method: &PasteMethod, app_handle: &tauri::AppHandle) -> Resu
                 "send_paste: Wayland path (uinput Ctrl+{}V)",
                 if shift { "Shift+" } else { "" }
             );
-            return crate::utils::wayland_inject::paste(shift);
+            return crate::utils::wayland_inject::paste(shift)
+                .map_err(PasteFailure::wayland_inject);
         }
     }
 
@@ -407,6 +548,7 @@ fn send_paste(paste_method: &PasteMethod, app_handle: &tauri::AppHandle) -> Resu
 
         Ok(())
     })
+    .map_err(PasteFailure::other)
 }
 
 #[cfg(target_os = "macos")]
@@ -446,7 +588,11 @@ fn resolve_command_keycode(app_handle: &tauri::AppHandle, target: char) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use super::{one_at_a_time, split_into_chunks, typable_text};
+    use super::super::transcript::finish_paste;
+    use super::{
+        one_at_a_time, paste_notification, split_into_chunks, typable_text, PasteErrorOrigin,
+        PasteFailure, PasteFailureStage, PasteNotification, PasteOutcome,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
@@ -514,5 +660,78 @@ mod tests {
         let chunks = split_into_chunks(&text, 20);
 
         assert_eq!(chunks, vec![chunk.as_str(), chunk.as_str()]);
+    }
+
+    #[test]
+    fn paste_notifications_cover_success_blocked_and_actual_inject_failure() {
+        let pasted = Ok(PasteOutcome::Pasted);
+        assert_eq!(
+            paste_notification(&pasted, true),
+            PasteNotification::InjectAvailable
+        );
+        assert_eq!(paste_notification(&pasted, false), PasteNotification::None);
+
+        let blocked = Ok(PasteOutcome::Blocked);
+        assert_eq!(paste_notification(&blocked, true), PasteNotification::None);
+
+        let inject_failed = Err(PasteFailure::wayland_inject(
+            "device disconnected".to_string(),
+        ));
+        assert_eq!(
+            paste_notification(&inject_failed, true),
+            PasteNotification::InjectUnavailable
+        );
+        assert_eq!(
+            paste_notification(&inject_failed, false),
+            PasteNotification::InjectUnavailable,
+            "the actual error origin, not session detection, selects the event"
+        );
+    }
+
+    #[test]
+    fn clipboard_failure_stays_generic_with_an_old_inject_error() {
+        // An earlier inject error may still be stored elsewhere. This selector
+        // receives only the new result, so that old error cannot relabel it.
+        let _old_inject_error = PasteFailure::wayland_inject("old denial".to_string());
+        let clipboard_failed = Err(PasteFailure::other("clipboard busy".to_string()));
+
+        assert_eq!(
+            paste_notification(&clipboard_failed, true),
+            PasteNotification::PasteFailed
+        );
+        assert_eq!(
+            paste_notification(&clipboard_failed, false),
+            PasteNotification::PasteFailed
+        );
+    }
+
+    #[test]
+    fn finish_paste_preserves_the_actual_error_origin_and_stage() {
+        let inject_then_restore_failed = finish_paste(
+            Err(PasteFailure::wayland_inject(
+                "device disconnected".to_string(),
+            )),
+            || {
+                Err(PasteFailure::clipboard_restore(
+                    "clipboard busy".to_string(),
+                ))
+            },
+        );
+        let inject_failure = inject_then_restore_failed.unwrap_err();
+        assert_eq!(inject_failure.origin, PasteErrorOrigin::WaylandInject);
+        assert_eq!(inject_failure.stage, PasteFailureStage::Paste);
+
+        let restore_failed_after_success = finish_paste(Ok(()), || {
+            Err(PasteFailure::clipboard_restore(
+                "clipboard busy".to_string(),
+            ))
+        });
+        let restore_failure = restore_failed_after_success.unwrap_err();
+        assert_eq!(restore_failure.origin, PasteErrorOrigin::Other);
+        assert_eq!(restore_failure.stage, PasteFailureStage::ClipboardRestore);
+        assert_eq!(
+            paste_notification(&Err(restore_failure), true),
+            PasteNotification::ClipboardRestoreFailed
+        );
     }
 }
