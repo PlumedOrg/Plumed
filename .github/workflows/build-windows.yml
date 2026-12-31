@@ -82,7 +82,6 @@ jobs:
                   "ORT_TAURI_CONFIG=$config" >> $env:GITHUB_ENV
 
             - name: Download Grammalecte (grammar step)
-              if: ${{ inputs.dry == false }}
               shell: bash
               run: bash scripts/fetch-grammalecte.sh
 

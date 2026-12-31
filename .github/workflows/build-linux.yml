@@ -79,7 +79,6 @@ jobs:
                   echo 'RUSTFLAGS=-C link-arg=-Wl,-rpath,$ORIGIN/../lib/Plumed' >> "$GITHUB_ENV"
 
             - name: Download Grammalecte (grammar step)
-              if: ${{ inputs.dry == false }}
               shell: bash
               run: bash scripts/fetch-grammalecte.sh
 
