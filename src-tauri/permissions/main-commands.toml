@@ -41,6 +41,7 @@ permissions = [
     "allow-set-show-in-dock",
     "allow-get-linux-session-type",
     "allow-get-linux-distro-info",
+    "allow-get-wayland-inject-state",
     "allow-is-pacman-managed",
     "allow-get-output-volume-unsupported-reason",
     "allow-dismiss-wayland-notice",

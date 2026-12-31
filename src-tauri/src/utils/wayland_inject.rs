@@ -10,6 +10,7 @@ use input_linux::{
     SynchronizeEvent, UInputHandle,
 };
 use log::{debug, warn};
+use serde::Serialize;
 use std::fs::{File, OpenOptions};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -33,7 +34,82 @@ const CHORD_HOLD_DELAY: Duration = Duration::from_millis(16);
 // when typed frequently across word boundaries.
 const SPACE_HOLD_DELAY: Duration = Duration::from_millis(24);
 
-static DEVICE: OnceLock<Mutex<Option<UInputHandle<File>>>> = OnceLock::new();
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct WaylandInjectState {
+    pub available: bool,
+    pub last_error: Option<String>,
+}
+
+#[derive(Default)]
+struct DeviceSlot {
+    handle: Option<UInputHandle<File>>,
+    last_error: Option<String>,
+}
+
+impl DeviceSlot {
+    fn state(&self) -> WaylandInjectState {
+        WaylandInjectState {
+            available: self.handle.is_some(),
+            last_error: self.last_error.clone(),
+        }
+    }
+}
+
+static DEVICE: OnceLock<Mutex<DeviceSlot>> = OnceLock::new();
+// Serializes device creation without holding the state lock during the
+// 500 ms kernel enumeration delay. State queries and paste retries can
+// therefore observe the last result while another attempt is running.
+static INIT_LOCK: Mutex<()> = Mutex::new(());
+
+fn device_slot() -> &'static Mutex<DeviceSlot> {
+    DEVICE.get_or_init(|| Mutex::new(DeviceSlot::default()))
+}
+
+fn init_error(error: std::io::Error) -> String {
+    format!(
+        "failed to open /dev/uinput: {}, the `TAG+=\"uaccess\"` udev rule \
+         (packaging/linux/60-plumed-uinput.rules) is probably not installed",
+        error
+    )
+}
+
+fn init_slot(
+    slot: &Mutex<DeviceSlot>,
+    init_lock: &Mutex<()>,
+    build: impl FnOnce() -> std::io::Result<UInputHandle<File>>,
+) -> Result<(), String> {
+    let _initializing = init_lock
+        .lock()
+        .map_err(|e| format!("uinput init mutex poisoned: {}", e))?;
+    {
+        let guard = slot
+            .lock()
+            .map_err(|e| format!("uinput mutex poisoned: {}", e))?;
+        if guard.handle.is_some() {
+            debug!("wayland_inject: already initialised");
+            return Ok(());
+        }
+    }
+
+    // Do not hold the state lock while opening and enumerating the device.
+    let result = build();
+    let mut guard = slot
+        .lock()
+        .map_err(|e| format!("uinput mutex poisoned: {}", e))?;
+    match result {
+        Ok(handle) => {
+            debug!("wayland_inject: /dev/uinput virtual keyboard ready");
+            guard.handle = Some(handle);
+            guard.last_error = None;
+            Ok(())
+        }
+        Err(error) => {
+            let message = init_error(error);
+            guard.last_error = Some(message.clone());
+            Err(message)
+        }
+    }
+}
 
 fn now_timeval() -> timeval {
     let since_epoch = SystemTime::now()
@@ -113,40 +189,29 @@ fn build_device() -> std::io::Result<UInputHandle<File>> {
 }
 
 pub fn init() -> Result<(), String> {
-    let cell = DEVICE.get_or_init(|| Mutex::new(None));
-    let mut guard = cell
-        .lock()
-        .map_err(|e| format!("uinput mutex poisoned: {}", e))?;
+    init_slot(device_slot(), &INIT_LOCK, build_device)
+}
 
-    if guard.is_some() {
-        debug!("wayland_inject: already initialised");
-        return Ok(());
-    }
-
-    let handle = build_device().map_err(|e| {
-        format!(
-            "failed to open /dev/uinput: {}, the `TAG+=\"uaccess\"` udev rule \
-             (packaging/linux/60-plumed-uinput.rules) is probably not installed",
-            e
-        )
-    })?;
-
-    debug!("wayland_inject: /dev/uinput virtual keyboard ready");
-    *guard = Some(handle);
-    Ok(())
+// Rehydrates a failure that happened before the frontend listener mounted.
+// `None` means initialization has not started, or this is not a Wayland session
+// (the command adds the session check). A pending first attempt has no error yet.
+pub fn current_state() -> Option<WaylandInjectState> {
+    let guard = DEVICE.get()?.lock().ok()?;
+    Some(guard.state())
 }
 
 fn with_device<F>(op: &str, f: F) -> Result<(), String>
 where
     F: FnOnce(&UInputHandle<File>) -> std::io::Result<()>,
 {
-    let cell = DEVICE.get().ok_or_else(|| {
-        "wayland_inject::init() was never called, device not available".to_string()
-    })?;
-    let guard = cell
+    // A missing device is retried on every paste: installing the udev rule or
+    // loading the kernel module must not require restarting Plumed.
+    init()?;
+    let guard = device_slot()
         .lock()
         .map_err(|e| format!("uinput mutex poisoned: {}", e))?;
     let handle = guard
+        .handle
         .as_ref()
         .ok_or_else(|| "wayland_inject: no uinput device (init failed)".to_string())?;
 
@@ -204,9 +269,15 @@ pub fn type_text(text: &str) -> Result<(), TypeTextError> {
         return Ok(());
     }
 
-    let cell = DEVICE.get().ok_or(TypeTextError::DeviceUnavailable)?;
-    let guard = cell.lock().map_err(|_| TypeTextError::DeviceUnavailable)?;
-    let handle = guard.as_ref().ok_or(TypeTextError::DeviceUnavailable)?;
+    // Direct typing gets the same retry as Ctrl+V after a udev fix.
+    init().map_err(TypeTextError::IoError)?;
+    let guard = device_slot()
+        .lock()
+        .map_err(|_| TypeTextError::DeviceUnavailable)?;
+    let handle = guard
+        .handle
+        .as_ref()
+        .ok_or(TypeTextError::DeviceUnavailable)?;
 
     let mut skipped = 0usize;
     for c in text.chars() {
@@ -291,13 +362,18 @@ fn io_err(e: std::io::Error) -> TypeTextError {
 // Called from Tauri's `RunEvent::Exit` so `UI_DEV_DESTROY` fires
 // promptly instead of waiting for the OS to reap the fds. Idempotent.
 pub fn shutdown() {
+    // Same lock order as init_slot: a late initialization cannot recreate the
+    // device after the exit path destroyed it.
+    let Ok(_initializing) = INIT_LOCK.lock() else {
+        return;
+    };
     let Some(cell) = DEVICE.get() else {
         return;
     };
     let Ok(mut guard) = cell.lock() else {
         return;
     };
-    if let Some(handle) = guard.take() {
+    if let Some(handle) = guard.handle.take() {
         if let Err(e) = handle.dev_destroy() {
             warn!("wayland_inject shutdown: dev_destroy failed: {}", e);
         } else {
@@ -322,6 +398,52 @@ mod tests {
     }
 
     use super::*;
+    use std::cell::Cell;
+
+    fn fake_handle() -> UInputHandle<File> {
+        // No ioctl is called: this only lets the state machine store a handle
+        // without requiring the test runner to have access to /dev/uinput.
+        UInputHandle::new(File::open("/dev/null").expect("open /dev/null"))
+    }
+
+    #[test]
+    fn failed_init_is_recorded_and_retried_without_rebuilding_a_ready_device() {
+        let slot = Mutex::new(DeviceSlot::default());
+        let init_lock = Mutex::new(());
+        let attempts = Cell::new(0);
+
+        let first = init_slot(&slot, &init_lock, || {
+            attempts.set(attempts.get() + 1);
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "denied",
+            ))
+        });
+        assert!(first.unwrap_err().contains("denied"));
+        let failed = slot.lock().unwrap().state();
+        assert!(!failed.available);
+        assert!(failed.last_error.unwrap().contains("TAG+=\"uaccess\""));
+
+        let second = init_slot(&slot, &init_lock, || {
+            attempts.set(attempts.get() + 1);
+            Ok(fake_handle())
+        });
+        assert!(second.is_ok());
+        let ready = slot.lock().unwrap().state();
+        assert!(ready.available);
+        assert_eq!(ready.last_error, None);
+        assert_eq!(attempts.get(), 2);
+
+        let third = init_slot(
+            &slot,
+            &init_lock,
+            || -> std::io::Result<UInputHandle<File>> {
+                panic!("a ready device must not be rebuilt")
+            },
+        );
+        assert!(third.is_ok());
+        assert_eq!(attempts.get(), 2);
+    }
 
     #[test]
     fn key_frame_carries_scancode_key_and_sync() {

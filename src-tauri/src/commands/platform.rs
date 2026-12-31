@@ -13,6 +13,23 @@ pub fn get_linux_session_type() -> Option<String> {
     crate::utils::platform::get_linux_session_type().map(|session| session.as_str().to_string())
 }
 
+// State query complements the one-shot event: a webview that mounts after a
+// startup failure must still be able to show the udev fix.
+#[cfg(target_os = "linux")]
+#[command]
+pub fn get_wayland_inject_state() -> Option<crate::utils::wayland_inject::WaylandInjectState> {
+    if !crate::utils::platform::is_wayland_session() {
+        return None;
+    }
+    crate::utils::wayland_inject::current_state()
+}
+
+#[cfg(not(target_os = "linux"))]
+#[command]
+pub fn get_wayland_inject_state() -> Option<()> {
+    None
+}
+
 /// Wire-shape returned by the `get_linux_distro_info` Tauri command.
 ///
 /// `desktop_env` is serialized as a lowercase string (e.g. `"gnome"`,
